@@ -53,7 +53,7 @@
 ## 环境要求
 
 - Node.js 18+
-- JDK 17+
+- JDK 17（推荐使用项目目标版本）
 - MySQL 8.0+
 - Redis 6.0+
 - Minio (可选，用于文件存储)
@@ -75,6 +75,9 @@ npm run preview      # 预览生产构建
 
 ```bash
 cd backend
+# macOS：显式指定 JDK，避免 Homebrew Maven 使用另一套 Java
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+mvn -version         # 确认 Java version 为 17
 mvn clean package    # 构建 JAR 包
 mvn test             # 运行单元测试
 mvn spring-boot:run  # 直接运行

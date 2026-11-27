@@ -96,8 +96,7 @@ function formatTime(time?: string) {
   const now = dayjs()
   if (d.isSame(now, 'day')) return d.format('HH:mm')
   if (d.isSame(now.subtract(1, 'day'), 'day')) return '昨天'
-  if (d.isSame(now, 'week')) return d.format('dddd')
-  return d.format('MM/DD')
+  return d.format(d.isSame(now, 'year') ? 'MM/DD' : 'YYYY/MM/DD')
 }
 </script>
 

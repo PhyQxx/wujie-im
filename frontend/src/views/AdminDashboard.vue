@@ -117,7 +117,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="300">
+        <el-table-column label="操作" class-name="table-actions" width="300">
           <template #default="{ row }">
             <el-button size="small" @click="openEditUserDialog(row)">编辑</el-button>
             <el-button size="small" :type="row.status === 1 ? 'warning' : 'success'"
@@ -206,7 +206,7 @@
         <el-table-column prop="ownerId" label="群主ID" />
         <el-table-column prop="type" label="类型" />
         <el-table-column prop="createTime" label="创建时间" />
-        <el-table-column label="操作" width="160">
+        <el-table-column label="操作" class-name="table-actions" width="160">
           <template #default="{ row }">
             <el-button size="small" @click="viewGroupMessages(row)">查看消息</el-button>
             <el-button size="small" type="danger" @click="dissolveGroup(row)">解散</el-button>
@@ -270,7 +270,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="ownerName" label="创建人" />
-        <el-table-column label="操作" width="160">
+        <el-table-column label="操作" class-name="table-actions" width="160">
           <template #default="{ row }">
             <el-button size="small" @click="editRobot(row)">编辑</el-button>
             <el-button size="small" type="danger" @click="deleteRobot(row)">删除</el-button>
@@ -347,11 +347,13 @@
             <el-tag size="small">{{ row.provider }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="model" label="模型" />
+        <el-table-column prop="model" label="模型" min-width="180" show-overflow-tooltip />
         <el-table-column prop="temperature" label="温度" width="80" />
         <el-table-column prop="maxTokens" label="最大Token" width="100" />
-        <el-table-column label="操作" width="180">
+        <el-table-column label="操作" class-name="table-actions" width="320" fixed="right">
           <template #default="{ row }">
+            <el-button size="small" @click="openAiConfigDialog(row, true)">详情</el-button>
+            <el-button size="small" type="primary" :disabled="aiTesting" @click="testAiConfig(row)">测试</el-button>
             <el-button size="small" @click="openAiConfigDialog(row)">编辑</el-button>
             <el-button size="small" type="warning" @click="copyAiConfig(row)">复制</el-button>
             <el-button size="small" type="danger" @click="deleteAiConfig(row.id)">删除</el-button>
@@ -359,8 +361,8 @@
         </el-table-column>
       </el-table>
 
-      <el-dialog v-model="showAiDialog" title="AI配置" width="480px">
-        <el-form :model="aiForm" label-width="90px">
+      <el-dialog v-model="showAiDialog" :title="aiReadonly ? 'AI配置详情' : 'AI配置'" width="480px">
+        <el-form :model="aiForm" label-width="90px" :disabled="aiReadonly">
           <el-form-item label="配置名称">
             <el-input v-model="aiForm.name" placeholder="如：通用客服模型" />
           </el-form-item>
@@ -393,10 +395,15 @@
         </el-form>
         <template #footer>
           <el-button @click="showAiDialog = false">取消</el-button>
-          <el-button type="primary" @click="saveAiConfig">保存</el-button>
+          <el-button :loading="aiTesting" @click="testAiConfig(aiForm)">测试</el-button>
+          <el-button v-if="!aiReadonly" type="primary" @click="saveAiConfig">保存</el-button>
         </template>
       </el-dialog>
     </div>
+
+    <el-dialog v-model="showAiTestResult" title="AI 测试结果" width="560px" append-to-body>
+      <p class="ai-test-result" aria-live="polite">{{ aiTestResult }}</p>
+    </el-dialog>
 
     <!-- 系统配置 -->
     <div v-if="activeTab === 'system'" class="section">
@@ -449,7 +456,7 @@
         <el-table-column prop="publishTime" label="发布时间" width="170">
           <template #default="{ row }">{{ row.publishTime || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="260" fixed="right">
+        <el-table-column label="操作" class-name="table-actions" width="260" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="editAnnouncement(row)">编辑</el-button>
             <el-button v-if="row.status === 0" size="small" type="success" @click="publishAnnouncement(row.id)">发布</el-button>
@@ -551,6 +558,28 @@ const showAddWord = ref(false)
 const newWord = ref('')
 
 // AI配置
+const aiReadonly = ref(false)
+const aiTesting = ref(false)
+const showAiTestResult = ref(false)
+const aiTestResult = ref('')
+async function testAiConfig(config: any) {
+  if (aiTesting.value) return
+  if (!config.provider || !config.model?.trim() || !config.apiKey?.trim()) {
+    ElMessage.warning('请填写提供商、模型和 API Key')
+    return
+  }
+  aiTesting.value = true
+  aiTestResult.value = '正在请求模型，请稍候…'
+  showAiTestResult.value = true
+  try {
+    const res = await adminApi.testAiConfig({ ...config })
+    aiTestResult.value = res.data || '模型返回内容为空，请检查配置'
+  } catch {
+    aiTestResult.value = '测试请求失败，请检查配置或网络后重试'
+  } finally {
+    aiTesting.value = false
+  }
+}
 const aiConfigs = ref<any[]>([])
 const showAiDialog = ref(false)
 const aiForm = ref<any>({})
@@ -876,7 +905,8 @@ async function loadAiConfigs() {
   } finally { loading.value = false }
 }
 
-function openAiConfigDialog(row?: any) {
+function openAiConfigDialog(row?: any, readonly = false) {
+  aiReadonly.value = readonly
   if (row) {
     aiForm.value = { ...row }
   } else {
@@ -899,6 +929,7 @@ async function deleteAiConfig(id: number) {
 }
 
 function copyAiConfig(row: any) {
+  aiReadonly.value = false
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id, createTime, updateTime, ...rest } = row
   aiForm.value = { 

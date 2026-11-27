@@ -48,6 +48,7 @@ export const adminApi = {
   // AI配置
   aiConfigs: (robotId?: number) =>
     request.get('/admin/ai-config', { params: robotId ? { robotId } : {} }),
+  testAiConfig: (config: any) => request.post('/admin/ai-config/test', config, { timeout: 90000 }),
   saveAiConfig: (config: any) => request.post('/admin/ai-config', config),
   deleteAiConfig: (id: number) => request.delete(`/admin/ai-config/${id}`),
 

@@ -38,3 +38,17 @@ body {
   background: #D1D5DB;
   border-radius: 3px;
 }
+
+/* Keep action spacing consistent even when a row must wrap. */
+.el-table td.table-actions > .cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.el-table td.table-actions .el-button + .el-button { margin-left: 0; }
+.el-dialog { max-width: calc(100vw - 32px); }
+.el-dialog__body { overflow-wrap: anywhere; }
+.el-dialog__footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.el-dialog__footer .el-button + .el-button { margin-left: 0; }
+.ai-test-result { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 55vh; overflow-y: auto; }

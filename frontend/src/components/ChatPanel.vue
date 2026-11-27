@@ -218,7 +218,7 @@ import { useGroupStore } from '@/stores/group'
 import { ElMessage } from 'element-plus'
 import { messageApi } from '@/api/message'
 import { marked } from 'marked'
-import dayjs from 'dayjs'
+import { formatMessageTime as formatTime } from '@/utils/messageTime'
 import MessageBubble from '@/components/MessageBubble.vue'
 import type { Conversation } from '@/types'
 
@@ -327,9 +327,6 @@ function downloadFile(url: string) {
   window.open(url, '_blank')
 }
 
-function formatTime(time: string) {
-  return dayjs(time).format('MM-DD HH:mm')
-}
 
 // 切换会话时加载历史消息
 watch(currentConversation, (conv) => {

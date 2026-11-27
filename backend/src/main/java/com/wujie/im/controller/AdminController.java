@@ -38,6 +38,8 @@ public class AdminController {
     @Autowired
     private AiConfigMapper aiConfigMapper;
     @Autowired
+    private com.wujie.im.service.ai.AiService aiService;
+    @Autowired
     private SystemConfigMapper systemConfigMapper;
     @Autowired
     private ConversationMapper conversationMapper;
@@ -333,6 +335,15 @@ public class AdminController {
     @GetMapping("/ai-config")
     public Result<List<AiConfig>> listAiConfigs() {
         return Result.success(aiConfigMapper.selectList(new LambdaQueryWrapper<>()));
+    }
+
+    @PostMapping("/ai-config/test")
+    public Result<String> testAiConfig(@RequestBody AiConfig config) {
+        if (config.getProvider() == null || config.getModel() == null || config.getModel().isBlank()
+                || config.getApiKey() == null || config.getApiKey().isBlank()) {
+            return Result.error("请填写提供商、模型和 API Key");
+        }
+        return Result.success(aiService.chat(config, List.of(), "请简短回复：连接正常"));
     }
 
     @PostMapping("/ai-config")

@@ -83,7 +83,7 @@
 
 <script setup lang="ts">
 import { computed, toRef } from 'vue'
-import dayjs from 'dayjs'
+import { formatMessageTime as formatTime } from '@/utils/messageTime'
 import { marked } from 'marked'
 import { useConversationStore } from '@/stores/conversation'
 import { useMessageStore } from '@/stores/message'
@@ -261,9 +261,6 @@ const avatarStyle = computed(() => {
   return { background: colors[idx], color: textColors[colors[idx]] }
 })
 
-function formatTime(time: string) {
-  return dayjs(time).format('HH:mm')
-}
 </script>
 
 <style scoped>
