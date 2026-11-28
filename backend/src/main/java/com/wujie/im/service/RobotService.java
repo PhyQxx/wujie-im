@@ -28,6 +28,23 @@ public class RobotService {
     @Autowired
     private UserMapper userMapper;
 
+    public Robot requireOwnerOrAdmin(Long userId, Long robotId) {
+        Robot robot = robotMapper.selectById(robotId);
+        User user = userId == null ? null : userMapper.selectById(userId);
+        if (robot == null || user == null ||
+                (!userId.equals(robot.getOwnerId()) && !"ADMIN".equals(user.getRole()))) {
+            throw com.wujie.im.exception.BusinessException.forbidden("无权管理该机器人");
+        }
+        return robot;
+    }
+
+    public RobotRule requireRuleAccess(Long userId, Long ruleId) {
+        RobotRule rule = robotRuleMapper.selectById(ruleId);
+        if (rule == null) throw com.wujie.im.exception.BusinessException.notFound("规则不存在");
+        requireOwnerOrAdmin(userId, rule.getRobotId());
+        return rule;
+    }
+
     public Robot createRobot(String name, String avatar, String type, Long ownerId) {
         Robot robot = new Robot();
         robot.setName(name);

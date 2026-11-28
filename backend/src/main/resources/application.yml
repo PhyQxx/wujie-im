@@ -2,6 +2,11 @@ server:
   port: ${SERVER_PORT:19082}
 
 spring:
+  flyway:
+    enabled: ${DB_MIGRATIONS_ENABLED:false}
+    baseline-on-migrate: ${DB_BASELINE_ON_MIGRATE:false}
+    baseline-version: 0
+    clean-disabled: true
   application:
     name: wujie-im
   servlet:
@@ -30,7 +35,7 @@ mybatis-plus:
   type-aliases-package: com.wujie.im.entity
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
   global-config:
     db-config:
       id-type: auto

@@ -30,7 +30,7 @@
     </div>
 
     <el-dialog v-model="showDetail" :title="currentAnnouncement?.title" width="520px">
-      <div class="detail-content" v-html="currentAnnouncement?.content"></div>
+      <div class="detail-content" v-html="safeHtml(currentAnnouncement?.content)"></div>
       <template #footer>
         <el-button type="primary" @click="handleMarkRead">我知道了</el-button>
       </template>
@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import { safeHtml } from '@/utils/safeHtml'
 import { ref, onMounted } from 'vue'
 import { useAnnouncementStore } from '@/stores/announcement'
 import type { Announcement } from '@/types'

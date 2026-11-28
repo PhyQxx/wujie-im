@@ -30,12 +30,9 @@ export const useFriendStore = defineStore('friend', () => {
     loading.value = true
     try {
       const userId = localStorage.getItem('userId')
-      console.log('[FriendStore] Fetching friends for userId:', userId)
       if (!userId) return
       const res = await request.get(`/friend/list/${userId}`)
-      console.log('[FriendStore] Raw friends response:', res.data)
       friends.value = (res.data || []).map((item: any) => item.user)
-      console.log('[FriendStore] Mapped friends:', friends.value)
     } finally {
       loading.value = false
     }
@@ -44,9 +41,7 @@ export const useFriendStore = defineStore('friend', () => {
   async function fetchRequests() {
     const userId = localStorage.getItem('userId')
     if (!userId) return
-    console.log('[FriendStore] Fetching requests for userId:', userId)
     const res = await request.get(`/friend/requests/${userId}`)
-    console.log('[FriendStore] Raw requests response:', res.data)
     requests.value = res.data || []
   }
 

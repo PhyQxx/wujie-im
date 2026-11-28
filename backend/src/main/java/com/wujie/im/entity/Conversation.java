@@ -25,6 +25,8 @@ public class Conversation {
     private LocalDateTime lastMessageTime;
     @TableField("unread_count")
     private Integer unreadCount;
+    @TableField(exist = false)
+    private Long firstUnreadId;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
     @TableField(fill = FieldFill.INSERT_UPDATE)

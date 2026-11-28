@@ -20,6 +20,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/conversation")
 public class ConversationController {
+    @Autowired private com.wujie.im.service.UserPreferenceService preferences;
     @Autowired
     private ConversationService conversationService;
     @Autowired
@@ -32,7 +33,8 @@ public class ConversationController {
     private GroupInfoMapper groupInfoMapper;
 
     @GetMapping("/list/{userId}")
-    public Result<List<Conversation>> getConversations(@PathVariable Long userId) {
+    public Result<List<Conversation>> getConversations(@PathVariable Long userId, jakarta.servlet.http.HttpServletRequest request) {
+        userId = currentUserId(request);
         List<Conversation> list = conversationService.getConversations(userId);
         // 填充目标用户/群组信息
         for (Conversation conv : list) {
@@ -40,6 +42,7 @@ public class ConversationController {
                 User target = userMapper.selectById(conv.getTypeId());
                 if (target != null) {
                     target.setPassword(null);
+                    preferences.maskPresence(target);
                     UserProfile profile = userProfileMapper.selectOne(
                             new LambdaQueryWrapper<UserProfile>().eq(UserProfile::getUserId, target.getId())
                     );
@@ -70,6 +73,7 @@ public class ConversationController {
     public Result<Conversation> createGroupConversation(@RequestBody Map<String, Object> params,
                                                         jakarta.servlet.http.HttpServletRequest request) {
         Long userId = currentUserId(request);
+        conversationService.requireGroupMember(userId, toLong(params.get("groupId")));
         Conversation conv = conversationService.getOrCreateGroupConversation(
                 userId, toLong(params.get("groupId"))
         );
@@ -82,14 +86,14 @@ public class ConversationController {
     public Result<List<Message>> getMessages(
             @PathVariable Long id,
             @RequestParam(required = false) Long beforeId,
-            @RequestParam(defaultValue = "50") int limit) {
-        System.out.println("[getMessages] id=" + id + " beforeId=" + beforeId + " limit=" + limit);
-        Conversation conv = conversationService.getConversationById(id);
+            @RequestParam(defaultValue = "50") int limit, jakarta.servlet.http.HttpServletRequest request) {
+        Conversation conv = conversationService.requireAccess(currentUserId(request), id);
+        limit = Math.max(1, Math.min(limit, 100));
         List<Message> messages;
         if (conv != null && "SINGLE".equals(conv.getType())) {
             // 单聊：双方共享 typeId 指向对方的会话，消息分布在各自的 conversationId 下
             Long otherUserId = conv.getTypeId();
-            Conversation otherConv = conversationService.getConversationByTypeId(otherUserId);
+            Conversation otherConv = conversationService.findSingleConversation(otherUserId, conv.getUserId());
             if (otherConv != null) {
                 messages = messageService.getMessagesBetweenUsers(id, otherConv.getId(), beforeId, limit);
             } else {

@@ -47,20 +47,35 @@ public class MessageService {
     @Autowired
     private com.wujie.im.util.SensitiveWordFilter sensitiveWordFilter;
 
+    @Transactional
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType) {
-        // 敏感词过滤
-        if ("TEXT".equals(contentType) || contentType == null) {
-            content = sensitiveWordFilter.filter(content);
-        }
         return sendMessage(senderId, conversationId, content, contentType, null, null);
     }
 
+    @Transactional
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType, String metaStr) {
         return sendMessage(senderId, conversationId, content, contentType, metaStr, null);
     }
 
     @Transactional
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType, String metaStr, Long replyId) {
+        Conversation target = conversationService.requireAccess(senderId, conversationId);
+        conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
+                .eq(Conversation::getId, conversationId).last("FOR UPDATE"));
+        String clientMsgId = clientMessageId(metaStr);
+        if (clientMsgId != null) {
+            Message existing = messageMapper.findClientMessage(conversationId, senderId, clientMsgId);
+            if (existing != null) return existing;
+        }
+        if (contentType != null && !Set.of("TEXT", "IMAGE", "FILE", "MIXED", "CODE", "AI").contains(contentType)) {
+            throw com.wujie.im.exception.BusinessException.badRequest("不支持的消息类型");
+        }
+        if (content == null || content.isBlank()) throw com.wujie.im.exception.BusinessException.badRequest("消息不能为空");
+        if ("GROUP".equals(target.getType()) && groupService.isMuted(target.getTypeId(), senderId)) {
+            throw com.wujie.im.exception.BusinessException.forbidden("当前已被禁言");
+        }
+        if (replyId != null) requireMessageInConversation(target, replyId);
+        if (contentType == null || "TEXT".equals(contentType)) content = sensitiveWordFilter.filter(content);
         Message msg = new Message();
         msg.setConversationId(conversationId);
         msg.setSenderId(senderId);
@@ -264,13 +279,21 @@ public class MessageService {
     }
 
     public List<Message> searchMessages(Long conversationId, String keyword) {
-        return messageMapper.selectList(
-                new LambdaQueryWrapper<Message>()
-                        .eq(Message::getConversationId, conversationId)
-                        .like(Message::getContent, keyword)
-                        .eq(Message::getRecall, 0)
-                        .orderByDesc(Message::getId)
-        );
+        Conversation conv = conversationMapper.selectById(conversationId);
+        if (conv == null || keyword == null || keyword.isBlank()) return List.of();
+        List<Long> ids = new ArrayList<>();
+        ids.add(conversationId);
+        if ("GROUP".equals(conv.getType())) {
+            ids = conversationMapper.selectList(new LambdaQueryWrapper<Conversation>()
+                    .eq(Conversation::getType, "GROUP").eq(Conversation::getTypeId, conv.getTypeId()))
+                    .stream().map(Conversation::getId).toList();
+        } else {
+            Conversation peer = conversationService.findSingleConversation(conv.getTypeId(), conv.getUserId());
+            if (peer != null) ids.add(peer.getId());
+        }
+        return messageMapper.selectList(new LambdaQueryWrapper<Message>()
+                .in(Message::getConversationId, ids).like(Message::getContent, keyword)
+                .eq(Message::getRecall, 0).orderByDesc(Message::getId).last("LIMIT 100"));
     }
 
     public Map<String, Object> getConversationReadStatus(Long conversationId, Long userId) {
@@ -285,7 +308,36 @@ public class MessageService {
         return result;
     }
 
+    static String clientMessageId(String meta) {
+        if (meta == null || meta.isBlank()) return null;
+        try {
+            String id = JSONUtil.parseObj(meta).getStr("clientMsgId");
+            if (id != null && (id.isBlank() || id.length() > 128)) {
+                throw com.wujie.im.exception.BusinessException.badRequest("消息标识无效");
+            }
+            return id;
+        } catch (com.wujie.im.exception.BusinessException e) { throw e; }
+        catch (Exception e) { throw com.wujie.im.exception.BusinessException.badRequest("消息元数据格式错误"); }
+    }
+
+    public Message requireMessageInConversation(Conversation target, Long messageId) {
+        Message message = messageId == null ? null : messageMapper.selectById(messageId);
+        Conversation source = message == null ? null : conversationMapper.selectById(message.getConversationId());
+        boolean same = source != null && target.getType().equals(source.getType()) && (
+                "GROUP".equals(target.getType()) ? target.getTypeId().equals(source.getTypeId()) :
+                (target.getUserId().equals(source.getUserId()) && target.getTypeId().equals(source.getTypeId())) ||
+                (target.getUserId().equals(source.getTypeId()) && target.getTypeId().equals(source.getUserId())));
+        if (!same) throw com.wujie.im.exception.BusinessException.forbidden("消息不属于当前会话");
+        return message;
+    }
+
+    @Transactional
     public void markAsRead(Long userId, Long conversationId, Long messageId) {
+        // Serialize read cursor updates for the same user's conversation.
+        conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
+                .eq(Conversation::getId, conversationId).eq(Conversation::getUserId, userId).last("FOR UPDATE"));
+        Conversation target = conversationService.requireAccess(userId, conversationId);
+        requireMessageInConversation(target, messageId);
         MessageRead read = messageReadMapper.selectOne(
                 new LambdaQueryWrapper<MessageRead>()
                         .eq(MessageRead::getUserId, userId)
@@ -298,6 +350,7 @@ public class MessageService {
             read.setLastReadId(messageId);
             messageReadMapper.insert(read);
         } else {
+            if (read.getLastReadId() != null && read.getLastReadId() >= messageId) return;
             read.setLastReadId(messageId);
             messageReadMapper.updateById(read);
         }
@@ -306,8 +359,8 @@ public class MessageService {
                         .eq(Conversation::getId, conversationId)
                         .eq(Conversation::getUserId, userId)
         );
-        if (conv != null && conv.getUnreadCount() != null && conv.getUnreadCount() > 0) {
-            conv.setUnreadCount(0);
+        if (conv != null) {
+            conv.setUnreadCount(messageMapper.countUnread(conversationId));
             conversationMapper.updateById(conv);
         }
         Message msg = messageMapper.selectById(messageId);
@@ -316,7 +369,7 @@ public class MessageService {
             pushData.put("type", "message_read");
             pushData.put("data", Map.of(
                     "messageId", messageId,
-                    "conversationId", conversationId,
+                    "conversationId", msg.getConversationId(),
                     "readBy", userId
             ));
             wsHandler.sendToUser(msg.getSenderId(), JSONUtil.toJsonStr(pushData));

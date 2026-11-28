@@ -14,6 +14,19 @@ import java.util.Map;
 public class UserController {
     @Autowired
     private UserService userService;
+    @Autowired private com.wujie.im.service.UserPreferenceService preferences;
+    @Autowired private com.wujie.im.websocket.WsHandler wsHandler;
+    @GetMapping("/preferences")
+    public Result<Map<String,Boolean>> preferences(jakarta.servlet.http.HttpServletRequest request) {
+        return Result.success(preferences.get(currentUserId(request)));
+    }
+    @PutMapping("/preferences")
+    public Result<Void> preferences(@RequestBody Map<String,Boolean> values, jakarta.servlet.http.HttpServletRequest request) {
+        preferences.save(currentUserId(request),values);
+        wsHandler.refreshPresence(currentUserId(request));
+        return Result.success();
+    }
+
 
     @GetMapping("/list")
     public Result<List<User>> listUsers(@RequestParam(required = false) String keyword,
@@ -29,8 +42,8 @@ public class UserController {
     }
 
     @PutMapping("/status")
-    public Result<Void> updateStatus(@RequestBody Map<String, String> params) {
-        Long userId = Long.parseLong(params.get("userId"));
+    public Result<Void> updateStatus(@RequestBody Map<String, String> params, jakarta.servlet.http.HttpServletRequest request) {
+        Long userId = currentUserId(request);
         String status = params.get("status");
         userService.updateStatus(userId, status);
         return Result.success();

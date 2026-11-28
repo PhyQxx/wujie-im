@@ -13,6 +13,7 @@ import java.util.List;
 @Slf4j
 @Service
 public class UserService {
+    @Autowired private com.wujie.im.service.UserPreferenceService preferences;
     @Autowired
     private UserMapper userMapper;
     @Autowired
@@ -34,6 +35,7 @@ public class UserService {
         List<User> users = userMapper.selectList(q);
         users.forEach(u -> {
             u.setPassword(null);
+            preferences.maskPresence(u);
             UserProfile profile = userProfileMapper.selectOne(
                     new LambdaQueryWrapper<UserProfile>().eq(UserProfile::getUserId, u.getId())
             );
@@ -49,6 +51,7 @@ public class UserService {
         User user = userMapper.selectById(id);
         if (user != null) {
             user.setPassword(null);
+            preferences.maskPresence(user);
             // 合并 UserProfile 数据
             UserProfile profile = userProfileMapper.selectOne(
                     new LambdaQueryWrapper<UserProfile>().eq(UserProfile::getUserId, id)

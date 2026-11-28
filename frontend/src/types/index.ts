@@ -36,6 +36,7 @@ export interface Conversation {
   lastMessageContent?: string
   lastMessageTime?: string
   unreadCount: number
+  firstUnreadId?: number
   targetUser?: User
   groupInfo?: GroupInfo
 }

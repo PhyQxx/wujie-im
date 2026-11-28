@@ -17,8 +17,8 @@ class JwtUtilTest {
     void setUp() {
         jwtUtil = new JwtUtil();
         ReflectionTestUtils.setField(jwtUtil, "secret", "test-secret-key-for-jwt-util-testing-at-least-256-bits");
-        ReflectionTestUtils.setField(jwtUtil, "accessTokenValidity", 1000L);
-        ReflectionTestUtils.setField(jwtUtil, "refreshTokenValidity", 7000L);
+        ReflectionTestUtils.setField(jwtUtil, "accessTokenValidity", 60000L);
+        ReflectionTestUtils.setField(jwtUtil, "refreshTokenValidity", 600000L);
     }
 
     @Test
@@ -78,19 +78,19 @@ class JwtUtilTest {
     }
 
     @Test
-    void validateToken_shouldReturnFalseForExpiredToken() throws InterruptedException {
+    void validateToken_shouldReturnFalseForExpiredToken() {
+        ReflectionTestUtils.setField(jwtUtil, "accessTokenValidity", -1000L);
         String token = jwtUtil.generateAccessToken(123L, "testuser");
 
-        Thread.sleep(1100);
 
         assertFalse(jwtUtil.validateToken(token));
     }
 
     @Test
-    void parseToken_shouldThrowExpiredJwtExceptionForExpiredToken() throws InterruptedException {
+    void parseToken_shouldThrowExpiredJwtExceptionForExpiredToken() {
+        ReflectionTestUtils.setField(jwtUtil, "accessTokenValidity", -1000L);
         String token = jwtUtil.generateAccessToken(123L, "testuser");
 
-        Thread.sleep(1100);
 
         assertThrows(ExpiredJwtException.class, () -> jwtUtil.parseToken(token));
     }

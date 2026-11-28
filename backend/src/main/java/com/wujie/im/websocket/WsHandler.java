@@ -37,6 +37,10 @@ public class WsHandler implements WebSocketHandler {
 
     @Autowired
     private JwtUtil jwtUtil;
+    @Autowired private com.wujie.im.service.UserPreferenceService preferences;
+    @Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.wujie.im.service.MessageService messageService;
     @Autowired
     private ConversationService conversationService;
     @Autowired
@@ -65,11 +69,18 @@ public class WsHandler implements WebSocketHandler {
     @Override
     public void handleMessage(WebSocketSession session, WebSocketMessage<?> message) throws Exception {
         String payload = message.getPayload().toString();
-        log.debug("WS收到消息 sessionId={}: {}", session.getId(), payload);
+
         JSONObject json = JSONUtil.parseObj(payload);
         String type = json.getStr("type");
         log.debug("WS消息类型: {}, sessionId={}", type, session.getId());
 
+        if ("auth".equals(type) && session.getAttributes().containsKey("userId")) return;
+        if (!"auth".equals(type) && !"heartbeat".equals(type)
+                && !(session.getAttributes().get("userId") instanceof Long)) {
+            session.sendMessage(new TextMessage("{\"type\":\"error\",\"data\":{\"code\":401,\"msg\":\"请先认证\"}}"));
+            return;
+        }
+        try {
         switch (type) {
             case "auth":
                 handleAuth(session, json);
@@ -78,16 +89,20 @@ public class WsHandler implements WebSocketHandler {
                 session.sendMessage(new TextMessage("{\"type\":\"heartbeat\",\"data\":{\"ts\":" + System.currentTimeMillis() + "}}"));
                 break;
             case "send_message":
-                handleSendMessage(json);
+                handleSendMessage(session, json);
                 break;
             case "read_message":
-                handleReadMessage(json);
+                handleReadMessage(session, json);
                 break;
             case "recall_message":
-                handleRecallMessage(json);
+                handleRecallMessage(session, json);
                 break;
             default:
                 break;
+        }
+        } catch (com.wujie.im.exception.BusinessException e) {
+            session.sendMessage(new TextMessage(JSONUtil.toJsonStr(Map.of(
+                    "type", "error", "data", Map.of("code", e.getCode(), "msg", e.getMessage())))));
         }
     }
 
@@ -136,62 +151,30 @@ public class WsHandler implements WebSocketHandler {
         }
     }
 
-    private void handleSendMessage(JSONObject json) {
-        Long senderId;
-        Long conversationId;
-        String content;
-        String contentType;
-        String metaStr;
-
+    private void handleSendMessage(WebSocketSession session, JSONObject json) {
+        Long userId = (Long) session.getAttributes().get("userId");
+        JSONObject data = json;
         if (json.containsKey("data")) {
-            String encryptedData = json.getStr("data");
-            String decryptedJson = wsCryptoService.decryptData(encryptedData);
-            if (decryptedJson == null) {
-                log.error("[WS] send_message 解密 data 失败");
-                return;
-            }
-            JSONObject dataObj = JSONUtil.parseObj(decryptedJson);
-            senderId = dataObj.getLong("senderId");
-            conversationId = dataObj.getLong("conversationId");
-            content = dataObj.getStr("content");
-            contentType = dataObj.getStr("contentType", "TEXT");
-            metaStr = dataObj.getStr("meta");
-        } else {
-            senderId = json.getLong("senderId");
-            conversationId = json.getLong("conversationId");
-            content = json.getStr("content");
-            contentType = json.getStr("contentType", "TEXT");
-            metaStr = json.getStr("meta");
+            String decrypted = wsCryptoService.decryptData(json.getStr("data"));
+            if (decrypted == null) throw com.wujie.im.exception.BusinessException.badRequest("消息解密失败");
+            data = JSONUtil.parseObj(decrypted);
         }
-
-        log.debug("handleSendMessage: senderId={}, conversationId={}", senderId, conversationId);
-
-        Conversation conv = conversationService.getOrCreateSingleConversation(senderId, conversationId);
-        Message msg = new Message();
-        msg.setConversationId(conversationId);
-        msg.setSenderId(senderId);
-        msg.setContent(content);
-        msg.setContentType(contentType);
-        msg.setMeta(metaStr);
-        msg.setStatus("SENT");
-
-        eventPublisher.publishEvent(new MessageSentEvent(this, msg, conv, senderId));
+        Long conversationId = data.getLong("conversationId");
+        conversationService.requireAccess(userId, conversationId);
+        if (data.getStr("content") == null) throw com.wujie.im.exception.BusinessException.badRequest("消息内容不能为空");
+        messageService.sendMessage(userId, conversationId, data.getStr("content"),
+                data.getStr("contentType", "TEXT"), data.getStr("meta"), data.getLong("replyId"));
     }
 
-    private void handleReadMessage(JSONObject json) {
-        Long userId = json.getLong("userId");
+    private void handleReadMessage(WebSocketSession session, JSONObject json) {
+        Long userId = (Long) session.getAttributes().get("userId");
         Long conversationId = json.getLong("conversationId");
-        Long messageId = json.getLong("messageId");
-        eventPublisher.publishEvent(new MessageReadEvent(this, userId, conversationId, messageId, userId));
+        conversationService.requireAccess(userId, conversationId);
+        messageService.markAsRead(userId, conversationId, json.getLong("messageId"));
     }
 
-    private void handleRecallMessage(JSONObject json) {
-        Long userId = json.getLong("userId");
-        Long messageId = json.getLong("messageId");
-        Conversation conv = conversationService.getConversationByTypeId(userId);
-        if (conv != null) {
-            eventPublisher.publishEvent(new MessageRecalledEvent(this, userId, messageId, conv));
-        }
+    private void handleRecallMessage(WebSocketSession session, JSONObject json) {
+        messageService.recallMessage((Long) session.getAttributes().get("userId"), json.getLong("messageId"));
     }
 
     @Override
@@ -227,7 +210,12 @@ public class WsHandler implements WebSocketHandler {
         return false;
     }
 
+    public void refreshPresence(Long userId) {
+        var user=userService.getUserById(userId);
+        if(user!=null)notifyFriendsStatusChange(userId,user.getUserStatus());
+    }
     private void notifyFriendsStatusChange(Long userId, String status) {
+        if(!preferences.get(userId).get("showOnline"))status="OFFLINE";
         try {
             List<Long> friendIds = friendService.getFriendIds(userId);
             String message = JSONUtil.toJsonStr(Map.of(

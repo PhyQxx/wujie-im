@@ -68,7 +68,7 @@ public class JwtUtil {
             log.warn("JWT token expired: iat={}, exp={}", e.getClaims().getIssuedAt(), e.getClaims().getExpiration());
             throw e;
         } catch (SignatureException e) {
-            log.warn("JWT signature invalid - secret length={}, token prefix={}", secret != null ? secret.length() : "null", token.substring(0, Math.min(50, token.length())));
+            log.warn("JWT signature invalid");
             throw e;
         }
     }
@@ -78,7 +78,7 @@ public class JwtUtil {
             parseToken(token);
             return true;
         } catch (JwtException e) {
-            log.warn("JWT validateToken failed: {} - {}", e.getClass().getSimpleName(), e.getMessage());
+            log.warn("JWT validateToken failed: {}", e.getClass().getSimpleName());
             return false;
         } catch (Exception e) {
             log.error("JWT validateToken unexpected error: {} - {}", e.getClass().getName(), e.getMessage());

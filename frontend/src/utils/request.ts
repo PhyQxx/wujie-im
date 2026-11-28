@@ -16,6 +16,23 @@ const request = axios.create({
   timeout: 10000
 })
 
+let refreshPromise: Promise<string> | null = null
+function refreshAccessToken(): Promise<string> {
+  if (!refreshPromise) {
+    const refreshToken = localStorage.getItem('refreshToken')
+    refreshPromise = axios.post('/api/auth/refresh', { refreshToken }, { timeout: 10000 }).then(response => {
+      const result = response.data
+      if (result.code !== 200 || !result.data?.accessToken || localStorage.getItem('refreshToken') !== refreshToken) {
+        throw new Error('登录已失效')
+      }
+      localStorage.setItem('accessToken', result.data.accessToken)
+      if (result.data.refreshToken) localStorage.setItem('refreshToken', result.data.refreshToken)
+      return result.data.accessToken
+    }).finally(() => { refreshPromise = null })
+  }
+  return refreshPromise
+}
+
 // 请求拦截器：添加 JWT + 请求加密
 request.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = localStorage.getItem('accessToken')
@@ -24,9 +41,10 @@ request.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   }
 
   // 对 /message 和 /conversation 的 POST/PUT 请求加密 data 字段
-  if (config.data && needsCrypto(config.url || '') && ['POST', 'PUT'].includes(config.method?.toUpperCase() || '')) {
+  if (!(config as any)._encrypted && config.data && needsCrypto(config.url || '') && ['POST', 'PUT'].includes(config.method?.toUpperCase() || '')) {
     const encryptedData = encrypt(JSON.stringify(config.data))
     config.data = { data: encryptedData }
+    ;(config as any)._encrypted = true
   }
 
   return config
@@ -53,7 +71,20 @@ request.interceptors.response.use(
     }
     return res
   },
-  (error) => {
+  async (error) => {
+    const config = error.config
+    if (error.response?.status === 401 && config && !config._retried && !config.url?.startsWith('/auth/') && localStorage.getItem('refreshToken')) {
+      config._retried = true
+      try {
+        await refreshAccessToken()
+      } catch {
+        localStorage.removeItem('accessToken')
+        localStorage.removeItem('refreshToken')
+        window.location.href = '/login'
+        return Promise.reject(error)
+      }
+      return request(config)
+    }
     if (error.response?.status === 401) {
       ElMessage.error('登录已过期，请重新登录')
       localStorage.removeItem('accessToken')

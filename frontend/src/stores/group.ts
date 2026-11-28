@@ -25,10 +25,8 @@ export const useGroupStore = defineStore('group', () => {
     loading.value = true
     try {
       const userId = localStorage.getItem('userId')
-      console.log('[GroupStore] Fetching groups for userId:', userId)
       if (!userId) return
       const res = await request.get(`/group/list/${userId}`)
-      console.log('[GroupStore] Raw groups response:', res.data)
       groups.value = res.data || []
     } finally {
       loading.value = false

@@ -19,3 +19,7 @@ frontend/*.local
 .vscode/
 *.iml
 .gstack/
+
+# Local browser verification artifacts
+frontend/test-results/
+frontend/playwright-report/

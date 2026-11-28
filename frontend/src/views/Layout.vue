@@ -312,4 +312,11 @@ function isActive(path: string) {
   margin-bottom: 8px;
   line-height: 1.6;
 }
+
+@media (max-width: 850px) {
+  .sidebar { width: 62px; }
+  .sidebar-logo span, .nav-item span { display: none; }
+  .sidebar-logo { padding: 16px; }
+  .nav-item { justify-content: center; padding: 10px 6px; }
+}
 </style>

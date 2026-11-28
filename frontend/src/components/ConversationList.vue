@@ -22,6 +22,10 @@
         <div class="chat-preview">{{ conv.lastMessageContent || '暂无消息' }}</div>
       </div>
       <div class="chat-meta">
+        <div class="conversation-actions">
+          <button @click.stop="saveConversationPreference(conv.id, { pinned: !conversationPreference(conv.id).pinned })" :aria-pressed="!!conversationPreference(conv.id).pinned">{{ conversationPreference(conv.id).pinned ? '取消置顶' : '置顶' }}</button>
+          <button @click.stop="saveConversationPreference(conv.id, { muted: !conversationPreference(conv.id).muted })" :aria-pressed="!!conversationPreference(conv.id).muted">{{ conversationPreference(conv.id).muted ? '取消免打扰' : '免打扰' }}</button>
+        </div>
         <span class="chat-time">{{ formatTime(conv.lastMessageTime) }}</span>
       </div>
     </div>
@@ -31,6 +35,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { conversationPreference, saveConversationPreference } from '@/utils/conversationPreferences'
 import { useConversationStore } from '@/stores/conversation'
 import dayjs from 'dayjs'
 import type { Conversation } from '@/types'
@@ -57,7 +62,7 @@ const filteredConversations = computed(() => {
     list = list.filter(c => getName(c).toLowerCase().includes(kw))
   }
 
-  return list
+  return [...list].sort((a, b) => Number(!!conversationPreference(b.id).pinned) - Number(!!conversationPreference(a.id).pinned))
 })
 
 function getName(conv: Conversation) {
@@ -101,6 +106,8 @@ function formatTime(time?: string) {
 </script>
 
 <style scoped>
+.conversation-actions { display: flex; gap: 4px; }
+.conversation-actions button { border: 0; background: transparent; color: #6366f1; font-size: 10px; cursor: pointer; }
 .chat-list { flex: 1; overflow-y: auto; }
 .chat-item {
   display: flex;

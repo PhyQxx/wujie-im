@@ -21,6 +21,7 @@ import java.util.Map;
 @Slf4j
 @Service
 public class FriendService {
+    @Autowired private com.wujie.im.service.UserPreferenceService preferences;
     @Autowired
     private FriendRequestMapper friendRequestMapper;
     @Autowired
@@ -134,6 +135,7 @@ public class FriendService {
             User u = userMapper.selectById(r.getFriendId());
             if (u != null) {
                 u.setPassword(null);
+            preferences.maskPresence(u);
                 com.wujie.im.entity.UserProfile profile = userProfileMapper.selectOne(
                         new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.wujie.im.entity.UserProfile>()
                                 .eq(com.wujie.im.entity.UserProfile::getUserId, u.getId())

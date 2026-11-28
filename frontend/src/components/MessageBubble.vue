@@ -1,5 +1,11 @@
 <template>
-  <div class="message-row" :class="[isMine ? 'outgoing' : 'incoming', { ai: isAiMessage, mention: isMentionedMe }]">
+  <div tabindex="0" class="message-row" :class="[isMine ? 'outgoing' : 'incoming', { ai: isAiMessage, mention: isMentionedMe }]">
+    <el-dialog v-model="showForward" title="转发消息" width="400px" append-to-body>
+      <el-select v-model="forwardTarget" placeholder="选择会话" style="width:100%">
+        <el-option v-for="conv in conversationStore.conversations" :key="conv.id" :value="conv.id" :label="conv.groupInfo?.name || conv.targetUser?.nickname || conv.targetUser?.username || String(conv.id)" />
+      </el-select>
+      <template #footer><el-button @click="showForward = false">取消</el-button><el-button type="primary" :loading="forwarding" :disabled="!forwardTarget" @click="forwardMessage">确认转发</el-button></template>
+    </el-dialog>
     <div class="msg-avatar" :style="avatarStyle">{{ avatarText }}</div>
     <div class="msg-body">
       <div v-if="showSenderName" class="msg-sender">
@@ -8,12 +14,13 @@
         {{ senderName }}
       </div>
       <div class="msg-bubble">
+        <small v-if="isForwarded">转发消息</small>
         <div v-if="message.recall" class="recalled">消息已撤回</div>
         <template v-else>
           <!-- 混合内容（图文混合） -->
           <template v-if="contentBlocks.length > 1">
             <div v-for="(block, idx) in contentBlocks" :key="idx" class="content-block">
-              <div v-if="block.type === 'text'" class="text-msg" v-html="renderMarkdown(block.content)" @click="handleContentClick" />
+              <div v-if="block.type === 'text'" class="text-msg" v-html="safeHtml(renderMarkdown(block.content))" @click="handleContentClick" />
               <div v-else-if="block.type === 'image'" class="image-msg">
                 <el-image :src="block.url" :preview-src-list="[block.url]" fit="cover" class="msg-image" preview-teleported>
                   <template #placeholder>
@@ -56,7 +63,7 @@
           <!-- 系统消息 -->
           <div v-else-if="message.contentType === 'SYSTEM'" class="system-msg">{{ message.content }}</div>
           <!-- 纯文本/Markdown -->
-          <div v-else class="text-msg" v-html="renderMarkdown(message.content)" @click="handleContentClick" />
+          <div v-else class="text-msg" v-html="safeHtml(renderMarkdown(message.content))" @click="handleContentClick" />
         </template>
       </div>
       <!-- 回复引用内容 -->
@@ -64,6 +71,13 @@
         <span class="reply-arrow">↳</span> {{ message.replyContent || '引用消息不存在' }}
       </div>
       <div class="msg-actions">
+        <button v-if="message.contentType === 'AI' && message.status !== 'SENDING' && conversationStore.currentConversation?.type === 'SINGLE'" class="msg-action-btn" :disabled="regenerating" @click="regenerate">重新生成</button>
+        <button v-if="message.contentType === 'AI' && message.status === 'SENDING'" class="msg-action-btn" @click="stopStream">停止生成</button>
+        <template v-if="!message.recall && !['SENDING', 'FAILED'].includes(message.status)">
+          <button class="msg-action-btn" @click="saveCurrent(false)">收藏</button>
+          <button class="msg-action-btn" @click="saveCurrent(true)">待办</button>
+          <button class="msg-action-btn" @click="showForward = true">转发</button>
+        </template>
         <button v-if="!message.recall" class="msg-action-btn" @click="$emit('reply', message)" title="回复">↩</button>
         <button v-if="canRecall" class="msg-action-btn recall-btn" @click="handleRecall" title="撤回">✕</button>
       </div>
@@ -74,7 +88,7 @@
           <span v-else-if="message.status === 'SENT'" class="sent-icon">✓</span>
           <span v-else-if="message.status === 'DELIVERED'" class="delivered-icon">✓✓</span>
           <span v-else-if="message.status === 'READ'" class="read-icon">✓✓</span>
-          <span v-else-if="message.status === 'FAILED'" class="failed-icon">⚠</span>
+          <button v-else-if="message.status === 'FAILED'" class="failed-icon" @click="useMessageStore().retryMessage(message)">发送失败 · 重试</button>
         </span>
       </div>
     </div>
@@ -82,7 +96,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, toRef } from 'vue'
+import { safeHtml } from '@/utils/safeHtml'
+import { computed, toRef, ref } from 'vue'
+import { saveMessage } from '@/utils/savedMessages'
+import request from '@/utils/request'
 import { formatMessageTime as formatTime } from '@/utils/messageTime'
 import { marked } from 'marked'
 import { useConversationStore } from '@/stores/conversation'
@@ -103,9 +120,47 @@ const messageStore = useMessageStore()
 const userStore = useUserStore()
 const groupStore = useGroupStore()
 
+const regenerating = ref(false)
+const showForward = ref(false)
+const forwardTarget = ref<number>()
+const forwarding = ref(false)
+async function regenerate() {
+  if(regenerating.value)return
+  regenerating.value=true;messageStore.isRobotTyping=true
+  try { await request.post(`/robot/regenerate/${conversationStore.currentConversation?.id}`) }
+  catch { messageStore.isRobotTyping=false }
+  finally { regenerating.value=false }
+}
+async function stopStream() {
+  await request.post(`/robot/stream/${message.value.id}/stop`)
+}
+function saveCurrent(todo: boolean) {
+  const id = conversationStore.currentConversation?.id
+  if (!id) return
+  try { saveMessage(props.message, id, todo); ElMessage.success(todo ? '已加入待办' : '已收藏') }
+  catch { ElMessage.error('本机存储空间不足，未能保存') }
+}
+async function forwardMessage() {
+  if (!forwardTarget.value || forwarding.value) return
+  forwarding.value = true
+  try {
+    await request.post('/message/send', {
+      conversationId: forwardTarget.value, content: props.message.content,
+      contentType: props.message.contentType === 'AI' ? 'TEXT' : props.message.contentType,
+      meta: JSON.stringify({ forwarded: true, sourceName: props.message.senderName || '消息', clientMsgId: `${Date.now()}-${Math.random()}` })
+    })
+    showForward.value = false
+    ElMessage.success('已转发')
+  } finally { forwarding.value = false }
+}
+
 const showSenderName = computed(() => !props.isMine && props.message.senderName)
 const senderName = computed(() => props.message.senderName || '用户')
 const isAiMessage = computed(() => props.message.contentType === 'AI')
+
+const isForwarded = computed(() => {
+  try { return JSON.parse(props.message.meta || '{}').forwarded === true } catch { return false }
+})
 
 const isAtAll = computed(() => {
   if (!props.message.meta) return false
@@ -472,4 +527,7 @@ const avatarStyle = computed(() => {
 }
 .text-msg :deep(li) { margin-bottom: 2px; }
 .text-msg :deep(li:last-child) { margin-bottom: 0; }
+
+.message-row:focus-within .msg-actions { display: flex; }
+@media (hover: none) { .msg-actions { display: flex; } }
 </style>

@@ -164,7 +164,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
+import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
@@ -176,8 +177,28 @@ const router = useRouter()
 const activeSetting = ref('profile')
 const profileForm = ref({ nickname: '', signature: '', phone: '' })
 const pwdForm = ref({ oldPwd: '', newPwd: '', confirmPwd: '' })
-const notifySettings = ref({ message: true, sound: true, desktop: false })
-const privacySettings = ref({ showOnline: true, allowPm: true })
+const cachedPreferences = readUserPreferences()
+const notifySettings = ref({ message: cachedPreferences.message, sound: cachedPreferences.sound, desktop: cachedPreferences.desktop })
+const privacySettings = ref({ showOnline: cachedPreferences.showOnline, allowPm: cachedPreferences.allowPm })
+const preferencesReady = ref(false)
+onMounted(async () => {
+  try {
+    const result = await request.get('/user/preferences')
+    Object.assign(notifySettings.value, { message:result.data.message, sound:result.data.sound, desktop:result.data.desktop })
+    Object.assign(privacySettings.value, { showOnline:result.data.showOnline, allowPm:result.data.allowPm })
+    writeUserPreferences(result.data)
+  } finally { preferencesReady.value = true }
+})
+let savingPreferences = Promise.resolve()
+watch([notifySettings, privacySettings], () => {
+  if (!preferencesReady.value) return
+  const value = { ...notifySettings.value, ...privacySettings.value }
+  savingPreferences = savingPreferences.catch(() => {}).then(async () => {
+    if (value.desktop && 'Notification' in window && Notification.permission !== 'granted') await Notification.requestPermission()
+    await request.put('/user/preferences', value)
+    writeUserPreferences(value)
+  })
+}, { deep: true })
 const githubInfo = ref<{ stargazers_count: number; forks_count: number; open_issues_count: number } | null>(null)
 
 const settingsItems = [

@@ -151,3 +151,37 @@ AiService (接口)
 ## 许可证
 
 MIT
+
+## 数据库版本迁移
+
+迁移文件位于 `backend/src/main/resources/db/migration`，Java 增量迁移位于 `backend/src/main/java/db/migration`。新增 V1 初始化当前实体对应的表，V2 补齐 SSO 字段与查询索引。已有表不重建，重复迁移由 Flyway 历史表管理；禁止 clean。
+
+- 新数据库：设置 `DB_MIGRATIONS_ENABLED=true` 后启动。
+- 已有数据库首次接入：先备份并确认 MYSQL_URL，再设置 `DB_MIGRATIONS_ENABLED=true`、`DB_BASELINE_ON_MIGRATE=true`。基线版本为 0，执行非破坏性建表与增量迁移；成功后关闭 baseline-on-migrate。
+- 默认不开启迁移，避免更新代码后直接更改未核对的业务库。不要修改已执行的迁移文件，后续变更新增版本。
+- 已有数据若存在重复 SSO 标识，唯一索引会拒绝创建，需要先人工核对重复数据，不会自动删除或合并账号。
+
+隔离 SQL 验证：`python3 backend/scripts/verify_message_sql.py`，需要 Docker 与 MySQL 8 镜像。迁移集成测试通过 `WUJIE_TEST_MYSQL_URL` 指向本机临时 `wujie_verify` 数据库启用；测试会改动这个临时库，不可指向业务库。
+
+## 新增功能的存储与范围
+
+会话置顶、免打扰、文字草稿、收藏和待办按账号存储在当前浏览器，不跨设备同步。通知与隐私偏好保存在 Redis。管理员日志保留 Redis 中最近 1000 条管理接口写操作；生产环境应启用 Redis 持久化与备份。
+
+AI 私聊支持 SSE 流式显示和停止生成。AI 每日请求额度默认 200 次（包含私聊、群聊和配置测试），可通过 `wujie.ai.daily-request-limit` 或后台额度入口调整；额度与当日指标保存在 Redis。Token 仅统计模型返回的 usage，不等同于供应商账单。群聊当前仍使用完整回复。
+
+### 本地验收
+
+日常检查：后端使用 JDK 17 执行 `mvn test`，前端执行 `npm test` 和 `npm run build`。开发进度和具体覆盖见 [TODO.md](TODO.md)。
+
+HTTP/浏览器验收使用专用临时环境，不复用业务库：
+
+1. 启动临时 MySQL 8 与 Redis，将数据库命名为 `wujie_verify`，仅绑定本机端口。
+2. 后端设置 `MYSQL_URL` 指向该临时库、对应账号密码、`REDIS_PORT` 指向临时 Redis、`SERVER_PORT=19083`、测试用 `JWT_SECRET`、`DB_MIGRATIONS_ENABLED=true`，再执行 `mvn spring-boot:run`。
+3. 项目根目录执行 `WUJIE_RUN_ISOLATED_HTTP_TESTS=1 python3 backend/scripts/verify_http.py`；脚本创建随机测试账号和消息。
+4. 浏览器验收另需在这个临时库创建 `ui_verifier`，密码为 `IntegrationOnly!123`，将该账号 `role` 设置为 `ADMIN`。这是固定测试夹具，不要在业务环境创建。
+5. 前端执行 `VITE_API_PROXY_TARGET=http://127.0.0.1:19083 npm run dev -- --port 3001 --strictPort`，另一个终端执行 `WUJIE_RUN_ISOLATED_HTTP_TESTS=1 npm run test:e2e`。需要本机 Chrome；测试使用独立浏览器上下文。
+6. 结束后停止临时进程并删除临时数据库容器。测试报告位于 `frontend/test-results`，不提交测试数据。
+
+数据库迁移专项：在独立临时库执行 `WUJIE_TEST_MYSQL_URL='jdbc:mysql://127.0.0.1:<端口>/wujie_verify?useSSL=false&allowPublicKeyRetrieval=true' JAVA_HOME=$(/usr/libexec/java_home -v 17) mvn -Dtest=MigrationTest test`。该测试模拟旧库，会删除测试库中的迁移历史及 SSO 字段，只能使用可丢弃的测试库。
+
+Token 统计覆盖流式与非流式响应中返回的 `usage.total_tokens`；不返回 usage 的供应商显示为 0，不能据此推算完整账单。调用次数和额度覆盖两类请求。AI 私聊支持基于最近用户提问重新生成，生成结果作为新回复保留。

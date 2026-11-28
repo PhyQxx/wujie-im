@@ -38,6 +38,10 @@ public class AdminController {
     @Autowired
     private AiConfigMapper aiConfigMapper;
     @Autowired
+    private com.wujie.im.service.AdminAuditService auditService;
+    @Autowired
+    private com.wujie.im.service.ai.AiUsageService aiUsage;
+    @Autowired
     private com.wujie.im.service.ai.AiService aiService;
     @Autowired
     private SystemConfigMapper systemConfigMapper;
@@ -49,6 +53,19 @@ public class AdminController {
     private org.redisson.api.RedissonClient redissonClient;
     
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+
+    @GetMapping("/ai-usage")
+    public Result<java.util.List<java.util.Map<String,Object>>> aiUsage() { return Result.success(aiUsage.today()); }
+    @PutMapping("/ai-quota/{userId}")
+    public Result<Void> aiQuota(@PathVariable Long userId, @RequestBody java.util.Map<String,Long> body) {
+        if(body.get("limit")==null) return Result.error("请填写额度");
+        aiUsage.setLimit(userId,body.get("limit"));return Result.success();
+    }
+
+    @GetMapping("/audit")
+    public Result<java.util.List<Object>> audit(@RequestParam(defaultValue = "0") int page) {
+        return Result.success(auditService.list(page));
+    }
 
     // ==================== 认证 ====================
     @PostMapping("/login")
@@ -334,26 +351,39 @@ public class AdminController {
     // ==================== AI配置管理 ====================
     @GetMapping("/ai-config")
     public Result<List<AiConfig>> listAiConfigs() {
-        return Result.success(aiConfigMapper.selectList(new LambdaQueryWrapper<>()));
+        List<AiConfig> configs = aiConfigMapper.selectList(new LambdaQueryWrapper<>());
+        configs.forEach(config -> config.setApiKey(null));
+        return Result.success(configs);
     }
 
     @PostMapping("/ai-config/test")
-    public Result<String> testAiConfig(@RequestBody AiConfig config) {
+    public Result<String> testAiConfig(@RequestBody AiConfig config, jakarta.servlet.http.HttpServletRequest request) {
+        restoreAiKey(config);
         if (config.getProvider() == null || config.getModel() == null || config.getModel().isBlank()
                 || config.getApiKey() == null || config.getApiKey().isBlank()) {
             return Result.error("请填写提供商、模型和 API Key");
         }
-        return Result.success(aiService.chat(config, List.of(), "请简短回复：连接正常"));
+        return Result.success(aiService.chatForUser((Long)request.getAttribute("userId"), config, List.of(), "请简短回复：连接正常"));
     }
 
     @PostMapping("/ai-config")
     public Result<Void> saveAiConfig(@RequestBody AiConfig config) {
+        restoreAiKey(config);
+        if (config.getApiKey() == null || config.getApiKey().isBlank()) return Result.error("请填写 API Key");
         if (config.getId() != null) {
             aiConfigMapper.updateById(config);
         } else {
             aiConfigMapper.insert(config);
         }
         return Result.success();
+    }
+
+    private void restoreAiKey(AiConfig config) {
+        if (config.getId() != null && (config.getApiKey() == null || config.getApiKey().isBlank())) {
+            AiConfig existing = aiConfigMapper.selectById(config.getId());
+            if (existing == null) throw com.wujie.im.exception.BusinessException.notFound("配置不存在");
+            config.setApiKey(existing.getApiKey());
+        }
     }
 
     @DeleteMapping("/ai-config/{id}")

@@ -20,10 +20,14 @@ import java.util.Map;
 public class CustomAiService {
 
     public String chat(AiConfig config, List<String> history, String userMessage) {
+        return chat(config, history, userMessage, tokens -> {});
+    }
+
+    public String chat(AiConfig config, List<String> history, String userMessage, java.util.function.LongConsumer tokens) {
         try {
             String targetUrl = config.getApiUrl();
             if (targetUrl == null || targetUrl.isBlank()) {
-                return "错误：自定义提供商必须提供 API URL";
+                throw com.wujie.im.exception.BusinessException.badRequest("自定义提供商必须提供 API URL");
             }
             
             // 自动修正符合 OpenAI 规范的 URL
@@ -35,10 +39,12 @@ public class CustomAiService {
                 }
             }
             
-            log.info("[Custom AI Request] targetUrl: {}, model: {}", targetUrl, config.getModel());
+
             
             URL url = new URL(targetUrl);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(60000);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Authorization", "Bearer " + config.getApiKey());
             conn.setRequestProperty("Content-Type", "application/json");
@@ -85,28 +91,23 @@ public class CustomAiService {
             if (code == 200) {
                 try (java.util.Scanner s = new java.util.Scanner(conn.getInputStream())) {
                     String resp = s.useDelimiter("\\A").next();
-                    return parseResponse(resp);
+                    return parseResponse(resp, tokens);
                 }
             } else {
                 try (java.util.Scanner s = new java.util.Scanner(conn.getErrorStream())) {
                     String err = s.hasNext() ? s.useDelimiter("\\A").next() : "无错误详情";
-                    log.error("Custom AI API error: code={}, response={}", code, err);
-                    return "请求失败: " + code + " (" + err + ")";
+                    log.error("Model request failed: HTTP {}", code);
+                    throw new com.wujie.im.exception.BusinessException(502, "模型服务请求失败，HTTP " + code);
                 }
             }
         } catch (Exception e) {
             log.error("Custom AI service error", e);
-            return "AI服务异常: " + e.getMessage();
+            if (e instanceof com.wujie.im.exception.BusinessException business) throw business;
+            throw new com.wujie.im.exception.BusinessException(502, "模型服务连接异常或超时，请检查配置后重试");
         }
     }
 
-    private String parseResponse(String resp) {
-        try {
-            com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(resp);
-            return node.path("choices").path(0).path("message").path("content").asText();
-        } catch (Exception e) {
-            log.warn("Failed to parse Custom AI response, returning raw content: {}", e.getMessage());
-            return resp;
-        }
+    private String parseResponse(String resp, java.util.function.LongConsumer tokens) {
+        return AiResponseParser.content(resp, tokens);
     }
 }

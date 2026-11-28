@@ -1,5 +1,7 @@
 <template>
   <div class="chat-panel">
+    <SavedMessages ref="savedMessagesDialog" />
+    <MessageSearch ref="messageSearchDialog" />
     <template v-if="currentConversation">
       <div class="chat-window-header">
         <div class="chat-target-avatar" :style="{ background: getAvatarBg(currentConversation) }">
@@ -12,12 +14,9 @@
           </div>
         </div>
         <div class="header-actions">
-          <button class="header-btn" title="语音通话">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
-          </button>
-          <button class="header-btn" title="更多">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 12h.01M12 12h.01M19 12h.01M5 19h.01M12 19h.01M19 19h.01M5 7h.01M12 7h.01M19 7h.01M12 12h.01"></path></svg>
-          </button>
+          <button v-if="currentConversation.firstUnreadId" class="header-btn" @click="jumpToMessage(currentConversation.firstUnreadId)" title="跳到首条未读">未读</button>
+          <button class="header-btn" @click="messageSearchDialog?.open()" title="搜索全部聊天">搜索</button>
+          <button class="header-btn" @click="savedMessagesDialog?.open()" title="收藏与待办">☆</button>
           <button class="header-btn" :class="{ active: showSidebar }" @click="showSidebar = !showSidebar" title="侧边栏">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
           </button>
@@ -38,15 +37,16 @@
             <div v-else-if="!hasMore && messages.length > 0" class="loading-more no-more">
               — 已加载全部消息 —
             </div>
-            <div class="date-divider"><span>今天</span></div>
+
+            <template v-for="msg in messages" :key="msg.id">
+            <div v-if="Number(msg.id) === currentConversation.firstUnreadId" class="date-divider"><span>以下为未读消息</span></div>
             <MessageBubble
-              v-for="msg in messages"
-              :key="msg.id"
               :id="'msg-' + msg.id"
               :message="msg"
               :is-mine="msg.senderId === currentUserId"
               @reply="(m) => setReplyingTo(m)"
             />
+            </template>
             <!-- 机器人打字提示 -->
             <div v-if="isRobotTyping" class="typing-indicator">
               <div class="typing-avatar">🤖</div>
@@ -60,9 +60,9 @@
 
           <!-- 回到底部按钮 -->
           <transition name="fade">
-            <button v-if="userHasScrolledUp" class="scroll-bottom-btn" @click="scrollToBottom">
+            <button v-if="userHasScrolledUp || messageStore.viewingHistory" class="scroll-bottom-btn" @click="scrollToBottom">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7-7-7m14-8l-7 7-7-7"></path></svg>
-              <span>有新消息</span>
+              <span>{{ messageStore.viewingHistory ? '返回最新消息' : unseenMessages ? `${unseenMessages} 条新消息` : '回到底部' }}</span>
             </button>
           </transition>
         </div>
@@ -102,7 +102,7 @@
                     <span class="search-res-sender">{{ res.senderName || '用户' }}</span>
                     <span class="search-res-time">{{ formatTime(res.createTime) }}</span>
                   </div>
-                  <div class="search-res-text" v-html="highlightKeyword(res.content, searchKeyword)" />
+                  <div class="search-res-text" v-html="safeHtml(highlightKeyword(res.content, searchKeyword))" />
                 </div>
                 <div v-if="searchKeyword && !searchResults.length && !searching" class="empty-sidebar">无匹配结果</div>
                 <div v-if="searching" class="empty-sidebar">搜索中...</div>
@@ -174,8 +174,8 @@
 
           <div class="md-editor-wrap" @click="startEditing" @paste="handlePaste">
             <!-- 渲染层：失去焦点时显示 -->
-            <div v-if="!isEditing && inputText" class="md-render-layer" v-html="getRenderedLines()" />
-            
+            <div v-if="!isEditing && inputText" class="md-render-layer" v-html="safeHtml(getRenderedLines())" />
+
             <!-- 编辑层：聚焦时显示 -->
             <textarea
               v-if="isEditing"
@@ -211,6 +211,11 @@
 </template>
 
 <script setup lang="ts">
+import SavedMessages from './SavedMessages.vue'
+import MessageSearch from './MessageSearch.vue'
+import request from '@/utils/request'
+import { safeHtml } from '@/utils/safeHtml'
+import { conversationPreference, saveConversationPreference } from '@/utils/conversationPreferences'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useConversationStore } from '@/stores/conversation'
 import { useMessageStore } from '@/stores/message'
@@ -227,6 +232,9 @@ const messageStore = useMessageStore()
 const groupStore = useGroupStore()
 
 const inputText = ref('')
+const unseenMessages = ref(0)
+const savedMessagesDialog = ref<InstanceType<typeof SavedMessages>>()
+const messageSearchDialog = ref<InstanceType<typeof MessageSearch>>()
 const messageListRef = ref<HTMLElement>()
 const imageInput = ref<HTMLInputElement>()
 const fileInput = ref<HTMLInputElement>()
@@ -257,16 +265,16 @@ const filteredMembers = computed(() => {
     user: { username: '全体成员', avatar: '' },
     isAll: true
   }
-  
+
   const members = groupStore.members
   if (!mentionSearch.value) return [allOption, ...members]
-  
+
   const search = mentionSearch.value.toLowerCase()
   const filtered = members.filter(m =>
     m.user?.username?.toLowerCase().includes(search)
     || m.user?.nickname?.toLowerCase().includes(search)
   )
-  
+
   if ('全体成员'.includes(search)) {
     return [allOption, ...filtered]
   }
@@ -289,6 +297,9 @@ const hasMore = computed(() => messageStore.hasMore)
 const emojis = ['😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃','😉','😌','😍','🥰','😘','😗','😙','😚','😋','😛','😜','🤪','😝','🤑','🤗','🤭','🤫','🤔','🤐','🤨','😐','😑','😶','😏','😒','🙄','😬','🤥','😌','😔','😪','🤤','😴','😷','🤒','🤕','🤢','🤮','🤧','🥵','🥶','🥴','😵','🤯','🤠','🥳','😎','🤓','🧐','😕','😟','🙁','😮','😯','😲','😳','🥺','😦','😧','😨','😰','😥','😢','😭','😱','😖','😣','😞','😓','😩','😫','🥱','😤','😡','😠','🤬','😈','👿','💀','☠️','💩','🤡','👹','👺','👻','👽','👾','🤖']
 
 const currentConversation = computed(() => conversationStore.currentConversation)
+watch(inputText, text => {
+  if (currentConversation.value) saveConversationPreference(currentConversation.value.id, { draft: text })
+}, { flush: 'sync' })
 const messages = computed(() => messageStore.messages)
 const currentUserId = computed(() => Number(localStorage.getItem('userId')))
 const isRobotTyping = computed(() => messageStore.isRobotTyping)
@@ -332,7 +343,7 @@ function downloadFile(url: string) {
 watch(currentConversation, (conv) => {
   if (conv) {
     // 切换会话时清空输入框和回复状态
-    inputText.value = ''
+    inputText.value = conversationPreference(conv.id).draft || ''
     replyingTo.value = null
     pendingImages.value = []
 
@@ -365,14 +376,14 @@ watch(currentConversation, (conv) => {
 // - 新消息来自别人且用户在底部时，自动滚动
 // - 新消息来自自己时，自动滚动（发送后立即可见）
 // - 仅当用户主动向上滑超过100px查看历史时才停止自动滚动
-watch(messages, (newVal, oldVal) => {
-  const addedCount = newVal.length - (oldVal?.length || 0)
-  if (addedCount <= 0) return
-  // 如果用户没有主动上滑，或者新消息是自己发的，自动滚动
-  const lastMsg = newVal[newVal.length - 1]
-  if (!userHasScrolledUp.value || lastMsg.senderId === currentUserId.value) {
-    nextTick(() => scrollToBottom())
+watch(() => messages.value.at(-1)?.id, () => {
+  const last = messages.value.at(-1)
+  if (!last) return
+  if (messageStore.viewingHistory || userHasScrolledUp.value) {
+    if (last.senderId !== currentUserId.value && last.status !== 'SENDING') unseenMessages.value++
+    return
   }
+  nextTick(() => scrollToBottom())
 }, { flush: 'post' })
 
 let searchTimer: any = null
@@ -402,14 +413,16 @@ function highlightKeyword(text: string, keyword: string) {
   return text.replace(reg, '<span class="highlight">$1</span>')
 }
 
-function jumpToMessage(msgId: number) {
+async function jumpToMessage(msgId: number) {
   const el = document.getElementById(`msg-${msgId}`)
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     el.classList.add('jump-highlight')
     setTimeout(() => el.classList.remove('jump-highlight'), 2000)
   } else {
-    ElMessage.info('该消息较久，请向上滚动加载更多')
+    const conversationId = currentConversation.value?.id
+    if (!conversationId) return
+    await messageStore.focusMessage(conversationId, msgId)
   }
 }
 
@@ -438,7 +451,7 @@ function getAvatarBgFromUser(user: any) {
 
 async function sendMessage() {
   if ((!inputText.value.trim() && !pendingImages.value.length) || !currentConversation.value) return
-  
+
   // 构建元数据
   const metaObj: any = {}
   if (atAllActive.value) metaObj.atAll = true
@@ -454,7 +467,7 @@ async function sendMessage() {
   }
 
   const meta = Object.keys(metaObj).length > 0 ? JSON.stringify(metaObj) : null
-  
+
   atAllActive.value = false
   atUserIds.value = []
   const replyId = replyingTo.value?.id || undefined
@@ -624,23 +637,19 @@ function onEditorInput(e: Event) {
   const pos = target.selectionStart
   const currentVal = target.value
   const textBefore = currentVal.substring(0, pos)
-  
-  console.log('[Mention] Input detected. textBefore:', textBefore, 'pos:', pos)
-  
+
+
   if (currentConversation.value?.type === 'GROUP') {
     const lastAtIdx = textBefore.lastIndexOf('@')
-    console.log('[Mention] lastAtIdx:', lastAtIdx)
-    
+
     if (lastAtIdx !== -1) {
       const searchPart = textBefore.substring(lastAtIdx + 1)
-      console.log('[Mention] searchPart:', searchPart)
-      
+
       // 如果@后面没有空格且没有换行，且长度适中，开启选择
       if (!searchPart.includes(' ') && !searchPart.includes('\n') && searchPart.length < 15) {
         showMentionList.value = true
         mentionSearch.value = searchPart
         mentionIndex.value = 0
-        console.log('[Mention] List shown. Search:', searchPart, 'Members count:', filteredMembers.value.length)
       } else {
         showMentionList.value = false
       }
@@ -683,18 +692,18 @@ function handleKeydown(e: KeyboardEvent) {
 function insertMention(member: any) {
   const target = textareaRef.value
   if (!target) return
-  
+
   const pos = target.selectionStart
   const textBefore = inputText.value.substring(0, pos)
   const textAfter = inputText.value.substring(pos)
-  
+
   const lastAtIdx = textBefore.lastIndexOf('@')
   const mentionName = member.isAll ? '全体成员' : (member.user?.nickname || member.user.username)
   const newTextBefore = textBefore.substring(0, lastAtIdx) + `@${mentionName} `
-  
+
   inputText.value = newTextBefore + textAfter
   showMentionList.value = false
-  
+
   if (member.isAll) {
     atAllActive.value = true
   } else {
@@ -710,10 +719,19 @@ function insertMention(member: any) {
   })
 }
 
-function scrollToBottom() {
+async function scrollToBottom() {
+  unseenMessages.value = 0
+  if (messageStore.viewingHistory && currentConversation.value) {
+    await messageStore.fetchMessages(currentConversation.value.id)
+    await nextTick()
+  }
   if (messageListRef.value) {
     isProgrammaticScroll.value = true
     messageListRef.value.scrollTop = messageListRef.value.scrollHeight
+    const last = messages.value.at(-1)
+    if (!document.hidden && last && typeof last.id === 'number' && currentConversation.value) {
+      void messageStore.markAsRead(currentConversation.value.id, last.id)
+    }
     // 滚动完成后清除标志，允许正常检测用户滚动
     setTimeout(() => { isProgrammaticScroll.value = false }, 100)
   }

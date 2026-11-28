@@ -25,6 +25,10 @@ public class GroupService {
     @Autowired
     private UserMapper userMapper;
     @Autowired
+    private MessageMapper messageMapper;
+    @Autowired
+    private ConversationMapper conversationMapper;
+    @Autowired
     private org.redisson.api.RedissonClient redissonClient;
 
     private static final String GROUP_INVITE_PREFIX = "group_invite:";
@@ -125,6 +129,11 @@ public class GroupService {
     public void handleJoinRequest(Long requestId, Long reviewerId, String action) {
         GroupJoinRequest req = groupJoinRequestMapper.selectById(requestId);
         if (req == null) throw new RuntimeException("申请不存在");
+        GroupMember reviewer = getMemberRole(req.getGroupId(), reviewerId);
+        if (reviewer == null || (!"OWNER".equals(reviewer.getRole()) && !"ADMIN".equals(reviewer.getRole()))) {
+            throw com.wujie.im.exception.BusinessException.forbidden("无权审核该群申请");
+        }
+        if (!"PENDING".equals(req.getStatus())) throw com.wujie.im.exception.BusinessException.badRequest("申请已处理");
         if ("AGREE".equals(action)) {
             req.setStatus("AGREED");
             req.setReviewerId(reviewerId);
@@ -201,6 +210,7 @@ public class GroupService {
                         .eq(GroupMember::getUserId, targetUserId)
         );
         if (target == null) throw new RuntimeException("成员不在群中");
+        requireHigherRole(operator, target);
         target.setMuted(1);
         if (minutes != null && minutes > 0) {
             target.setMutedUntil(LocalDateTime.now().plusMinutes(minutes));
@@ -221,6 +231,7 @@ public class GroupService {
                         .eq(GroupMember::getUserId, targetUserId)
         );
         if (target == null) throw new RuntimeException("成员不在群中");
+        requireHigherRole(operator, target);
         target.setMuted(0);
         target.setMutedUntil(null);
         groupMemberMapper.updateById(target);
@@ -252,6 +263,7 @@ public class GroupService {
         if (operator == null || (!"OWNER".equals(operator.getRole()) && !"ADMIN".equals(operator.getRole()))) {
             throw new RuntimeException("无权限操作");
         }
+        requireHigherRole(operator, getMemberRole(groupId, targetUserId));
         groupMemberMapper.delete(
                 new LambdaQueryWrapper<GroupMember>()
                         .eq(GroupMember::getGroupId, groupId)
@@ -285,6 +297,7 @@ public class GroupService {
                         .eq(GroupMember::getUserId, targetUserId)
         );
         if (target == null) throw new RuntimeException("成员不在群中");
+        requireHigherRole(operator, target);
         target.setRole(isAdmin ? "ADMIN" : "MEMBER");
         groupMemberMapper.updateById(target);
     }
@@ -316,6 +329,12 @@ public class GroupService {
             throw new RuntimeException("无权限操作");
         }
         GroupInfo group = groupInfoMapper.selectById(groupId);
+        Message message = messageMapper.selectById(messageId);
+        Conversation source = message == null ? null : conversationMapper.selectById(message.getConversationId());
+        if (source == null || !"GROUP".equals(source.getType()) || !groupId.equals(source.getTypeId())
+                || Integer.valueOf(1).equals(message.getRecall())) {
+            throw com.wujie.im.exception.BusinessException.badRequest("只能置顶本群有效消息");
+        }
         group.setPinnedMessageId(messageId);
         groupInfoMapper.updateById(group);
     }
@@ -370,6 +389,13 @@ public class GroupService {
                 .toList();
         log.info("[推荐群聊] 推荐结果数={}, 推荐群组ID={}", recommended.size(), recommended.stream().map(GroupInfo::getId).toList());
         return recommended;
+    }
+
+    void requireHigherRole(GroupMember operator, GroupMember target) {
+        if (target == null || "OWNER".equals(target.getRole()) ||
+                ("ADMIN".equals(target.getRole()) && !"OWNER".equals(operator.getRole()))) {
+            throw com.wujie.im.exception.BusinessException.forbidden("不能操作同级或更高权限成员");
+        }
     }
 
     public boolean isMuted(Long groupId, Long userId) {

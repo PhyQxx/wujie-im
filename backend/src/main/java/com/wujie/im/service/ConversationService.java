@@ -16,9 +16,43 @@ import java.util.List;
 public class ConversationService {
     @Autowired
     private ConversationMapper conversationMapper;
+    @Autowired private UserPreferenceService preferences;
+    @Autowired
+    private com.wujie.im.mapper.MessageMapper messageMapper;
     @Autowired
     @org.springframework.context.annotation.Lazy
     private WsHandler wsHandler;
+
+    @Autowired
+    private com.wujie.im.mapper.GroupMemberMapper groupMemberMapper;
+
+    public void requireGroupMember(Long userId, Long groupId) {
+        if (userId == null || groupId == null || groupMemberMapper.selectCount(
+                new LambdaQueryWrapper<com.wujie.im.entity.GroupMember>()
+                        .eq(com.wujie.im.entity.GroupMember::getUserId, userId)
+                        .eq(com.wujie.im.entity.GroupMember::getGroupId, groupId)) == 0) {
+            throw com.wujie.im.exception.BusinessException.forbidden("无权访问该群聊");
+        }
+    }
+
+    public Conversation requireAccess(Long userId, Long conversationId) {
+        Conversation conv = conversationMapper.selectById(conversationId);
+        if (conv == null || userId == null || !userId.equals(conv.getUserId())) {
+            throw com.wujie.im.exception.BusinessException.forbidden("无权访问该会话");
+        }
+        if ("GROUP".equals(conv.getType())) requireGroupMember(userId, conv.getTypeId());
+        return conv;
+    }
+
+    public Conversation findSingleConversation(Long userId, Long otherUserId) {
+        List<Conversation> list = conversationMapper.selectList(
+                new LambdaQueryWrapper<Conversation>()
+                        .eq(Conversation::getUserId, userId)
+                        .eq(Conversation::getType, "SINGLE")
+                        .eq(Conversation::getTypeId, otherUserId)
+                        .last("LIMIT 1"));
+        return list.isEmpty() ? null : list.get(0);
+    }
 
     public Conversation getConversationByTypeId(Long typeId) {
         List<Conversation> list = conversationMapper.selectList(
@@ -31,11 +65,15 @@ public class ConversationService {
     }
 
     public List<Conversation> getConversations(Long userId) {
-        return conversationMapper.selectList(
+        List<Conversation> list = conversationMapper.selectList(
                 new LambdaQueryWrapper<Conversation>()
                         .eq(Conversation::getUserId, userId)
-                        .orderByDesc(Conversation::getLastMessageTime)
-        );
+                        .orderByDesc(Conversation::getLastMessageTime));
+        list.forEach(conversation -> {
+            conversation.setUnreadCount(messageMapper.countUnread(conversation.getId()));
+            conversation.setFirstUnreadId(messageMapper.firstUnreadId(conversation.getId()));
+        });
+        return list;
     }
 
     public Conversation getOrCreateSingleConversation(Long userId, Long otherUserId) {
@@ -51,7 +89,11 @@ public class ConversationService {
                         .eq(Conversation::getTypeId, otherUserId)
         );
         if (!list.isEmpty()) return list.get(0);
-
+        if (!preferences.get(otherUserId).get("allowPm")) {
+            // A reply to a conversation started by the recipient is still allowed.
+            Conversation initiated = findSingleConversation(otherUserId, userId);
+            if (initiated == null) throw com.wujie.im.exception.BusinessException.forbidden("对方不允许发起新的私聊");
+        }
         Conversation conv = new Conversation();
         conv.setType("SINGLE");
         conv.setTypeId(otherUserId);

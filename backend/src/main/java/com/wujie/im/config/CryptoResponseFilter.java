@@ -30,12 +30,10 @@ public class CryptoResponseFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String uri = request.getRequestURI();
 
-        log.info("[CryptoResponse] 拦截响应: method={}, uri={}", request.getMethod(), uri);
 
         if (!uri.startsWith("/api/message") && !uri.startsWith("/api/conversation")
                 && !uri.startsWith("/api/friend") && !uri.startsWith("/api/robot")
                 && !uri.startsWith("/api/group")) {
-            log.info("[CryptoResponse] 非加密路径，放行");
             filterChain.doFilter(request, response);
             return;
         }
@@ -44,7 +42,6 @@ public class CryptoResponseFilter extends OncePerRequestFilter {
         String contentType = request.getContentType();
         // POST/PUT 必须有 application/json content-type，GET 请求跳过此检查
         if (!"GET".equalsIgnoreCase(method) && (contentType == null || !contentType.contains("application/json"))) {
-            log.info("[CryptoResponse] 非JSON内容类型: {}, 放行", contentType);
             filterChain.doFilter(request, response);
             return;
         }
@@ -58,28 +55,22 @@ public class CryptoResponseFilter extends OncePerRequestFilter {
             throw e;
         }
 
-        log.info("[CryptoResponse] filterChain执行完毕, committed={}", responseWrapper.isCommitted());
 
         if (responseWrapper.isCommitted()) {
-            log.info("[CryptoResponse] 响应已提交，跳过加密");
             return;
         }
 
         try {
             String raw = responseWrapper.getCaptureString();
-            log.info("[CryptoResponse] 原始响应: {}", raw);
 
             if (raw == null || raw.isEmpty()) {
-                log.info("[CryptoResponse] 响应为空，跳过");
                 return;
             }
 
             JSONObject json = JSONUtil.parseObj(raw);
             if (json.containsKey("data") && json.get("data") != null) {
                 String dataStr = JSONUtil.toJsonStr(json.get("data"));
-                log.info("[CryptoResponse] 待加密data: {}", dataStr);
                 String encrypted = aesUtil.encrypt(dataStr);
-                log.info("[CryptoResponse] 加密后data: {}", encrypted);
                 json.set("data", encrypted);
             }
 
@@ -91,7 +82,6 @@ public class CryptoResponseFilter extends OncePerRequestFilter {
             response.getOutputStream().write(encryptedBytes);
             response.getOutputStream().flush();
 
-            log.info("[CryptoResponse] 响应加密成功");
         } catch (Exception e) {
             log.error("[CryptoResponse] 加密响应失败: {}", e.getMessage(), e);
             responseWrapper.writeToClient();

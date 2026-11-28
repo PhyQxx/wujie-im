@@ -15,11 +15,11 @@ export default defineConfig({
     port: 3000,
     proxy: {
       '/api': {
-        target: 'http://localhost:19082',
+        target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:19082',
         changeOrigin: true
       },
       '/ws': {
-        target: 'ws://localhost:19082',
+        target: (process.env.VITE_API_PROXY_TARGET || 'http://localhost:19082').replace(/^http/, 'ws'),
         ws: true
       }
     }

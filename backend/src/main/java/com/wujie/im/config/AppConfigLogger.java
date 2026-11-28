@@ -10,6 +10,7 @@ import jakarta.annotation.PostConstruct;
 
 @Slf4j
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "wujie.debug-config", havingValue = "true")
 public class AppConfigLogger {
 
     @Value("${spring.datasource.url:未配置}")
@@ -103,6 +104,6 @@ public class AppConfigLogger {
         if (password.length() <= 2) {
             return "*";
         }
-        return password.charAt(0) + "***" + password.charAt(password.length() - 1);
+        return "<已配置>";
     }
 }

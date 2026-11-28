@@ -13,6 +13,10 @@ import java.util.Map;
 public class MessageController {
     @Autowired
     private MessageService messageService;
+    @Autowired
+    private com.wujie.im.mapper.MessageMapper messageMapper;
+    @Autowired
+    private com.wujie.im.service.ConversationService conversationService;
 
     @PostMapping("/send")
     public Result<Message> sendMessage(@RequestBody Map<String, Object> params,
@@ -20,6 +24,7 @@ public class MessageController {
         if (params.get("conversationId") == null || params.get("content") == null) {
             return Result.error("参数错误");
         }
+        conversationService.requireAccess(currentUserId(request), Long.valueOf(params.get("conversationId").toString()));
         String meta = params.get("meta") != null ? (String) params.get("meta") : null;
         Long replyId = params.get("replyId") != null ? Long.valueOf(params.get("replyId").toString()) : null;
         // 发送者身份以 token 为准，body 中的 senderId 仅作兼容忽略
@@ -36,18 +41,34 @@ public class MessageController {
     @GetMapping("/list/{conversationId}")
     public Result<List<Message>> getMessages(@PathVariable Long conversationId,
                                             @RequestParam(required = false) Long beforeId,
-                                            @RequestParam(defaultValue = "50") int limit) {
+                                            @RequestParam(defaultValue = "50") int limit, jakarta.servlet.http.HttpServletRequest request) {
+        conversationService.requireAccess(currentUserId(request), conversationId);
+        limit = Math.max(1, Math.min(limit, 100));
         return Result.success(messageService.getMessages(conversationId, beforeId, limit));
     }
 
     @GetMapping("/search")
-    public Result<List<Message>> searchMessages(@RequestParam Long conversationId, @RequestParam String keyword) {
+    public Result<List<Message>> searchMessages(@RequestParam Long conversationId, @RequestParam String keyword, jakarta.servlet.http.HttpServletRequest request) {
+        conversationService.requireAccess(currentUserId(request), conversationId);
         return Result.success(messageService.searchMessages(conversationId, keyword));
+    }
+
+    @GetMapping("/search-all")
+    public Result<List<Message>> searchAll(
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(required = false) Long senderId,
+            @RequestParam(required = false) String contentType,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime until,
+            @RequestParam(required = false) Long beforeId,
+            jakarta.servlet.http.HttpServletRequest request) {
+        return Result.success(messageMapper.searchAccessible(currentUserId(request), keyword, senderId, contentType, from, until, beforeId));
     }
 
     @PutMapping("/read")
     public Result<Void> markAsRead(@RequestBody Map<String, Long> params,
                                     jakarta.servlet.http.HttpServletRequest request) {
+        conversationService.requireAccess(currentUserId(request), params.get("conversationId"));
         messageService.markAsRead(currentUserId(request), params.get("conversationId"), params.get("messageId"));
         return Result.success();
     }

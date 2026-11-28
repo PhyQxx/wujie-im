@@ -1,5 +1,9 @@
 import { defineStore } from 'pinia'
+import { ElMessage } from 'element-plus'
 import { ref, nextTick } from 'vue'
+import { conversationPreference } from '@/utils/conversationPreferences'
+import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
+import { playNotificationSound } from '@/utils/notificationSound'
 import type { Message } from '@/types'
 import request from '@/utils/request'
 import { messageApi } from '@/api/message'
@@ -9,14 +13,37 @@ import { useConversationStore } from './conversation'
 export const useMessageStore = defineStore('message', () => {
   const messages = ref<Message[]>([])
   const loading = ref(false)
+  const viewingHistory = ref(false)
   const loadingMore = ref(false)
   const hasMore = ref(true)
   const lastReadId = ref<number>(0)
   const isRobotTyping = ref(false)
 
+  let listenersInitialized = false
   function initWsListener() {
+    if (listenersInitialized) return
+    listenersInitialized = true
+    wsClient.on('auth', async (data: any) => {
+      if (data?.code !== 200) return
+      const conversations = useConversationStore()
+      try {
+        const preferences = await request.get('/user/preferences')
+        writeUserPreferences(preferences.data)
+        await conversations.fetchConversations()
+        const id = conversations.currentConversation?.id
+        if (id) await fetchMessages(id)
+      } catch { /* request layer displays errors; retry on next connection */ }
+    })
+    wsClient.on('ai_delta', (data: any) => {
+      if (Number(useConversationStore().currentConversation?.id) !== Number(data.conversationId)) return
+      isRobotTyping.value = false
+      const existing = messages.value.find(item => String(item.id) === data.streamId)
+      if (existing) existing.content += data.content
+      else messages.value.push({ id: data.streamId, conversationId: data.conversationId,
+        senderId: data.senderId, senderName: data.senderName, content: data.content, contentType: 'AI',
+        status: 'SENDING', createTime: new Date().toISOString(), meta: JSON.stringify({ clientMsgId: data.streamId }) } as any)
+    })
     wsClient.on('message', (msg: any) => {
-      console.log('[Store] Received message data from WS:', msg)
       if (!msg || !msg.conversationId) return
 
       const conversationStore = useConversationStore()
@@ -54,20 +81,20 @@ export const useMessageStore = defineStore('message', () => {
 
         if (idx > -1) {
           // 找到已存在的消息（可能是临时消息或是 POST 先返回了），更新状态
-          console.log('[Store] Updating existing message at index:', idx)
           messages.value[idx] = { ...msg, status: 'DELIVERED' }
         } else {
           // 新消息
-          console.log('[Store] Pushing new message to list')
           messages.value.push(msg)
           
-          if (Number(msg.senderId) !== Number(currentUserId)) {
+          const viewport = document.querySelector('.messages')
+          const visibleAtBottom = !document.hidden && !viewingHistory.value && viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 140
+          if (Number(msg.senderId) !== Number(currentUserId) && visibleAtBottom) {
             markAsRead(Number(msg.conversationId), Number(msg.id))
           }
           
           nextTick(() => {
             const el = document.querySelector('.messages')
-            if (el) el.scrollTop = el.scrollHeight
+            if (el && !viewingHistory.value && el.scrollHeight - el.scrollTop - el.clientHeight < 140) el.scrollTop = el.scrollHeight
           })
         }
       } else {
@@ -83,6 +110,8 @@ export const useMessageStore = defineStore('message', () => {
     })
 
     wsClient.on('message_read', (data: any) => {
+      const current = useConversationStore().currentConversation
+      if (!current || Number(current.id) !== Number(data.conversationId)) return
       messages.value.forEach(m => {
         if (m.senderId !== data.readBy && m.id <= data.messageId) {
           m.status = 'READ'
@@ -103,7 +132,6 @@ export const useMessageStore = defineStore('message', () => {
     })
 
     wsClient.on('mention', (data: any) => {
-      console.log('[Store] Mentioned in message:', data)
       ElMessage({
         message: `${data.senderName} 在群聊中 @ 了你`,
         type: 'warning',
@@ -114,7 +142,11 @@ export const useMessageStore = defineStore('message', () => {
   }
 
   function sendBrowserNotification(msg: any) {
-    if ('Notification' in window && Notification.permission === 'granted') {
+    if (conversationPreference(Number(msg.conversationId)).muted) return
+    const preferences = readUserPreferences()
+    if (!preferences.message) return
+    if (preferences.sound) void playNotificationSound()
+    if (preferences.desktop && 'Notification' in window && Notification.permission === 'granted') {
       const senderName = msg.senderName || '新消息'
       const content = msg.content || ''
       new Notification(senderName, {
@@ -125,7 +157,9 @@ export const useMessageStore = defineStore('message', () => {
     }
   }
 
+  let fetchVersion = 0
   async function fetchMessages(conversationId: number, beforeId?: number) {
+    const version = ++fetchVersion
     const isLoadMore = !!beforeId
     if (isLoadMore) {
       loadingMore.value = true
@@ -137,6 +171,7 @@ export const useMessageStore = defineStore('message', () => {
       const res = await request.get('/conversation/' + conversationId + '/messages', {
         params: beforeId ? { beforeId } : {}
       })
+      if (version !== fetchVersion || Number(useConversationStore().currentConversation?.id) !== Number(conversationId)) return
       const newMessages: Message[] = res.data || []
       if (isLoadMore) {
         messages.value.unshift(...newMessages)
@@ -145,6 +180,7 @@ export const useMessageStore = defineStore('message', () => {
         }
       } else {
         messages.value = newMessages
+        viewingHistory.value = false
       }
     } finally {
       if (isLoadMore) {
@@ -157,7 +193,7 @@ export const useMessageStore = defineStore('message', () => {
 
   async function sendMessage(params: { conversationId: number; content: string; contentType: string; meta?: string; replyId?: number }) {
     const currentUserId = Number(localStorage.getItem('userId'))
-    const tempId = String(Date.now())
+    const tempId = crypto.randomUUID?.() || `${Date.now()}-${Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')}`
     
     // 自动开启机器人打字提示
     const conversationStore = useConversationStore()
@@ -172,7 +208,7 @@ export const useMessageStore = defineStore('message', () => {
     const finalMeta = JSON.stringify(metaObj)
 
     const tempMsg: Message = {
-      id: Number(tempId),
+      id: tempId as any,
       conversationId: params.conversationId,
       senderId: currentUserId,
       content: params.content,
@@ -204,6 +240,30 @@ export const useMessageStore = defineStore('message', () => {
     }
   }
 
+  async function focusMessage(conversationId: number, messageId: number) {
+    const version = ++fetchVersion
+    const response = await request.get(`/conversation/${conversationId}/messages`, { params: { beforeId: messageId + 1, limit: 50 } })
+    if (version !== fetchVersion || Number(useConversationStore().currentConversation?.id) !== conversationId) return
+    viewingHistory.value = true
+    messages.value = response.data || []
+    hasMore.value = messages.value.length === 50
+    await nextTick()
+    document.getElementById(`msg-${messageId}`)?.scrollIntoView({ block: 'center' })
+  }
+
+  async function retryMessage(message: Message) {
+    if (message.status !== 'FAILED') return
+    message.status = 'SENDING'
+    try {
+      const response = await request.post('/message/send', {
+        conversationId: message.conversationId, content: message.content,
+        contentType: message.contentType, meta: message.meta, replyId: message.replyId
+      })
+      const index = messages.value.findIndex(item => item === message || item.id === message.id)
+      if (index >= 0) messages.value[index] = { ...response.data, status: 'DELIVERED' }
+    } catch { message.status = 'FAILED' }
+  }
+
   async function recallMessage(messageId: number) {
     const userId = Number(localStorage.getItem('userId'))
     await messageApi.recall(messageId, userId)
@@ -230,7 +290,7 @@ export const useMessageStore = defineStore('message', () => {
   }
 
   return {
-    messages, loading, loadingMore, hasMore, lastReadId, isRobotTyping,
-    initWsListener, fetchMessages, sendMessage, recallMessage, markAsRead, clear
+    messages, loading, viewingHistory, loadingMore, hasMore, lastReadId, isRobotTyping,
+    initWsListener, fetchMessages, focusMessage, sendMessage, retryMessage, recallMessage, markAsRead, clear
   }
 })

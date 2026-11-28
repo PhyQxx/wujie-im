@@ -1,5 +1,6 @@
 <template>
-  <div class="conversation-view">
+  <div class="conversation-view" :class="{ 'mobile-chat-active': !!conversationStore.currentConversation }">
+    <button class="mobile-back" @click="conversationStore.currentConversation = null">返回会话</button>
     <!-- 会话列表侧边栏 -->
     <div class="sidebar">
       <div class="sidebar-header">
@@ -178,4 +179,14 @@ async function createGroup() {
   color: var(--text-primary, #111827);
 }
 .sidebar-search input::placeholder { color: var(--text-secondary, #6B7280); }
+
+.mobile-back { display: none; }
+@media (max-width: 700px) {
+  .conversation-view { position: relative; }
+  .sidebar { width: 100%; }
+  .conversation-view :deep(.chat-panel) { display: none; }
+  .mobile-chat-active .sidebar { display: none; }
+  .mobile-chat-active :deep(.chat-panel) { display: flex; padding-top: 34px; min-width: 0; }
+  .mobile-chat-active .mobile-back { display: block; position: absolute; top: 4px; left: 12px; z-index: 3; border: 0; background: transparent; color: #4f46e5; padding: 6px; }
+}
 </style>

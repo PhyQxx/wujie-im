@@ -20,6 +20,10 @@ public class DeepSeekService {
     private String apiUrl;
 
     public String chat(AiConfig config, List<String> history, String userMessage) {
+        return chat(config, history, userMessage, tokens -> {});
+    }
+
+    public String chat(AiConfig config, List<String> history, String userMessage, java.util.function.LongConsumer tokens) {
         try {
             String targetUrl = (config.getApiUrl() != null && !config.getApiUrl().isBlank()) ? config.getApiUrl() : apiUrl;
             
@@ -34,6 +38,8 @@ public class DeepSeekService {
             
             URL url = new URL(targetUrl);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(60000);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Authorization", "Bearer " + config.getApiKey());
             conn.setRequestProperty("Content-Type", "application/json");
@@ -80,27 +86,23 @@ public class DeepSeekService {
             if (code == 200) {
                 try (java.util.Scanner s = new java.util.Scanner(conn.getInputStream())) {
                     String resp = s.useDelimiter("\\A").next();
-                    return parseDeepSeekResponse(resp);
+                    return parseDeepSeekResponse(resp, tokens);
                 }
             } else {
                 try (java.util.Scanner s = new java.util.Scanner(conn.getErrorStream())) {
                     String err = s.hasNext() ? s.useDelimiter("\\A").next() : "无错误详情";
-                    log.error("DeepSeek API error: url={}, code={}, response={}", targetUrl, code, err);
-                    return "请求失败: " + code + " (" + err + ")";
+                    log.error("Model request failed: HTTP {}", code);
+                    throw new com.wujie.im.exception.BusinessException(502, "模型服务请求失败，HTTP " + code);
                 }
             }
         } catch (Exception e) {
             log.error("DeepSeek API error", e);
-            return "AI服务异常: " + e.getMessage();
+            if (e instanceof com.wujie.im.exception.BusinessException business) throw business;
+            throw new com.wujie.im.exception.BusinessException(502, "模型服务连接异常或超时，请检查配置后重试");
         }
     }
 
-    private String parseDeepSeekResponse(String resp) {
-        try {
-            com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(resp);
-            return node.path("choices").path(0).path("message").path("content").asText();
-        } catch (Exception e) {
-            return resp;
-        }
+    private String parseDeepSeekResponse(String resp, java.util.function.LongConsumer tokens) {
+        return AiResponseParser.content(resp, tokens);
     }
 }

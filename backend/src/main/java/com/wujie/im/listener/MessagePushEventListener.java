@@ -36,7 +36,7 @@ public class MessagePushEventListener {
     private GroupMemberMapper groupMemberMapper;
 
     @Async
-    @EventListener
+    @org.springframework.transaction.event.TransactionalEventListener(phase = org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT)
     public void handleMessageSentEvent(MessageSentEvent event) {
         messageService.pushMessageToConversationAsync(
                 event.getConversation(),

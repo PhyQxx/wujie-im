@@ -43,25 +43,20 @@ public class MessageCryptoFilter implements Filter {
             return;
         }
 
-        log.info("[MessageCrypto] 拦截请求: method={}, uri={}", request.getMethod(), uri);
 
         CachedBodyHttpServletRequest wrappedRequest = new CachedBodyHttpServletRequest(request);
         String body = wrappedRequest.getBody();
-        log.info("[MessageCrypto] 请求body: {}", body);
 
         try {
             JSONObject json = JSONUtil.parseObj(body);
             if (json.containsKey("data") && json.get("data") != null) {
                 String dataStr = json.get("data").toString();
-                log.info("[MessageCrypto] 密文data: {}", dataStr);
                 String decrypted = aesUtil.decrypt(dataStr);
-                log.info("[MessageCrypto] 解密结果: {}", decrypted);
                 if (decrypted != null) {
                     // 把解密后的内容提升到顶层（去掉外层data包装）
                     JSONObject decryptedJson = JSONUtil.parseObj(decrypted);
                     json.putAll(decryptedJson);
                     json.remove("data");
-                    log.info("[MessageCrypto] 解密并提升到顶层成功，解密后body: {}", json.toString());
                 } else {
                     log.warn("[MessageCrypto] 解密返回null，密文可能不匹配");
                 }
