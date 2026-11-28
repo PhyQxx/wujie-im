@@ -1,32 +1,44 @@
 package com.wujie.im.config;
 
-import cn.hutool.json.JSONObject;
-import cn.hutool.json.JSONUtil;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.wujie.im.common.Result;
 import com.wujie.im.util.AesUtil;
-import jakarta.servlet.*;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
-@Slf4j
 @Component
+@RequiredArgsConstructor
 public class MessageCryptoFilter implements Filter {
+    private static final Set<String> CRYPTO_PATHS = Set.of(
+            "/api/message", "/api/conversation", "/api/friend", "/api/robot", "/api/group");
+    private static final MediaType JSON_SUFFIX = new MediaType("application", "*+json");
 
-    @Autowired
-    private AesUtil aesUtil;
+    private final AesUtil aesUtil;
+    private final ObjectMapper objectMapper;
 
     @Bean
     public FilterRegistrationBean<MessageCryptoFilter> registration() {
-        FilterRegistrationBean<MessageCryptoFilter> reg = new FilterRegistrationBean<>();
-        reg.setFilter(this);
-        reg.setOrder(1); // 确保在所有Filter中最先执行
-        return reg;
+        FilterRegistrationBean<MessageCryptoFilter> registration = new FilterRegistrationBean<>();
+        registration.setFilter(this);
+        registration.setOrder(1);
+        return registration;
     }
 
     @Override
@@ -34,38 +46,49 @@ public class MessageCryptoFilter implements Filter {
             throws IOException, ServletException {
         HttpServletRequest request = (HttpServletRequest) servletRequest;
         HttpServletResponse response = (HttpServletResponse) servletResponse;
-
-        String uri = request.getRequestURI();
-        if (!uri.startsWith("/api/message") && !uri.startsWith("/api/conversation") 
-                && !uri.startsWith("/api/friend") && !uri.startsWith("/api/robot")
-                && !uri.startsWith("/api/group")) {
+        if (!canHaveEncryptedBody(request)) {
             chain.doFilter(request, response);
             return;
         }
 
-
-        CachedBodyHttpServletRequest wrappedRequest = new CachedBodyHttpServletRequest(request);
-        String body = wrappedRequest.getBody();
-
-        try {
-            JSONObject json = JSONUtil.parseObj(body);
-            if (json.containsKey("data") && json.get("data") != null) {
-                String dataStr = json.get("data").toString();
-                String decrypted = aesUtil.decrypt(dataStr);
-                if (decrypted != null) {
-                    // 把解密后的内容提升到顶层（去掉外层data包装）
-                    JSONObject decryptedJson = JSONUtil.parseObj(decrypted);
-                    json.putAll(decryptedJson);
-                    json.remove("data");
-                } else {
-                    log.warn("[MessageCrypto] 解密返回null，密文可能不匹配");
-                }
+        CachedBodyHttpServletRequest wrapped = new CachedBodyHttpServletRequest(request);
+        ObjectNode body = readObject(wrapped.getBody());
+        if (body != null && body.path("data").isTextual()) {
+            ObjectNode decrypted = readObject(aesUtil.decrypt(body.path("data").textValue()));
+            if (decrypted == null) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                response.getWriter().write(objectMapper.writeValueAsString(Result.error(400, "加密请求数据无效")));
+                return;
             }
-            wrappedRequest.setBody(json.toString());
-        } catch (Exception e) {
-            log.error("[MessageCrypto] 解密请求data失败: {}", e.getMessage(), e);
+            body.setAll(decrypted);
+            body.remove("data");
+            wrapped.setBody(objectMapper.writeValueAsString(body));
         }
+        chain.doFilter(wrapped, response);
+    }
 
-        chain.doFilter(wrappedRequest, response);
+    private boolean canHaveEncryptedBody(HttpServletRequest request) {
+        if (!"POST".equals(request.getMethod()) && !"PUT".equals(request.getMethod())) return false;
+        if (request.getContentLengthLong() == 0 || request.getContentType() == null) return false;
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (CRYPTO_PATHS.stream().noneMatch(prefix -> path.equals(prefix) || path.startsWith(prefix + "/"))) return false;
+        try {
+            MediaType type = MediaType.parseMediaType(request.getContentType());
+            return MediaType.APPLICATION_JSON.includes(type) || JSON_SUFFIX.includes(type);
+        } catch (InvalidMediaTypeException ignored) {
+            return false;
+        }
+    }
+
+    private ObjectNode readObject(String body) {
+        if (body == null || body.isBlank()) return null;
+        try {
+            return objectMapper.readTree(body) instanceof ObjectNode node ? node : null;
+        } catch (JsonProcessingException ignored) {
+            // Let MVC handle JSON validation when the original body is not an encryption envelope.
+            return null;
+        }
     }
 }
