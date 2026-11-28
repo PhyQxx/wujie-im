@@ -98,7 +98,7 @@
 <script setup lang="ts">
 import { safeHtml } from '@/utils/safeHtml'
 import { computed, toRef, ref } from 'vue'
-import { saveMessage } from '@/utils/savedMessages'
+import { saveMessage } from '@/utils/personalChatState'
 import request from '@/utils/request'
 import { formatMessageTime as formatTime } from '@/utils/messageTime'
 import { marked } from 'marked'

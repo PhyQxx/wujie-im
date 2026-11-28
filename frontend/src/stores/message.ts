@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ElMessage } from 'element-plus'
 import { ref, nextTick } from 'vue'
-import { conversationPreference } from '@/utils/conversationPreferences'
+import { conversationPreference } from '@/utils/personalChatState'
 import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
 import { playNotificationSound } from '@/utils/notificationSound'
 import type { Message } from '@/types'

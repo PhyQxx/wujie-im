@@ -46,9 +46,9 @@ test('chat draft, saved task and global search work',async({page,request},info)=
  await page.getByRole('button',{name:'待办',exact:true}).click()
  await page.getByTitle('收藏与待办').click()
  const saved=page.getByRole('dialog',{name:'收藏与待办'})
- await expect(saved).toContainText(username)
- await saved.locator('.el-checkbox').click()
- await expect(saved.getByRole('checkbox')).toBeChecked()
+ const task = saved.locator('article').filter({ hasText: username })
+ await task.locator('.el-checkbox').click()
+ await expect(task.getByRole('checkbox')).toBeChecked()
  await saved.getByRole('button',{name:'Close this dialog'}).click()
  await page.getByTitle('搜索全部聊天').click()
  const search=page.getByRole('dialog',{name:'搜索全部聊天'})
@@ -60,4 +60,75 @@ test('chat draft, saved task and global search work',async({page,request},info)=
  await page.setViewportSize({width:480,height:850})
  await expect(page.locator('.chat-panel')).toBeVisible()
  await page.screenshot({path:info.outputPath('chat-features.png')})
+})
+
+test('personal state imports existing data and syncs after an offline edit', async ({ page, browser, request }) => {
+  const token = await page.evaluate(() => localStorage.getItem('accessToken'))
+  const username = `sync_peer_${Date.now()}`
+  const password = 'IntegrationOnly!123'
+  const api = 'http://127.0.0.1:19083/api'
+  const headers = { Authorization: `Bearer ${token}` }
+  await request.post(`${api}/auth/register`, { data: { username, password } })
+  const peer = await (await request.post(`${api}/auth/login`, { data: { username, password } })).json()
+  const conversation = decode((await (await request.post(`${api}/conversation/single`, {
+    headers, data: { otherUserId: Number(peer.data.userId) }
+  })).json()).data)
+  const message = decode((await (await request.post(`${api}/message/send`, {
+    headers, data: { conversationId: conversation.id, content: `同步消息 ${username}`, contentType: 'TEXT' }
+  })).json()).data)
+  const endpoint = '**/api/conversation/personal-state/sync'
+  await page.evaluate(({ conversationId, message }) => {
+    const user = localStorage.getItem('userId')
+    localStorage.removeItem(`im:chat-state:${user}`)
+    localStorage.setItem(`im:conversation:${user}:${conversationId}`, JSON.stringify({ draft: '原有草稿', muted: true }))
+    localStorage.setItem(`im:saved:${user}`, JSON.stringify([{
+      key: `${conversationId}:${message.id}:true`, conversationId, message, todo: true, done: true
+    }]))
+  }, { conversationId: conversation.id, message })
+  const imported = page.waitForResponse(response => response.url().endsWith('/personal-state/sync') && response.ok())
+  await page.reload()
+  await imported
+  const firstRow = page.locator('.chat-item').filter({ hasText: username })
+  await firstRow.click()
+  await expect(page.locator('.md-editor')).toHaveValue('原有草稿')
+
+  const device = await browser.newContext()
+  try {
+    const second = await device.newPage()
+    await second.goto('http://localhost:3001/login')
+    await second.getByPlaceholder('请输入用户名或邮箱').fill('ui_verifier')
+    await second.getByPlaceholder('请输入密码', { exact: true }).fill(password)
+    await second.getByRole('button', { name: '登录', exact: true }).click()
+    const secondRow = second.locator('.chat-item').filter({ hasText: username })
+    await secondRow.click()
+    await expect(second.locator('.md-editor')).toHaveValue('原有草稿')
+    await expect(secondRow.getByRole('button', { name: '取消免打扰' })).toHaveAttribute('aria-pressed', 'true')
+
+    await page.route(endpoint, route => route.abort())
+    const offline = page.waitForEvent('requestfailed', req => req.url().endsWith('/personal-state/sync'))
+    await page.locator('.md-editor').fill('离线修改后的草稿')
+    await offline
+    const pinned = second.waitForResponse(response => response.url().endsWith('/personal-state/sync') && response.ok())
+    await secondRow.hover()
+    await secondRow.getByRole('button', { name: '置顶', exact: true }).click()
+    await pinned
+    await page.unroute(endpoint)
+    const recovered = page.waitForResponse(response => response.url().endsWith('/personal-state/sync') && response.ok())
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await recovered
+    await expect(firstRow.getByRole('button', { name: '取消置顶' })).toHaveAttribute('aria-pressed', 'true')
+
+    await second.getByTitle('收藏与待办').click()
+    const saved = second.getByRole('dialog', { name: '收藏与待办' })
+    const task = saved.locator('article').filter({ hasText: username })
+    await expect(task.getByRole('checkbox')).toBeChecked()
+    await expect(second.locator('.md-editor-wrap')).toContainText('离线修改后的草稿')
+    const removed = second.waitForResponse(response => response.url().endsWith('/personal-state/sync') && response.ok())
+    await task.getByRole('button', { name: '移除' }).click()
+    await removed
+    await page.getByTitle('收藏与待办').click()
+    await expect(page.getByRole('dialog', { name: '收藏与待办' }).locator('article').filter({ hasText: username })).toHaveCount(0)
+  } finally {
+    await device.close()
+  }
 })

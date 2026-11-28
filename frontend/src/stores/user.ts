@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { User } from '@/types'
 import request from '@/utils/request'
+import { updatePersonalChatAccount } from '@/utils/personalChatState'
 
 export const useUserStore = defineStore('user', () => {
   const currentUser = ref<User | null>(null)
@@ -13,6 +14,7 @@ export const useUserStore = defineStore('user', () => {
     localStorage.setItem('accessToken', res.data.accessToken)
     localStorage.setItem('refreshToken', res.data.refreshToken)
     localStorage.setItem('userId', String(res.data.userId))
+    updatePersonalChatAccount()
     const role = res.data.role || 'USER'
     localStorage.setItem('userRole', role)
     localStorage.setItem('isAdmin', role === 'ADMIN' ? 'true' : 'false')
@@ -50,6 +52,7 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem('accessToken')
     localStorage.removeItem('refreshToken')
     localStorage.removeItem('userId')
+    updatePersonalChatAccount()
     localStorage.removeItem('isAdmin')
     localStorage.removeItem('userRole')
   }

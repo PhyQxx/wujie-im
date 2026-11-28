@@ -1,6 +1,13 @@
-import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig, type AxiosResponse } from 'axios'
+import axios, { CanceledError, type AxiosRequestConfig, type InternalAxiosRequestConfig, type AxiosResponse } from 'axios'
 import { ElMessage } from 'element-plus'
 import { encrypt, decrypt } from './crypto'
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    silent?: boolean
+    accountId?: string
+  }
+}
 
 // 需要加解密的接口路径前缀
 const CRYPTO_PATHS = ['/message', '/conversation', '/friend', '/group', '/robot']
@@ -35,6 +42,7 @@ function refreshAccessToken(): Promise<string> {
 
 // 请求拦截器：添加 JWT + 请求加密
 request.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  if (config.accountId && config.accountId !== localStorage.getItem('userId')) throw new CanceledError()
   const token = localStorage.getItem('accessToken')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
@@ -66,18 +74,22 @@ request.interceptors.response.use(
     }
 
     if (res.code !== 200) {
-      ElMessage.error(res.msg || '请求失败')
+      if (!response.config.silent) ElMessage.error(res.msg || '请求失败')
       return Promise.reject(res)
     }
     return res
   },
   async (error) => {
     const config = error.config
+    if (error.code === 'ERR_CANCELED' || (config?.accountId && config.accountId !== localStorage.getItem('userId'))) {
+      return Promise.reject(error)
+    }
     if (error.response?.status === 401 && config && !config._retried && !config.url?.startsWith('/auth/') && localStorage.getItem('refreshToken')) {
       config._retried = true
       try {
         await refreshAccessToken()
       } catch {
+        if (config.accountId && config.accountId !== localStorage.getItem('userId')) return Promise.reject(error)
         localStorage.removeItem('accessToken')
         localStorage.removeItem('refreshToken')
         window.location.href = '/login'
@@ -90,7 +102,7 @@ request.interceptors.response.use(
       localStorage.removeItem('accessToken')
       localStorage.removeItem('refreshToken')
       window.location.href = '/login'
-    } else {
+    } else if (!config?.silent) {
       ElMessage.error(error.message || '网络错误')
     }
     return Promise.reject(error)

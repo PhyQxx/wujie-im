@@ -53,6 +53,25 @@ assert all(row['content']!='private-bc' for row in history), 'Private histories 
 assert api('/message/read',at,{'conversationId':ab,'messageId':foreign['id']},'PUT')['code']!=200
 assert api('/message/send',at,{'conversationId':ab,'content':'bad reply','replyId':foreign['id'],'contentType':'TEXT'})['code']!=200
 assert all(row['content']!='private-bc' for row in success(api('/message/search-all',at)))
+sync_path = '/conversation/personal-state/sync'
+def sync(token, *changes):
+    return success(api(sync_path, token, {'changes': changes}))
+
+def edit(operation, conversation_id, **values):
+    return {'id': uuid.uuid4().hex, 'operation': operation, 'conversationId': conversation_id, **values}
+
+original = edit('PREFERENCE', ab, preferences={'pinned': True, 'draft': 'old draft'})
+sync(at, original, edit('PREFERENCE', ab, preferences={'draft': 'new draft'}))
+assert sync(at, original, edit('PREFERENCE', ab, initial=True, preferences={'draft': 'older browser'}))['preferences'][str(ab)] == {'draft': 'new draft', 'pinned': True}
+sync(bt, edit('PREFERENCE', ab, preferences={'pinned': False}), edit('SAVE', ba, messageId=foreign['id'], todo=True))
+assert sync(bt) == {'preferences': {}, 'saved': []}, 'Accepted another account’s conversation or unrelated message'
+assert sync(at)['preferences'][str(ab)]['pinned'] is True
+saved_id = messages[0]['id']
+snapshot = sync(bt, edit('SAVE', ba, messageId=saved_id, todo=True, done=True, initial=True))
+assert snapshot['saved'][0]['done'] is True and snapshot['saved'][0]['message']['id'] == saved_id
+assert not sync(at)['saved'], 'Another account can see a saved message'
+sync(bt, edit('REMOVE', ba, messageId=saved_id, todo=True))
+assert not sync(bt, edit('SAVE', ba, messageId=saved_id, todo=True, initial=True))['saved'], 'Legacy import restored a removed item'
 robot=success(api('/robot/create',at,{'name':'test-bot-'+uuid.uuid4().hex[:6],'type':'AI'}))
 assert api(f'/robot/{robot["id"]}',bt,{'name':'hijacked'},'PUT')['code']!=200
 success(api('/user/preferences',bt,{'allowPm':False,'showOnline':False},'PUT'))
@@ -64,4 +83,4 @@ assert success(api(f'/user/{bid}',at))['userStatus']=='OFFLINE'
 group=success(api('/group/create',at,{'name':'isolated-group','type':'PUBLIC'}))
 gid=group['id']
 assert api(f'/group/mute-all/{gid}?mute=true&operatorId={aid}',bt,{},'PUT')['code']!=200
-print('HTTP integration passed: concurrent dedup, monotonic unread cursor, private history/search isolation, message boundaries, robot ownership, privacy and forged group operator rejection')
+print('HTTP integration passed: concurrent dedup, monotonic unread cursor, private history/search isolation, message boundaries, robot ownership, personal chat sync, privacy and forged group operator rejection')

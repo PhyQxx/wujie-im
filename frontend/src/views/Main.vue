@@ -52,7 +52,7 @@ import { ElMessage } from 'element-plus'
 import ConversationList from '@/components/ConversationList.vue'
 import RecommendedGroups from '@/components/RecommendedGroups.vue'
 import ChatPanel from '@/components/ChatPanel.vue'
-import wsClient from '@/utils/websocket.ts'
+import { syncPersonalChatState } from '@/utils/personalChatState'
 import type { Conversation } from '@/types'
 
 const conversationStore = useConversationStore()
@@ -72,7 +72,16 @@ const tabs = [
   { key: 'group', label: '群聊' }
 ]
 
+let syncTimer: number | undefined
+function refreshPersonalState() {
+  if (document.visibilityState === 'visible') void syncPersonalChatState()
+}
+
 onMounted(async () => {
+  refreshPersonalState()
+  syncTimer = window.setInterval(refreshPersonalState, 30000)
+  window.addEventListener('online', refreshPersonalState)
+  document.addEventListener('visibilitychange', refreshPersonalState)
   await notificationStore.fetchNotifications()
   await conversationStore.fetchConversations()
   groupStore.fetchRecommendedGroups()
@@ -82,6 +91,12 @@ onMounted(async () => {
   if ('Notification' in window && Notification.permission === 'default') {
     Notification.requestPermission()
   }
+})
+
+onUnmounted(() => {
+  window.clearInterval(syncTimer)
+  window.removeEventListener('online', refreshPersonalState)
+  document.removeEventListener('visibilitychange', refreshPersonalState)
 })
 
 async function selectConversation(conv: Conversation) {

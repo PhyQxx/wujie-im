@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { conversationPreference, saveConversationPreference } from '../conversationPreferences'
+import { conversationPreference, saveConversationPreference } from '../personalChatState'
 describe('conversation preferences', () => {
  it('isolates accounts and preserves existing preferences', () => {
   localStorage.setItem('userId', 'test-a')

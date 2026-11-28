@@ -35,7 +35,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { conversationPreference, saveConversationPreference } from '@/utils/conversationPreferences'
+import { conversationPreference, saveConversationPreference } from '@/utils/personalChatState'
 import { useConversationStore } from '@/stores/conversation'
 import dayjs from 'dayjs'
 import type { Conversation } from '@/types'

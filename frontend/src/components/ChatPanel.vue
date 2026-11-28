@@ -182,6 +182,7 @@
               ref="textareaRef"
               class="md-editor"
               v-model="inputText"
+              :maxlength="MAX_DRAFT_LENGTH"
               placeholder="输入消息，支持 Markdown..."
               :style="{ height: editorHeight + 'px' }"
               @focus="isEditing = true"
@@ -215,7 +216,7 @@ import SavedMessages from './SavedMessages.vue'
 import MessageSearch from './MessageSearch.vue'
 import request from '@/utils/request'
 import { safeHtml } from '@/utils/safeHtml'
-import { conversationPreference, saveConversationPreference } from '@/utils/conversationPreferences'
+import { MAX_DRAFT_LENGTH, conversationPreference, saveConversationPreference } from '@/utils/personalChatState'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useConversationStore } from '@/stores/conversation'
 import { useMessageStore } from '@/stores/message'
@@ -297,8 +298,17 @@ const hasMore = computed(() => messageStore.hasMore)
 const emojis = ['😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃','😉','😌','😍','🥰','😘','😗','😙','😚','😋','😛','😜','🤪','😝','🤑','🤗','🤭','🤫','🤔','🤐','🤨','😐','😑','😶','😏','😒','🙄','😬','🤥','😌','😔','😪','🤤','😴','😷','🤒','🤕','🤢','🤮','🤧','🥵','🥶','🥴','😵','🤯','🤠','🥳','😎','🤓','🧐','😕','😟','🙁','😮','😯','😲','😳','🥺','😦','😧','😨','😰','😥','😢','😭','😱','😖','😣','😞','😓','😩','😫','🥱','😤','😡','😠','🤬','😈','👿','💀','☠️','💩','🤡','👹','👺','👻','👽','👾','🤖']
 
 const currentConversation = computed(() => conversationStore.currentConversation)
+const activeDraft = computed(() => currentConversation.value ? conversationPreference(currentConversation.value.id).draft || '' : '')
+let restoringDraft = false
+watch([() => currentConversation.value?.id, activeDraft], ([, draft]) => {
+  restoringDraft = true
+  inputText.value = draft
+  restoringDraft = false
+}, { flush: 'sync' })
 watch(inputText, text => {
-  if (currentConversation.value) saveConversationPreference(currentConversation.value.id, { draft: text })
+  if (!restoringDraft && currentConversation.value && text !== activeDraft.value) {
+    saveConversationPreference(currentConversation.value.id, { draft: text })
+  }
 }, { flush: 'sync' })
 const messages = computed(() => messageStore.messages)
 const currentUserId = computed(() => Number(localStorage.getItem('userId')))
@@ -342,8 +352,7 @@ function downloadFile(url: string) {
 // 切换会话时加载历史消息
 watch(currentConversation, (conv) => {
   if (conv) {
-    // 切换会话时清空输入框和回复状态
-    inputText.value = conversationPreference(conv.id).draft || ''
+    // 切换会话时清空回复状态
     replyingTo.value = null
     pendingImages.value = []
 
@@ -451,6 +460,8 @@ function getAvatarBgFromUser(user: any) {
 
 async function sendMessage() {
   if ((!inputText.value.trim() && !pendingImages.value.length) || !currentConversation.value) return
+  const conversationId = currentConversation.value.id
+  const accountId = localStorage.getItem('userId')
 
   // 构建元数据
   const metaObj: any = {}
@@ -494,16 +505,18 @@ async function sendMessage() {
 
   try {
     await messageStore.sendMessage({
-      conversationId: currentConversation.value.id,
+      conversationId,
       content,
       contentType,
       meta: meta || undefined,
       replyId
     })
     await nextTick()
-    scrollToBottom()
+    if (currentConversation.value?.id === conversationId) scrollToBottom()
   } catch (_e) {
-    inputText.value = savedText
+    if (localStorage.getItem('userId') === accountId && !conversationPreference(conversationId).draft) {
+      saveConversationPreference(conversationId, { draft: savedText })
+    }
   }
 }
 
