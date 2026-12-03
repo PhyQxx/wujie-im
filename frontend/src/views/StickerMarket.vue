@@ -21,7 +21,7 @@
       <div v-else-if="!packs.length" class="sticker-empty">没有找到表情套装。</div>
       <section v-if="feature" class="market-hero sticker-art" :class="feature.category.toLowerCase()">
         <div>
-          <el-tag effect="light">精选套装</el-tag>
+          <span class="market-tag">精选套装</span>
           <h2>{{ feature.title }}</h2>
           <p>{{ feature.description }}</p>
           <small>{{ feature.author }} · {{ feature.count }} 张</small>
@@ -43,7 +43,7 @@
       <div class="market-grid">
         <article v-for="pack in packs.filter(item => item.id !== feature?.id)" :key="pack.id" class="sticker-paper market-card">
           <button class="market-cover sticker-art" :class="pack.category.toLowerCase()" type="button" :aria-label="'查看'+pack.title" @click="openPack(pack.id)">
-            <el-tag effect="plain" size="small">{{ categoryName(pack.category) }}</el-tag>
+            <span class="market-tag">{{ categoryName(pack.category) }}</span>
             <StickerImage v-if="pack.cover" :path="stickerApi.tileImage(pack.cover.id,false)" :alt="pack.cover.label" />
           </button>
           <div class="market-info">
@@ -205,7 +205,8 @@ async function showLicense() {
 .market-card { overflow:hidden; padding:0; }
 .market-cover { width:100%; height:128px; position:relative; display:grid; place-items:center; border:0; cursor:pointer; }
 .market-cover .sticker-image { width:112px; height:112px; }
-.market-cover .el-tag { position:absolute; top:9px; left:9px; }
+.market-tag { display:inline-block; border-radius:6px; background:#fff; color:#4a3c99; font-size:12px; line-height:1.3; padding:5px 8px; font-weight:650; }
+.market-cover .market-tag { position:absolute; top:9px; left:9px; }
 .market-info { padding:0 11px 11px; }
 .market-info .sticker-section { margin:10px 0 4px; }
 .pack-name { background:none; border:0; text-align:left; color:inherit; font:inherit; font-size:16px; font-weight:750; padding:0; cursor:pointer; overflow-wrap:anywhere; }

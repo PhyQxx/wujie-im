@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import CryptoJS from 'crypto-js'
 test.skip(process.env.WUJIE_RUN_ISOLATED_HTTP_TESTS !== '1', 'Requires disposable backend and test account')
 function decode(value: any) {
@@ -84,6 +84,12 @@ test('personal state imports existing data and syncs after an offline edit', asy
     headers, data: { conversationId: conversation.id, content: `同步消息 ${username}`, contentType: 'TEXT' }
   })).json()).data)
   const endpoint = '**/api/conversation/personal-state/sync'
+  async function resumeDevice(devicePage: Page) {
+    const synchronized = devicePage.waitForResponse(response => response.url().endsWith('/personal-state/sync') && response.ok())
+    await devicePage.bringToFront()
+    await devicePage.evaluate(() => window.dispatchEvent(new Event('online')))
+    await synchronized
+  }
   await page.evaluate(({ conversationId, message }) => {
     const user = localStorage.getItem('userId')
     localStorage.removeItem(`im:chat-state:${user}`)
@@ -109,22 +115,25 @@ test('personal state imports existing data and syncs after an offline edit', asy
     const secondRow = second.locator('.chat-item').filter({ hasText: username })
     await secondRow.click()
     await expect(second.locator('.md-editor')).toHaveValue('原有草稿')
-    await expect(secondRow.getByRole('button', { name: '取消免打扰' })).toHaveAttribute('aria-pressed', 'true')
+    await secondRow.click({ button: 'right' })
+    await expect(second.getByRole('menuitem', { name: '取消免打扰', exact: true })).toBeVisible()
+    await second.getByRole('heading', { name: '消息', exact: true }).click()
 
     await page.route(endpoint, route => route.abort())
     const offline = page.waitForEvent('requestfailed', req => req.url().endsWith('/personal-state/sync'))
     await page.locator('.md-editor').fill('离线修改后的草稿')
     await offline
     const pinned = second.waitForResponse(response => response.url().endsWith('/personal-state/sync') && response.ok())
-    await secondRow.hover()
-    await secondRow.getByRole('button', { name: '置顶', exact: true }).click()
+    await secondRow.click({ button: 'right' })
+    await second.getByRole('menuitem', { name: '置顶', exact: true }).click()
     await pinned
     await page.unroute(endpoint)
-    const recovered = page.waitForResponse(response => response.url().endsWith('/personal-state/sync') && response.ok())
-    await page.evaluate(() => window.dispatchEvent(new Event('online')))
-    await recovered
-    await expect(firstRow.getByRole('button', { name: '取消置顶' })).toHaveAttribute('aria-pressed', 'true')
+    await resumeDevice(page)
+    await firstRow.click({ button: 'right' })
+    await expect(page.getByRole('menuitem', { name: '取消置顶', exact: true })).toBeVisible()
+    await page.getByRole('heading', { name: '消息', exact: true }).click()
 
+    await resumeDevice(second)
     await expect(second.locator('.md-editor-wrap')).toContainText('离线修改后的草稿')
     await second.getByTitle('收藏待办').click()
     const saved = second.getByRole('region', { name: '收藏待办', exact: true })
@@ -133,6 +142,7 @@ test('personal state imports existing data and syncs after an offline edit', asy
     const removed = second.waitForResponse(response => response.url().endsWith('/personal-state/sync') && response.ok())
     await task.getByRole('button', { name: '移除' }).click()
     await removed
+    await resumeDevice(page)
     await page.getByTitle('收藏待办').click()
     await expect(page.getByRole('region', { name: '收藏待办', exact: true }).locator('article').filter({ hasText: username })).toHaveCount(0)
   } finally {
