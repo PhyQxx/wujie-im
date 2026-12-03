@@ -756,7 +756,7 @@ onUnmounted(() => document.removeEventListener('pointerdown',dismissStickerOnOut
 function openStickerMarket(pack?:number) {
   stickerOpen.value=false; stickerLibraryOpen.value=false
   const from=currentConversation.value?.id
-  void router.push({path:'/stickers',query:{...(from?{from:String(from)}:{}),...(pack?{pack:String(pack)}:{})}})
+  void router.push({name:'StickerMarket',query:{...(from?{from:String(from)}:{}),...(pack?{pack:String(pack)}:{})}})
 }
 function showPersonalTab() { stickerTab.value='personal'; stickerOpen.value=true }
 async function sendSticker(item:StickerTile) {

@@ -13,9 +13,12 @@
           :key="item.key"
           class="settings-item"
           :class="{ active: activeSetting === item.key }"
+          :aria-current="activeSetting === item.key ? 'location' : undefined"
           @click="selectSetting(item.key)"
         >
           <StarIcon v-if="item.key === 'saved'" class="item-icon saved-icon" aria-hidden="true" />
+          <Shop v-else-if="item.key === 'sticker-market'" class="item-icon saved-icon" aria-hidden="true" />
+          <Brush v-else-if="item.key === 'sticker-studio'" class="item-icon saved-icon" aria-hidden="true" />
           <span v-else class="item-icon" aria-hidden="true">{{ item.icon }}</span>
           <span class="item-label">{{ item.label }}</span>
           <svg class="item-arrow" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
@@ -24,7 +27,7 @@
     </div>
 
     <!-- 右侧设置内容 -->
-    <div class="settings-content">
+    <div ref="settingsContent" class="settings-content">
       <!-- 个人资料 -->
       <div v-if="activeSetting === 'profile'" class="settings-panel">
         <h3 class="panel-title">个人资料</h3>
@@ -120,6 +123,10 @@
         <SavedMessages />
       </section>
 
+      <div v-else-if="stickerSection" class="settings-panel settings-panel-wide">
+        <router-view />
+      </div>
+
       <!-- 关于無界 -->
       <div v-else-if="activeSetting === 'about'" class="settings-panel">
         <h3 class="panel-title">关于無界</h3>
@@ -172,17 +179,20 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue'
-import { Star as StarIcon } from '@element-plus/icons-vue'
+import { Brush, Shop, Star as StarIcon } from '@element-plus/icons-vue'
 import SavedMessages from '@/components/SavedMessages.vue'
 import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { useStickerStore } from '@/stores/sticker'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 
 const userStore = useUserStore()
+const stickers = useStickerStore()
 const router = useRouter()
 const route = useRoute()
+const settingsContent = ref<HTMLElement>()
 
 const profileForm = ref({ nickname: '', signature: '', phone: '' })
 const pwdForm = ref({ oldPwd: '', newPwd: '', confirmPwd: '' })
@@ -210,20 +220,32 @@ watch([notifySettings, privacySettings], () => {
 }, { deep: true })
 const githubInfo = ref<{ stargazers_count: number; forks_count: number; open_issues_count: number } | null>(null)
 
-const settingsItems = [
+const settingsItems = computed(() => [
   { key: 'profile', label: '个人资料', icon: '👤' },
   { key: 'security', label: '账号安全', icon: '🔒' },
   { key: 'notification', label: '消息通知', icon: '🔔' },
   { key: 'privacy', label: '隐私设置', icon: '🛡️' },
   { key: 'saved', label: '收藏待办' },
+  ...(stickers.availability?.enabled ? [{ key: 'sticker-market', label: '表情商城' }] : []),
+  ...(stickers.availability?.enabled && stickers.availability.submissions ? [{ key: 'sticker-studio', label: '创作台' }] : []),
   { key: 'about', label: '关于無界', icon: 'ℹ️' },
   { key: 'logout', label: '退出登录', icon: '🚪' }
-]
+])
 
-const activeSetting = computed(() => settingsItems.find(item => item.key === route.query.section)?.key ?? 'profile')
+const stickerSection = computed(() => route.meta.settingsSection as string | undefined)
+const activeSetting = computed(() => stickerSection.value ??
+  settingsItems.value.find(item => !item.key.startsWith('sticker-') && item.key === route.query.section)?.key ?? 'profile')
+
+watch([activeSetting, () => route.params.id], () => settingsContent.value?.scrollTo(0, 0), { flush: 'post' })
 
 function selectSetting(key: string) {
-  void router.replace({ query: { ...route.query, section: key === 'profile' ? undefined : key } })
+  if (key === activeSetting.value) return
+  if (key === 'sticker-market' || key === 'sticker-studio') {
+    void router.push({ name: key === 'sticker-market' ? 'StickerMarket' : 'StickerStudio' })
+    return
+  }
+  const query = { ...(stickerSection.value ? {} : route.query), section: key === 'profile' ? undefined : key }
+  void router.replace({ name: 'Settings', query })
 }
 
 const avatarBg = ref('#4F46E5')
@@ -322,6 +344,7 @@ function logout() {
   max-width: 480px;
   padding: 24px;
 }
+.settings-panel-wide { max-width: none; }
 .panel-title {
   font-size: 18px;
   font-weight: 600;

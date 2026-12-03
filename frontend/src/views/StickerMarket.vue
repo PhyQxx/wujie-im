@@ -5,7 +5,7 @@
         <div><h1 id="market-title">表情商城</h1><p>预览套装，添加后就能在聊天里使用。</p></div>
         <div class="sticker-actions">
           <el-button @click="showLibrary = true">我的表情</el-button>
-          <el-button v-if="store.availability?.submissions" type="primary" @click="router.push('/stickers/studio')">创作表情</el-button>
+          <el-button v-if="store.availability?.submissions" type="primary" @click="router.push({ name: 'StickerStudio' })">创作表情</el-button>
           <el-button v-if="conversation" @click="returnToChat()">返回聊天</el-button>
         </div>
       </header>

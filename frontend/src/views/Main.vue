@@ -51,7 +51,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { desktopAvailable } from '@/utils/desktop'
 import { useConversationStore } from '@/stores/conversation'
 import { useGroupStore } from '@/stores/group'
-import { useNotificationStore } from '@/stores/notification'
 import { useMessageStore } from '@/stores/message'
 import { ElMessage } from 'element-plus'
 import ConversationList from '@/components/ConversationList.vue'
@@ -64,7 +63,6 @@ const route = useRoute()
 const router = useRouter()
 const conversationStore = useConversationStore()
 const groupStore = useGroupStore()
-const notificationStore = useNotificationStore()
 const messageStore = useMessageStore()
 
 const chatPanelRef = ref()
@@ -90,7 +88,6 @@ onMounted(async () => {
   syncTimer = window.setInterval(refreshPersonalState, 30000)
   window.addEventListener('online', refreshPersonalState)
   document.addEventListener('visibilitychange', refreshPersonalState)
-  await notificationStore.fetchNotifications()
   await conversationStore.fetchConversations()
   groupStore.fetchRecommendedGroups()
   messageStore.initWsListener()

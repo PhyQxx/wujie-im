@@ -9,29 +9,41 @@ export const useAnnouncementStore = defineStore('announcement', () => {
   const loading = ref(false)
 
   async function fetchPublished() {
+    const account = localStorage.getItem('userId')
+    if (!account) return
     loading.value = true
     try {
-      const userId = Number(localStorage.getItem('userId'))
-      const res = await announcementApi.list(userId)
+      const res = await announcementApi.list(Number(account))
+      if (account !== localStorage.getItem('userId')) return
       announcements.value = res.data || []
+      unreadList.value = announcements.value.filter(item => !item.isRead)
     } finally {
-      loading.value = false
+      if (account === localStorage.getItem('userId')) loading.value = false
     }
   }
 
   async function fetchUnread() {
-    const userId = Number(localStorage.getItem('userId'))
-    const res = await announcementApi.unread(userId)
-    unreadList.value = res.data || []
+    const account = localStorage.getItem('userId')
+    if (!account) return
+    const res = await announcementApi.unread(Number(account))
+    if (account === localStorage.getItem('userId')) unreadList.value = res.data || []
   }
 
   async function markRead(announcementId: number) {
-    const userId = Number(localStorage.getItem('userId'))
-    await announcementApi.markRead(announcementId, userId)
+    const account = localStorage.getItem('userId')
+    if (!account) return
+    await announcementApi.markRead(announcementId, Number(account))
+    if (account !== localStorage.getItem('userId')) return
     const a = announcements.value.find(a => a.id === announcementId)
     if (a) a.isRead = true
     unreadList.value = unreadList.value.filter(a => a.id !== announcementId)
   }
 
-  return { announcements, unreadList, loading, fetchPublished, fetchUnread, markRead }
+  function clear() {
+    announcements.value = []
+    unreadList.value = []
+    loading.value = false
+  }
+
+  return { announcements, unreadList, loading, fetchPublished, fetchUnread, markRead, clear }
 })

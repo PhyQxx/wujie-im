@@ -2,15 +2,14 @@
   --st-text: var(--text-primary, #22243a);
   --st-muted: var(--text-secondary, #60667d);
   --st-card: var(--surface-1, var(--card-bg, #fff));
-  --st-page: var(--surface-2, #f7f7fc);
   --st-line: var(--border, #e5e7f0);
   --st-primary: var(--primary, #4f46e5);
-  min-width:0; flex:1; overflow:auto; background:var(--st-page); color:var(--st-text);
+  min-width:0; color:var(--st-text);
 }
-.sticker-content { width:min(100%,1280px); margin:auto; padding:34px clamp(14px,4vw,54px); }
+.sticker-content { width:min(100%,1280px); }
 .sticker-heading,.sticker-section { display:flex; align-items:center; justify-content:space-between; gap:14px; }
 .sticker-heading { margin-bottom:23px; }
-.sticker-heading h1 { margin:0; font-size:32px; line-height:1.2; letter-spacing:-.03em; }
+.sticker-heading h1 { margin:0; font-size:18px; font-weight:600; line-height:1.4; }
 .sticker-heading p,.sticker-muted { color:var(--st-muted,var(--text-secondary,#60667d)); }
 .sticker-heading p { margin:8px 0 0; line-height:1.6; }
 .sticker-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -32,7 +31,5 @@ button.sticker-tile:not(:disabled):hover,.sticker-tile.is-selected { background:
 .sticker-error { color:var(--el-color-danger,#b72d50); margin:8px 0; overflow-wrap:anywhere; }
 .sticker-preview-dark { background:#242038!important; color:white!important; }
 @media(max-width:650px) {
-  .sticker-content { padding-top:17px; }
   .sticker-heading { align-items:flex-start; flex-direction:column; }
-  .sticker-heading h1 { font-size:25px; }
 }

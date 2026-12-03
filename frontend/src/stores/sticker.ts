@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { stickerApi, type StickerAvailability, type StickerLibrary } from '@/api/sticker'
 
 export const useStickerStore = defineStore('sticker', () => {
   const availability = shallowRef<StickerAvailability>()
+  const canManageStickers = computed(() => !!availability.value?.enabled && !!availability.value.moderation?.permissions?.length)
   const library = shallowRef<StickerLibrary>()
   const activePack = ref<number>()
   const change = ref(0)
@@ -38,5 +39,5 @@ export const useStickerStore = defineStore('sticker', () => {
     activePack.value = undefined
     pending = null
   }
-  return { availability, library, activePack, change, check, refresh, changed, clear }
+  return { availability, canManageStickers, library, activePack, change, check, refresh, changed, clear }
 })

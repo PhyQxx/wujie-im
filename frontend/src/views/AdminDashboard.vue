@@ -5,7 +5,7 @@
     </div>
 
     <el-tabs :key="adminSection.label" class="admin-tabs" :model-value="activeTab" @update:model-value="switchTab">
-      <el-tab-pane v-for="tab in adminSection.tabs" :key="tab.name" :label="tab.label" :name="tab.name">
+      <el-tab-pane v-for="tab in visibleTabs" :key="tab.name" :label="tab.label" :name="tab.name">
         <template v-if="activeTab === tab.name">
           <!-- 数据看板 -->
           <div v-if="activeTab === 'stats'" class="stats-section">
@@ -332,6 +332,7 @@
             </el-dialog>
           </div>
 
+          <StickerModeration v-if="activeTab === 'stickers'" />
           <AdminAiConfig v-if="activeTab === 'ai'" :configs="aiConfigs" :loading="listLoading.ai" @refresh="loadAiConfigs" />
           <AiUsage v-if="activeTab === 'ai-usage'" />
           <AdminAudit v-if="activeTab === 'audit'" />
@@ -421,6 +422,8 @@
 </template>
 
 <script setup lang="ts">
+import StickerModeration from '@/views/StickerModeration.vue'
+import { useStickerStore } from '@/stores/sticker'
 import AdminAudit from '@/components/AdminAudit.vue'
 import AiUsage from '@/components/AiUsage.vue'
 import AdminAiConfig from '@/components/AdminAiConfig.vue'
@@ -438,6 +441,8 @@ import '@/styles/adminLists.css'
 const route = useRoute()
 const router = useRouter()
 const adminPage = ref<HTMLElement | null>(null)
+const stickers = useStickerStore()
+const isAdmin = localStorage.getItem('isAdmin') === 'true'
 const listLoading = reactive({
   users: false,
   groups: false,
@@ -451,6 +456,10 @@ const listLoading = reactive({
 // 从路由 meta 读取当前 tab
 const activeTab = computed(() => (route.meta.adminTab as string) || 'stats')
 const adminSection = computed(() => getAdminSection(activeTab.value) ?? adminSections[0])
+const visibleTabs = computed(() => adminSection.value.tabs.filter(tab => tab.name === 'stickers'
+  ? activeTab.value === 'stickers' || stickers.canManageStickers
+  : isAdmin
+))
 
 function switchTab(tab: TabPaneName) {
   void router.push(`/admin/${tab}`)
@@ -538,6 +547,7 @@ const hasMoreMessages = ref(true)
 
 let statsTimer: any = null
 onMounted(() => {
+  if (!isAdmin) return
   loadStats()
   loadTabData()
   statsTimer = setInterval(loadStats, 10000)
@@ -656,7 +666,7 @@ async function deleteRobot(row: any) {
 watch(activeTab, () => {
   if (!route.meta.adminTab) return
   adminPage.value?.scrollTo(0, 0)
-  loadTabData()
+  if (isAdmin) loadTabData()
 })
 
 function loadTabData() {

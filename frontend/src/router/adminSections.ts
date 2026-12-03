@@ -22,7 +22,8 @@ export const adminSections = [
     icon: DocumentChecked,
     tabs: [
       { name: 'content', label: '内容审核' },
-      { name: 'announcements', label: '公告管理' }
+      { name: 'announcements', label: '公告管理' },
+      { name: 'stickers', label: '表情管理' }
     ]
   },
   {

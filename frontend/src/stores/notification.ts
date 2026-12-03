@@ -9,31 +9,43 @@ export const useNotificationStore = defineStore('notification', () => {
   const loading = ref(false)
 
   async function fetchNotifications(page = 1, size = 20) {
+    const accountId = localStorage.getItem('userId')
+    if (!accountId) return
     loading.value = true
     try {
-      const userId = localStorage.getItem('userId')
-      const res = await request.get(`/notification/list/${userId}`, { params: { page, size } })
+      const res = await request.get(`/notification/list/${accountId}`, { params: { page, size }, accountId })
+      if (accountId !== localStorage.getItem('userId')) return
       notifications.value = res.data || []
       unreadCount.value = notifications.value.filter(n => !n.isRead).length
     } finally {
-      loading.value = false
+      if (accountId === localStorage.getItem('userId')) loading.value = false
     }
   }
 
   async function fetchUnreadCount() {
-    const userId = localStorage.getItem('userId')
-    const res = await request.get(`/notification/unread/${userId}`)
-    unreadCount.value = res.data?.length || 0
+    const accountId = localStorage.getItem('userId')
+    if (!accountId) return
+    const res = await request.get(`/notification/unread/${accountId}`, { accountId })
+    if (accountId === localStorage.getItem('userId')) unreadCount.value = res.data?.length || 0
   }
 
   async function markRead(notificationId: number) {
-    await request.put(`/notification/read/${notificationId}`)
-    const n = notifications.value.find(n => n.id === notificationId)
-    if (n) { n.isRead = true; unreadCount.value = Math.max(0, unreadCount.value - 1) }
+    const accountId = localStorage.getItem('userId')
+    if (!accountId) return
+    await request.put(`/notification/read/${notificationId}`, null, { accountId })
+    if (accountId !== localStorage.getItem('userId')) return
+    const notification = notifications.value.find(item => item.id === notificationId)
+    if (notification && !notification.isRead) {
+      notification.isRead = true
+      unreadCount.value = Math.max(0, unreadCount.value - 1)
+    }
   }
 
   async function markAllRead() {
-    await request.put('/notification/read/all')
+    const accountId = localStorage.getItem('userId')
+    if (!accountId) return
+    await request.put('/notification/read/all', null, { accountId })
+    if (accountId !== localStorage.getItem('userId')) return
     notifications.value.forEach(n => n.isRead = true)
     unreadCount.value = 0
   }
@@ -43,5 +55,11 @@ export const useNotificationStore = defineStore('notification', () => {
     if (!n.isRead) unreadCount.value++
   }
 
-  return { notifications, unreadCount, loading, fetchNotifications, fetchUnreadCount, markRead, markAllRead, appendNotification }
+  function clear() {
+    notifications.value = []
+    unreadCount.value = 0
+    loading.value = false
+  }
+
+  return { notifications, unreadCount, loading, fetchNotifications, fetchUnreadCount, markRead, markAllRead, appendNotification, clear }
 })

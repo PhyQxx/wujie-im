@@ -29,7 +29,7 @@
             <el-table-column label="来源" width="110"><template #default="{ row }">{{ stickerSource[row.pack.source] }}</template></el-table-column>
             <el-table-column label="状态" width="130"><template #default="{ row }"><el-tag>{{ tabName(state) }}</el-tag></template></el-table-column>
             <el-table-column label="操作" width="116"><template #default="{ row }">
-              <el-button v-if="state==='DRAFT' && row.pack.ownerId===userId" link type="primary" @click="router.push('/stickers/studio/'+row.pack.id)">继续编辑</el-button>
+              <el-button v-if="state==='DRAFT' && row.pack.ownerId===userId" link type="primary" @click="router.push({ name: 'StickerStudio', params: { id: row.pack.id } })">继续编辑</el-button>
               <el-button v-else link type="primary" @click="open(row)">{{ state==='PENDING' ? '去审核' : state==='APPROVED' ? '查看并发布' : '查看套装' }}</el-button>
             </template></el-table-column>
           </el-table>
@@ -256,7 +256,7 @@ async function reviseOfficial() {
   busy.value=true
   try {
     const value=await stickerApi.reviseOfficial(detail.value.pack.id,detail.value.pack.revision)
-    await router.push('/stickers/studio/'+value.pack.id)
+    await router.push({ name: 'StickerStudio', params: { id: value.pack.id } })
   } catch(e) { drawerError.value=stickerError(e) } finally { busy.value=false }
 }
 async function openReportedPack(pack:number) {
@@ -266,7 +266,7 @@ async function openReportedPack(pack:number) {
   } catch(e) { drawerError.value=stickerError(e) }
 }
 async function createOfficial() {
-  try { const value=await stickerApi.createOfficial(); await router.push('/stickers/studio/'+value.pack.id) }
+  try { const value=await stickerApi.createOfficial(); await router.push({ name: 'StickerStudio', params: { id: value.pack.id } }) }
   catch(e) { error.value=stickerError(e) }
 }
 async function showImports() {
@@ -274,7 +274,7 @@ async function showImports() {
 }
 async function importSource(key:string) {
   busy.value=true
-  try { const value=await stickerApi.importPack(key); await router.push('/stickers/studio/'+value.pack.id) }
+  try { const value=await stickerApi.importPack(key); await router.push({ name: 'StickerStudio', params: { id: value.pack.id } }) }
   catch(e) { error.value=stickerError(e); importOpen.value=false } finally { busy.value=false }
 }
 function showReport(entry:StickerReport) { report.value=entry; reportOpen.value=true; note.value=''; drawerError.value='' }

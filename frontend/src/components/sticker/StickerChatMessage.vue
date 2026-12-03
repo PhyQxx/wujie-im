@@ -29,7 +29,7 @@ const label=computed(()=>(props.text||props.message.content).replace(/^\[贴纸\
 const pack=computed(()=>props.packId || (!props.merged ? Number(parseMessageMeta(props.message.meta).stickerPackId) : undefined))
 const persisted=computed(()=>Number.isSafeInteger(Number(props.message.id)) && Number(props.message.id)>0 && props.conversation>0)
 const path=computed(()=>stickerApi.chatImage(props.conversation,Number(props.message.id),props.ordinal))
-function openPack() {void router.push({path:'/stickers',query:{pack:String(pack.value),from:String(props.conversation)}})}
+function openPack() {void router.push({name:'StickerMarket',query:{pack:String(pack.value),from:String(props.conversation)}})}
 </script>
 
 <style scoped>

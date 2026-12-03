@@ -15,11 +15,11 @@
             <SearchIcon aria-hidden="true" />
             <span>搜索</span>
           </button>
-          <!-- 通知公告 -->
-          <router-link to="/announcement" class="nav-item" :class="{ active: isActive('/announcement') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path></svg>
-            <span>通知公告</span>
-            <el-badge v-if="announcementStore.unreadList.length" :value="announcementStore.unreadList.length" :max="99" class="nav-badge" />
+          <router-link :to="{ name: 'Announcement' }" class="nav-item" :class="{ active: isActive('/announcement') }"
+            aria-label="公告消息" title="公告消息" :aria-description="unreadInboxCount ? unreadInboxCount + ' 条未读' : undefined">
+            <Bell aria-hidden="true" />
+            <span>公告消息</span>
+            <el-badge v-if="unreadInboxCount" :value="unreadInboxCount" :max="99" class="nav-badge" aria-hidden="true" />
           </router-link>
           <!-- 消息 -->
           <router-link to="/conversation" class="nav-item" :class="{ active: isActive('/conversation') }">
@@ -32,41 +32,24 @@
             <span>联系人</span>
           </router-link>
           <!-- 设置 -->
-          <router-link to="/settings" class="nav-item" :class="{ active: isActive('/settings') }">
+          <router-link :to="{ name: 'Settings' }" class="nav-item" :class="{ active: route.matched.some(record => record.name === 'Settings') }"
+            aria-label="设置" title="设置">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
             <span>设置</span>
-          </router-link>
-        </div>
-
-        <div v-if="stickers.availability?.enabled" class="nav-section">
-          <router-link to="/stickers" class="nav-item" :class="{ active: route.path === '/stickers' }" aria-label="表情商城" title="表情商城">
-            <Shop aria-hidden="true" /><span>表情商城</span>
-          </router-link>
-          <router-link v-if="stickers.availability.submissions" to="/stickers/studio" class="nav-item"
-            :class="{ active: route.path.startsWith('/stickers/studio') }" aria-label="创作台" title="创作台">
-            <Brush aria-hidden="true" /><span>创作台</span>
-          </router-link>
-          <router-link v-if="stickers.availability.moderation.permissions.length" to="/admin/stickers" class="nav-item"
-            :class="{ active: isActive('/admin/stickers') }" aria-label="表情管理" title="表情管理">
-            <DocumentChecked aria-hidden="true" /><span>表情管理</span>
-          </router-link>
-          <router-link v-if="!desktopAvailable" to="/notification" class="nav-item" aria-label="消息通知" title="消息通知">
-            <Bell aria-hidden="true" /><span>消息通知</span>
           </router-link>
         </div>
 
         <div v-if="desktopAvailable" class="nav-section">
           <button class="nav-item desktop-nav" @click="panels = 'mentions'">提及我</button>
           <button class="nav-item desktop-nav" @click="panels = 'reminders'">消息提醒</button>
-          <router-link to="/notification" class="nav-item" :class="{ active: isActive('/notification') }"><span>消息通知</span></router-link>
         </div>
 
-        <div v-if="isAdmin" class="nav-section">
+        <div v-if="visibleAdminSections.length" class="nav-section">
           <div class="nav-divider"></div>
           <router-link
-            v-for="section in adminSections"
+            v-for="section in visibleAdminSections"
             :key="section.tabs[0].name"
-            :to="`/admin/${section.tabs[0].name}`"
+            :to="isAdmin ? `/admin/${section.tabs[0].name}` : { name: 'StickerModeration' }"
             class="nav-item"
             :class="{ active: adminSection === section }"
             :aria-current="adminSection === section ? 'location' : undefined"
@@ -115,7 +98,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Bell, Brush, DocumentChecked, Search as SearchIcon, Shop } from '@element-plus/icons-vue'
+import { Bell, Search as SearchIcon } from '@element-plus/icons-vue'
 import { adminSections, getAdminSection } from '@/router/adminSections'
 import DesktopSearch from '@/components/DesktopSearch.vue'
 import MessageSearch from '@/components/MessageSearch.vue'
@@ -139,6 +122,9 @@ const userStore = useUserStore()
 const stickers = useStickerStore()
 const refreshStickerAccess = () => { void stickers.check().catch(() => {}) }
 const announcementStore = useAnnouncementStore()
+const notificationStore = useNotificationStore()
+const unreadInboxCount = computed(() => announcementStore.unreadList.length + notificationStore.unreadCount)
+const refreshNotifications = () => { void notificationStore.fetchNotifications().catch(() => {}) }
 const showAnnouncementDialog = ref(false)
 function searchShortcut(event: KeyboardEvent) {
   if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -147,7 +133,7 @@ function searchShortcut(event: KeyboardEvent) {
   }
 }
 function handleReminder() {
-  void useNotificationStore().fetchNotifications().catch(() => {})
+  refreshNotifications()
   if (panels.value === 'reminders') return
   const prefs = readUserPreferences()
   if (prefs.message && prefs.desktop && 'Notification' in window && Notification.permission === 'granted') {
@@ -158,6 +144,10 @@ function handleReminder() {
 onUnmounted(() => {
   window.removeEventListener('keydown', searchShortcut)
   wsClient.off('message_reminder', handleReminder)
+  wsClient.off('notification', refreshNotifications)
+  window.removeEventListener('focus', refreshNotifications)
+  announcementStore.clear()
+  notificationStore.clear()
   panels.value = null
   searchScope.value = undefined
   reminderSource.value = undefined
@@ -174,6 +164,8 @@ onMounted(async () => {
   window.addEventListener('focus', refreshStickerAccess)
   refreshStickerAccess()
   wsClient.on('message_reminder', handleReminder)
+  wsClient.on('notification', refreshNotifications)
+  window.addEventListener('focus', refreshNotifications)
   const account = localStorage.getItem('userId')
   void request.get('/desktop/available', { silent: true, accountId: account || undefined }).then(result => {
     if (account === localStorage.getItem('userId')) desktopAvailable.value = result.data === true
@@ -192,11 +184,9 @@ onMounted(async () => {
   if (token) {
     wsClient.connect(token)
   }
-  // 检查未读公告
-  await announcementStore.fetchUnread()
-  if (announcementStore.unreadList.length > 0) {
-    showAnnouncementDialog.value = true
-  }
+  if (route.name !== 'Announcement' || route.query.tab !== 'notifications') refreshNotifications()
+  await announcementStore.fetchUnread().catch(() => {})
+  if (announcementStore.unreadList.length > 0) showAnnouncementDialog.value = true
 })
 
 async function handleAnnouncementRead(id: number) {
@@ -215,6 +205,12 @@ async function handleAllAnnouncementRead() {
 
 const isAdmin = computed(() => {
   return localStorage.getItem('isAdmin') === 'true'
+})
+
+const visibleAdminSections = computed(() => {
+  if (isAdmin.value) return adminSections
+  const contentSection = getAdminSection('stickers')
+  return stickers.canManageStickers && contentSection ? [contentSection] : []
 })
 
 function isActive(path: string) {
@@ -368,6 +364,8 @@ function isActive(path: string) {
   .sidebar { width: 62px; }
   .sidebar-logo span, .nav-item span { display: none; }
   .sidebar-logo { padding: 16px; }
-  .nav-item { justify-content: center; padding: 10px 6px; }
+  .nav-item { justify-content: center; padding: 10px 6px; position: relative; }
+  .nav-item .nav-badge { position: absolute; top: 1px; right: 1px; }
+  .nav-badge :deep(.el-badge__content) { display: inline-flex; }
 }
 </style>

@@ -8,7 +8,7 @@
         </div>
         <div class="sticker-actions">
           <template v-if="work">
-            <el-button @click="router.push('/stickers/studio')">返回作品</el-button>
+            <el-button @click="router.push({ name: 'StickerStudio' })">返回作品</el-button>
             <el-button @click="preview = true">商城预览</el-button>
             <el-button v-if="editable" type="primary" :loading="busy" :disabled="uploading" @click="transition('submit')">提交审核</el-button>
             <el-button v-else-if="work.version.state === 'PENDING'" :loading="busy" @click="transition('withdraw')">撤回投稿</el-button>
@@ -89,14 +89,14 @@
           <div><h2>自用贴纸</h2><p class="sticker-muted">选张图片，裁切或添上文字，保存后可以直接发送。</p></div>
           <el-button @click="personalEditor = true">制作自用贴纸</el-button>
         </section>
-        <div class="sticker-section"><h2>我的作品</h2><router-link to="/stickers">表情商城</router-link></div>
+        <div class="sticker-section"><h2>我的作品</h2><router-link :to="{ name: 'StickerMarket' }">表情商城</router-link></div>
         <div v-if="!works.length" class="sticker-empty">你还没有作品。</div>
         <div class="work-grid">
           <article v-for="item in works" :key="item.pack.id" class="sticker-paper work-row">
             <el-tag :type="item.version.state==='CHANGES'?'warning':'info'">{{ formatStatus(item) }}</el-tag>
             <h3>{{ item.version.title || '未命名作品' }}</h3>
             <p v-if="item.version.note" class="sticker-muted">{{ item.version.note }}</p>
-            <el-button size="small" @click="router.push('/stickers/studio/'+item.pack.id)">{{ item.version.state==='DRAFT' ? '继续编辑' : '查看作品' }}</el-button>
+            <el-button size="small" @click="router.push({ name: 'StickerStudio', params: { id: item.pack.id } })">{{ item.version.state==='DRAFT' ? '继续编辑' : '查看作品' }}</el-button>
           </article>
         </div>
         <el-button v-if="more" @click="loadMore">加载更多</el-button>
@@ -241,7 +241,7 @@ async function transition(kind: 'submit' | 'withdraw' | 'revise') {
 }
 async function create() {
   busy.value=true
-  try { const value=await stickerApi.create(); await router.push('/stickers/studio/'+value.pack.id) }
+  try { const value=await stickerApi.create(); await router.push({ name: 'StickerStudio', params: { id: value.pack.id } }) }
   catch(e) { error.value=stickerError(e) } finally { busy.value=false }
 }
 function assetPath(id:number) {

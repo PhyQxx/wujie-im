@@ -16,12 +16,22 @@ const router = createRouter({
       children: [
         { path: '/conversation', name: 'Conversation', component: () => import('@/views/Main.vue') },
         { path: '/contacts', name: 'Contacts', component: () => import('@/views/Contacts.vue') },
-        { path: '/announcement', name: 'Announcement', component: () => import('@/views/Announcement.vue') },
-        { path: '/settings', name: 'Settings', component: () => import('@/views/Settings.vue') },
-        { path: '/notification', name: 'Notification', component: () => import('@/views/Notification.vue') },
-        { path: '/stickers', name: 'StickerMarket', component: () => import('@/views/StickerMarket.vue') },
-        { path: '/stickers/studio/:id?', name: 'StickerStudio', component: () => import('@/views/StickerStudio.vue') },
-        { path: '/admin/stickers', name: 'StickerModeration', component: () => import('@/views/StickerModeration.vue') },
+        { path: '/announcement', name: 'Announcement', component: () => import('@/views/AnnouncementInbox.vue') },
+        {
+          path: '/settings', name: 'Settings', component: () => import('@/views/Settings.vue'),
+          children: [
+            { path: 'stickers', name: 'StickerMarket', component: () => import('@/views/StickerMarket.vue'), meta: { settingsSection: 'sticker-market' } },
+            { path: 'stickers/studio/:id?', name: 'StickerStudio', component: () => import('@/views/StickerStudio.vue'), meta: { settingsSection: 'sticker-studio' } }
+          ]
+        },
+        {
+          path: '/notification',
+          name: 'Notification',
+          redirect: to => ({ name: 'Announcement', query: { ...to.query, tab: 'notifications' }, hash: to.hash })
+        },
+        { path: '/stickers', redirect: to => ({ name: 'StickerMarket', query: to.query, hash: to.hash }) },
+        { path: '/stickers/studio/:id?', redirect: to => ({ name: 'StickerStudio', params: to.params, query: to.query, hash: to.hash }) },
+        { path: '/admin/stickers', name: 'StickerModeration', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'stickers' } },
         // 管理后台
         { path: '/admin', redirect: '/admin/stats' },
         { path: '/admin/stats', name: 'AdminStats', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'stats', requiresAdmin: true } },
