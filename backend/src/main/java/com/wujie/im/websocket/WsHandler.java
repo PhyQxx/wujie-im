@@ -161,9 +161,9 @@ public class WsHandler implements WebSocketHandler {
         }
         Long conversationId = data.getLong("conversationId");
         conversationService.requireAccess(userId, conversationId);
-        if (data.getStr("content") == null) throw com.wujie.im.exception.BusinessException.badRequest("消息内容不能为空");
+        if (data.getStr("content") == null && data.getLong("stickerItemId") == null) throw com.wujie.im.exception.BusinessException.badRequest("消息内容不能为空");
         messageService.sendMessage(userId, conversationId, data.getStr("content"),
-                data.getStr("contentType", "TEXT"), data.getStr("meta"), data.getLong("replyId"));
+                data.getStr("contentType", "TEXT"), data.getStr("meta"), data.getLong("replyId"), java.util.List.of(), data.getLong("stickerItemId"));
     }
 
     private void handleReadMessage(WebSocketSession session, JSONObject json) {

@@ -1,6 +1,7 @@
 export interface User {
   id: number
   username: string
+  ssoId?: string
   phone?: string
   email?: string
   role?: string
@@ -18,7 +19,7 @@ export interface Message {
   senderId: number
   senderName?: string
   content: string
-  contentType: 'TEXT' | 'IMAGE' | 'FILE' | 'SYSTEM' | 'CODE' | 'AI' | 'MIXED'
+  contentType: 'TEXT' | 'IMAGE' | 'FILE' | 'SYSTEM' | 'CODE' | 'AI' | 'MIXED' | 'STICKER'
   meta?: any
   status: 'SENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'RECALLED' | 'FAILED'
   recall?: boolean

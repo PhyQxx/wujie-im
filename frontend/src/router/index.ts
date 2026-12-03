@@ -19,6 +19,9 @@ const router = createRouter({
         { path: '/announcement', name: 'Announcement', component: () => import('@/views/Announcement.vue') },
         { path: '/settings', name: 'Settings', component: () => import('@/views/Settings.vue') },
         { path: '/notification', name: 'Notification', component: () => import('@/views/Notification.vue') },
+        { path: '/stickers', name: 'StickerMarket', component: () => import('@/views/StickerMarket.vue') },
+        { path: '/stickers/studio/:id?', name: 'StickerStudio', component: () => import('@/views/StickerStudio.vue') },
+        { path: '/admin/stickers', name: 'StickerModeration', component: () => import('@/views/StickerModeration.vue') },
         // 管理后台
         { path: '/admin', redirect: '/admin/stats' },
         { path: '/admin/stats', name: 'AdminStats', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'stats', requiresAdmin: true } },

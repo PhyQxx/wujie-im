@@ -49,6 +49,13 @@ jwt:
   refresh-token-validity: ${JWT_REFRESH_TOKEN_VALIDITY:604800000}
 
 wujie:
+  stickers:
+    enabled: ${STICKERS_ENABLED:${DB_MIGRATIONS_ENABLED:false}}
+    submissions: ${STICKER_SUBMISSIONS_ENABLED:true}
+    publishing: ${STICKER_PUBLISHING_ENABLED:true}
+    sending: ${STICKER_SENDING_ENABLED:true}
+    seed: ${STICKER_SEED_ENABLED:true}
+    quota-bytes: ${STICKER_QUOTA_BYTES:209715200}
   desktop:
     enabled: ${DESKTOP_FEATURES_ENABLED:${DB_MIGRATIONS_ENABLED:false}}
     storage: ${DESKTOP_ATTACHMENT_STORAGE:./data/private-attachments}

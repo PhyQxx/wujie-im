@@ -6,7 +6,7 @@ import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferenc
 import { playNotificationSound } from '@/utils/notificationSound'
 import type { Message } from '@/types'
 import request from '@/utils/request'
-import { desktopAvailable } from '@/utils/desktop'
+import { parseMessageMeta, desktopAvailable } from '@/utils/desktop'
 import { messageApi } from '@/api/message'
 import wsClient from '@/utils/websocket'
 import { useConversationStore } from './conversation'
@@ -202,20 +202,21 @@ export const useMessageStore = defineStore('message', () => {
   }
 
   async function sendMessage(params: { conversationId: number; content: string; contentType: string; meta?: string; replyId?: number;
-    attachmentIds?: string[]; clientMsgId?: string; signal?: AbortSignal }) {
+    attachmentIds?: string[]; stickerItemId?: number; clientMsgId?: string; signal?: AbortSignal }) {
     const currentUserId = Number(localStorage.getItem('userId'))
     const tempId = params.clientMsgId || crypto.randomUUID?.() || `${Date.now()}-${Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')}`
     
     // 自动开启机器人打字提示
     const conversationStore = useConversationStore()
     const conv = conversationStore.conversations.find(c => Number(c.id) === Number(params.conversationId))
-    if (conv?.type === 'SINGLE' && conv.targetUser?.role === 'ROBOT') {
+    if (params.contentType !== 'STICKER' && conv?.type === 'SINGLE' && conv.targetUser?.role === 'ROBOT') {
       isRobotTyping.value = true
     }
 
     // 将 tempId 放入 meta 以便去重
     const metaObj = params.meta ? JSON.parse(params.meta) : {}
     metaObj.clientMsgId = tempId
+    if (params.stickerItemId) metaObj.stickerItemId = params.stickerItemId
     const finalMeta = JSON.stringify(metaObj)
 
     const tempMsg: Message = {
@@ -280,7 +281,8 @@ export const useMessageStore = defineStore('message', () => {
     try {
       const response = await request.post('/message/send', {
         conversationId: message.conversationId, content: message.content,
-        contentType: message.contentType, meta: message.meta, replyId: message.replyId
+        contentType: message.contentType, meta: message.meta, replyId: message.replyId,
+        stickerItemId: message.contentType === 'STICKER' ? Number(parseMessageMeta(message.meta).stickerItemId) : undefined
       })
       const index = messages.value.findIndex(item => item === message || item.id === message.id)
       if (index >= 0) messages.value[index] = { ...response.data, status: 'DELIVERED' }

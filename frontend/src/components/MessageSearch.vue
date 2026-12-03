@@ -5,7 +5,7 @@
       <el-input ref="searchInput" v-model="keyword" placeholder="关键词" clearable />
       <div class="filters">
         <el-input-number v-model="senderId" :min="1" placeholder="发送人 ID" />
-        <el-select v-model="contentType" clearable placeholder="消息类型"><el-option v-for="type in ['TEXT','IMAGE','FILE','MIXED','AI','CODE']" :key="type" :value="type" :label="type" /></el-select>
+        <el-select v-model="contentType" clearable placeholder="消息类型"><el-option v-for="type in ['TEXT','IMAGE','FILE','MIXED','AI','CODE','STICKER']" :key="type" :value="type" :label="type==='STICKER'?'贴纸':type" /></el-select>
         <el-date-picker v-model="dates" type="datetimerange" start-placeholder="开始时间" end-placeholder="结束时间" value-format="YYYY-MM-DDTHH:mm:ss" />
         <el-button type="primary" :loading="loading" native-type="submit">搜索</el-button>
       </div>

@@ -1,0 +1,241 @@
+{
+  "repository": "https://github.com/microsoft/fluentui-emoji",
+  "revision": "1ffb34c752ecf5d402f04cfb4b392c77f57c54bc",
+  "license": "MIT",
+  "packs": [
+    {
+      "key": "cats",
+      "title": "喵星人今天",
+      "category": "ANIMALS",
+      "description": "有点皮，有点甜。让这些表情丰富的小猫替你把话说完。",
+      "rank": 100,
+      "items": [
+        {
+          "file": "cat.png",
+          "label": "你好呀",
+          "upstreamPath": "assets/Cat face/3D/cat_face_3d.png",
+          "sha256": "d930f2aee8ae47cb3ca26f2594ddd15df42345d952b5903b776adf4a728860b5"
+        },
+        {
+          "file": "cat-smile.png",
+          "label": "开心",
+          "upstreamPath": "assets/Grinning cat with smiling eyes/3D/grinning_cat_with_smiling_eyes_3d.png",
+          "sha256": "b8eb3151d342b7b459f1401998300a915125a3d87a44136449b1d9e884f022d7"
+        },
+        {
+          "file": "cat-laugh.png",
+          "label": "笑出眼泪",
+          "upstreamPath": "assets/Cat with tears of joy/3D/cat_with_tears_of_joy_3d.png",
+          "sha256": "ef898754403fe81aece4059a32a1aeba623ce6404df2868e6ba848757541f251"
+        },
+        {
+          "file": "cat-love.png",
+          "label": "喜欢你",
+          "upstreamPath": "assets/Smiling cat with heart-eyes/3D/smiling_cat_with_heart-eyes_3d.png",
+          "sha256": "7f5ca63e7231af11a6aba486bcca01785cca2f724f34b728ffc141c961986ebf"
+        },
+        {
+          "file": "cat-grin.png",
+          "label": "好耶",
+          "upstreamPath": "assets/Grinning cat/3D/grinning_cat_3d.png",
+          "sha256": "d930f2aee8ae47cb3ca26f2594ddd15df42345d952b5903b776adf4a728860b5"
+        },
+        {
+          "file": "cat-angry.png",
+          "label": "生气",
+          "upstreamPath": "assets/Pouting cat/3D/pouting_cat_3d.png",
+          "sha256": "5d123bec7e472cf71508ddd2c413bbc4635da223410d5e2119a10f5974e886ba"
+        },
+        {
+          "file": "cat-cry.png",
+          "label": "委屈",
+          "upstreamPath": "assets/Crying cat/3D/crying_cat_3d.png",
+          "sha256": "bc68537a49704dd065f935c1c78efc63ab826a980c2ff112cf4c241ce5955b14"
+        },
+        {
+          "file": "cat-tired.png",
+          "label": "累了",
+          "upstreamPath": "assets/Weary cat/3D/weary_cat_3d.png",
+          "sha256": "05e67896364a223f2cde2b1d0a1159f11ae1626ebd0ab79a147aa6c496876ca4"
+        },
+        {
+          "file": "cat-smirk.png",
+          "label": "懂了",
+          "upstreamPath": "assets/Cat with wry smile/3D/cat_with_wry_smile_3d.png",
+          "sha256": "c0f18ad8b5805d10e8e0fcc86edce6764bbcb56b0f707bb1c9e66b10f2474358"
+        }
+      ]
+    },
+    {
+      "key": "tea",
+      "title": "午后茶歇",
+      "category": "LIFE",
+      "description": "咖啡、奶茶和一块蛋糕。忙完这一阵，先休息五分钟。",
+      "rank": 0,
+      "items": [
+        {
+          "file": "coffee.png",
+          "label": "喝杯咖啡",
+          "upstreamPath": "assets/Hot beverage/3D/hot_beverage_3d.png",
+          "sha256": "edeaa3fca5eace5f2546efcd3b3e42ef1fd389a0c51d374dbf7863731db8f314"
+        },
+        {
+          "file": "boba.png",
+          "label": "来杯奶茶",
+          "upstreamPath": "assets/Bubble tea/3D/bubble_tea_3d.png",
+          "sha256": "a641ba6510d10b00d861406412a3e72eecec2ad78b00dfbe570e441a54a22377"
+        },
+        {
+          "file": "cake.png",
+          "label": "吃点甜的",
+          "upstreamPath": "assets/Shortcake/3D/shortcake_3d.png",
+          "sha256": "0acebe0de7e4d5393c8825ee1a233ea8780e52bfec71ab52dd3e0135e8a9fb37"
+        },
+        {
+          "file": "cookie.png",
+          "label": "给你饼干",
+          "upstreamPath": "assets/Cookie/3D/cookie_3d.png",
+          "sha256": "d3c5f5e2864d3178bf2033074c0cf679b067192fa9b5e1aa136267c7ac95d376"
+        },
+        {
+          "file": "donut.png",
+          "label": "甜甜圈",
+          "upstreamPath": "assets/Doughnut/3D/doughnut_3d.png",
+          "sha256": "5527fa6a366ad366a45f84b71432e8a54aa502debea3b53d3926c2823fcdf986"
+        },
+        {
+          "file": "croissant.png",
+          "label": "早餐时间",
+          "upstreamPath": "assets/Croissant/3D/croissant_3d.png",
+          "sha256": "e597c363b47377aaf24d96bce84ea47c1450b7c31ba6d4152bf344d747f16ba4"
+        },
+        {
+          "file": "tea.png",
+          "label": "请喝茶",
+          "upstreamPath": "assets/Teacup without handle/3D/teacup_without_handle_3d.png",
+          "sha256": "dfe2e8975bab243637c9d05a2453850c99fe4a4b9c762f55fd8b631dfadff954"
+        },
+        {
+          "file": "drink.png",
+          "label": "干杯",
+          "upstreamPath": "assets/Tropical drink/3D/tropical_drink_3d.png",
+          "sha256": "c974d1e29b90de607ecdafa7200f3f6c53dc554a45c4c79caf1308f800529c6a"
+        }
+      ]
+    },
+    {
+      "key": "forest",
+      "title": "森林来信",
+      "category": "ANIMALS",
+      "description": "小兔、狐狸和它们的朋友，每天都带来一点好心情。",
+      "rank": 0,
+      "items": [
+        {
+          "file": "rabbit.png",
+          "label": "早上好",
+          "upstreamPath": "assets/Rabbit face/3D/rabbit_face_3d.png",
+          "sha256": "49e3894d0e17c2eeea2b81f50d36ff407731d8b1983f3b5d71a7f7304dcbd5b3"
+        },
+        {
+          "file": "fox.png",
+          "label": "让我想想",
+          "upstreamPath": "assets/Fox/3D/fox_3d.png",
+          "sha256": "1a3bc43212405fb03d8d2bcc709c7f39c99d4a19af06d406cae4724e5fe2b0ad"
+        },
+        {
+          "file": "bear.png",
+          "label": "抱抱",
+          "upstreamPath": "assets/Bear/3D/bear_3d.png",
+          "sha256": "8f108a036c28d25378e3970eea68d00fbf155228b349707f0456e557013a87c9"
+        },
+        {
+          "file": "panda.png",
+          "label": "慢慢来",
+          "upstreamPath": "assets/Panda/3D/panda_3d.png",
+          "sha256": "31524ed035f8d769bc7d437268f30a65eb309ea216e84c09823d4f36c2f97070"
+        },
+        {
+          "file": "koala.png",
+          "label": "想睡觉",
+          "upstreamPath": "assets/Koala/3D/koala_3d.png",
+          "sha256": "e5ec59d366cffe5e0f7d49144264633c71af2e50961d5cfe011f155a7ddfce1a"
+        },
+        {
+          "file": "hamster.png",
+          "label": "收到",
+          "upstreamPath": "assets/Hamster/3D/hamster_3d.png",
+          "sha256": "36a63a367b1d4e1bbba74284f5b2c4c741a3ff611bfec764f377ae4da4e2d51c"
+        },
+        {
+          "file": "dog.png",
+          "label": "在呢",
+          "upstreamPath": "assets/Dog face/3D/dog_face_3d.png",
+          "sha256": "7db4c311218a47053e490ec53e7b3995bb83246b0d6992e135868a5220bb32e7"
+        },
+        {
+          "file": "frog.png",
+          "label": "下雨啦",
+          "upstreamPath": "assets/Frog/3D/frog_3d.png",
+          "sha256": "c7926ce26b08536982d021237b10024fd5dd0153fd8bd0334a4eb8e457fb2111"
+        }
+      ]
+    },
+    {
+      "key": "mood",
+      "title": "今天也有情绪",
+      "category": "MOOD",
+      "description": "开心、鼓掌、敬礼和一句轻松的你好。",
+      "rank": 0,
+      "items": [
+        {
+          "file": "party.png",
+          "label": "庆祝",
+          "upstreamPath": "assets/Partying face/3D/partying_face_3d.png",
+          "sha256": "e01bd94de6b85468f6e59da55d380985c363f6bc300b412d18290f143f7e44a9"
+        },
+        {
+          "file": "like.png",
+          "label": "很棒",
+          "upstreamPath": "assets/Thumbs up/Default/3D/thumbs_up_3d_default.png",
+          "sha256": "a48dbe89a1a16969593db76f5bec45e9e537e0f090e7609caa8d9a3ff598d1d2"
+        },
+        {
+          "file": "love.png",
+          "label": "喜欢",
+          "upstreamPath": "assets/Smiling face with hearts/3D/smiling_face_with_hearts_3d.png",
+          "sha256": "2b8c4abe57a81fe3805ec0c271f855984e9f4a7a1d10053050a4db7b6def778e"
+        },
+        {
+          "file": "clap.png",
+          "label": "鼓掌",
+          "upstreamPath": "assets/Clapping hands/Default/3D/clapping_hands_3d_default.png",
+          "sha256": "54075bd39fd3e1860ba39898d73e61096c0e0e633ac5e9840beefddaf1d75113"
+        },
+        {
+          "file": "laugh.png",
+          "label": "太好笑了",
+          "upstreamPath": "assets/Face with tears of joy/3D/face_with_tears_of_joy_3d.png",
+          "sha256": "8af20fb0c64c44a8d8c8d047c1410c5e529a37c3158d496832b380198ed2e9c3"
+        },
+        {
+          "file": "cool.png",
+          "label": "酷",
+          "upstreamPath": "assets/Smiling face with sunglasses/3D/smiling_face_with_sunglasses_3d.png",
+          "sha256": "e98cb43a7a531289c82eb57441eb20cd88cb53b895c212d8e3abf05dd2647da1"
+        },
+        {
+          "file": "salute.png",
+          "label": "收到",
+          "upstreamPath": "assets/Saluting face/3D/saluting_face_3d.png",
+          "sha256": "3a18f67e9cb6edaa18e9331451f9b93527aca574c52f9e6d896cce691e737b5a"
+        },
+        {
+          "file": "wave.png",
+          "label": "嗨",
+          "upstreamPath": "assets/Waving hand/Default/3D/waving_hand_3d_default.png",
+          "sha256": "fd8d684a2dd4bca71b53eea530ffa226fdd9a17a50b9bebec2788447477f0d39"
+        }
+      ]
+    }
+  ]
+}

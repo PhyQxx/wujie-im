@@ -69,6 +69,9 @@ async function handleClick(n: Notification) {
     const response = await request.get('/desktop/reminders/' + n.sourceId)
     await navigateMessage(router, response.data.conversationId, response.data.messageId)
   }
+  if (n.type === 'STICKER' && n.sourceId) {
+    await router.push('/stickers/studio/' + n.sourceId)
+  }
   if (n.type === 'FRIEND_REQUEST' || n.type === 'GROUP_JOIN') {
     router.push('/contacts')
   }

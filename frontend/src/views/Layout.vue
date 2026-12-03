@@ -38,6 +38,23 @@
           </router-link>
         </div>
 
+        <div v-if="stickers.availability?.enabled" class="nav-section">
+          <router-link to="/stickers" class="nav-item" :class="{ active: route.path === '/stickers' }" aria-label="表情商城" title="表情商城">
+            <Shop aria-hidden="true" /><span>表情商城</span>
+          </router-link>
+          <router-link v-if="stickers.availability.submissions" to="/stickers/studio" class="nav-item"
+            :class="{ active: route.path.startsWith('/stickers/studio') }" aria-label="创作台" title="创作台">
+            <Brush aria-hidden="true" /><span>创作台</span>
+          </router-link>
+          <router-link v-if="stickers.availability.moderation.permissions.length" to="/admin/stickers" class="nav-item"
+            :class="{ active: isActive('/admin/stickers') }" aria-label="表情管理" title="表情管理">
+            <DocumentChecked aria-hidden="true" /><span>表情管理</span>
+          </router-link>
+          <router-link v-if="!desktopAvailable" to="/notification" class="nav-item" aria-label="消息通知" title="消息通知">
+            <Bell aria-hidden="true" /><span>消息通知</span>
+          </router-link>
+        </div>
+
         <div v-if="desktopAvailable" class="nav-section">
           <button class="nav-item desktop-nav" @click="panels = 'mentions'">提及我</button>
           <button class="nav-item desktop-nav" @click="panels = 'reminders'">消息提醒</button>
@@ -98,7 +115,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Search as SearchIcon } from '@element-plus/icons-vue'
+import { Bell, Brush, DocumentChecked, Search as SearchIcon, Shop } from '@element-plus/icons-vue'
 import { adminSections, getAdminSection } from '@/router/adminSections'
 import DesktopSearch from '@/components/DesktopSearch.vue'
 import MessageSearch from '@/components/MessageSearch.vue'
@@ -107,6 +124,8 @@ import { desktopAvailable, openDesktopSearch, panels, reminderSource, searchScop
 import request from '@/utils/request'
 import { readUserPreferences } from '@/utils/userPreferences'
 import { useRoute } from 'vue-router'
+import { useStickerStore } from '@/stores/sticker'
+import '@/styles/stickers.css'
 import { useUserStore } from '@/stores/user'
 import { useConversationStore } from '@/stores/conversation'
 import { useMessageStore } from '@/stores/message'
@@ -117,6 +136,8 @@ import wsClient from '@/utils/websocket'
 const route = useRoute()
 const adminSection = computed(() => getAdminSection(route.meta.adminTab))
 const userStore = useUserStore()
+const stickers = useStickerStore()
+const refreshStickerAccess = () => { void stickers.check().catch(() => {}) }
 const announcementStore = useAnnouncementStore()
 const showAnnouncementDialog = ref(false)
 function searchShortcut(event: KeyboardEvent) {
@@ -143,11 +164,15 @@ onUnmounted(() => {
   useConversationStore().clearConversations()
   useMessageStore().clear()
   desktopAvailable.value = false
+  window.removeEventListener('focus', refreshStickerAccess)
+  stickers.clear()
 })
 
 // 页面加载时获取用户信息（处理刷新/直接访问的情况）
 onMounted(async () => {
   window.addEventListener('keydown', searchShortcut)
+  window.addEventListener('focus', refreshStickerAccess)
+  refreshStickerAccess()
   wsClient.on('message_reminder', handleReminder)
   const account = localStorage.getItem('userId')
   void request.get('/desktop/available', { silent: true, accountId: account || undefined }).then(result => {

@@ -21,7 +21,7 @@ public class MessageController {
     @PostMapping("/send")
     public Result<Message> sendMessage(@RequestBody Map<String, Object> params,
                                        jakarta.servlet.http.HttpServletRequest request) {
-        if (params.get("conversationId") == null || params.get("content") == null) {
+        if (params.get("conversationId") == null || params.get("content") == null && params.get("stickerItemId") == null) {
             return Result.error("参数错误");
         }
         conversationService.requireAccess(currentUserId(request), Long.valueOf(params.get("conversationId").toString()));
@@ -34,18 +34,10 @@ public class MessageController {
             catch (NumberFormatException ex) { return Result.error(400, "附件列表无效"); }
         }
         // 发送者身份以 token 为准，body 中的 senderId 仅作兼容忽略
-        if (attachmentIds.isEmpty()) return Result.success(messageService.sendMessage(currentUserId(request),
+        Long stickerItemId = params.get("stickerItemId") == null ? null : Long.valueOf(params.get("stickerItemId").toString());
+        return Result.success(messageService.sendMessage(currentUserId(request),
                 Long.valueOf(params.get("conversationId").toString()), (String) params.get("content"),
-                (String) params.get("contentType"), meta, replyId));
-        return Result.success(messageService.sendMessage(
-                currentUserId(request),
-                Long.valueOf(params.get("conversationId").toString()),
-                (String) params.get("content"),
-                (String) params.get("contentType"),
-                meta,
-                replyId,
-                attachmentIds
-        ));
+                (String) params.get("contentType"), meta, replyId, attachmentIds, stickerItemId));
     }
 
     @GetMapping("/list/{conversationId}")

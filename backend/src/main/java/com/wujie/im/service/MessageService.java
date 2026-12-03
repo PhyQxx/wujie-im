@@ -5,6 +5,8 @@ import cn.hutool.json.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wujie.im.entity.*;
 import com.wujie.im.mapper.*;
+import com.wujie.im.service.sticker.StickerMessages;
+import com.wujie.im.exception.BusinessException;
 import com.wujie.im.websocket.WsHandler;
 import com.wujie.im.event.MessageSentEvent;
 import com.wujie.im.event.MessageRecalledEvent;
@@ -50,6 +52,7 @@ public class MessageService {
     @org.springframework.beans.factory.annotation.Value("${wujie.desktop.enabled:false}")
     private boolean desktopEnabled;
     @Autowired private DesktopAttachmentService attachments;
+    @Autowired private StickerMessages stickers;
     @Autowired @org.springframework.context.annotation.Lazy private DesktopWorkflowService desktopWorkflow;
 
     @Transactional
@@ -70,6 +73,15 @@ public class MessageService {
     @Transactional
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
                                String metaStr, Long replyId, List<Long> attachmentIds) {
+        return sendMessage(senderId, conversationId, content, contentType, metaStr, replyId, attachmentIds, null);
+    }
+
+    @Transactional
+    public Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
+                               String metaStr, Long replyId, List<Long> attachmentIds, Long stickerItemId) {
+        if ("STICKER".equals(contentType) != (stickerItemId != null) || stickerItemId != null && !attachmentIds.isEmpty()) {
+            throw BusinessException.badRequest("贴纸消息参数无效");
+        }
         if (!attachmentIds.isEmpty() && !desktopEnabled) throw com.wujie.im.exception.BusinessException.badRequest("附件功能尚未开启");
         conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, conversationId).eq(Conversation::getUserId, senderId).last("FOR UPDATE"));
@@ -79,14 +91,25 @@ public class MessageService {
             Message existing = messageMapper.findClientMessage(conversationId, senderId, clientMsgId);
             if (existing != null) return existing;
         }
-        if (contentType != null && !Set.of("TEXT", "IMAGE", "FILE", "MIXED", "CODE", "AI").contains(contentType)) {
+        if (contentType != null && !Set.of("TEXT", "IMAGE", "FILE", "MIXED", "CODE", "AI", "STICKER").contains(contentType)) {
             throw com.wujie.im.exception.BusinessException.badRequest("不支持的消息类型");
         }
-        if (content == null || content.isBlank()) throw com.wujie.im.exception.BusinessException.badRequest("消息不能为空");
+        if (stickerItemId == null && (content == null || content.isBlank())) throw com.wujie.im.exception.BusinessException.badRequest("消息不能为空");
         if ("GROUP".equals(target.getType()) && groupService.isMuted(target.getTypeId(), senderId)) {
             throw com.wujie.im.exception.BusinessException.forbidden("当前已被禁言");
         }
         if (replyId != null) requireMessageInConversation(target, replyId);
+        StickerMessages.Reference sticker = null;
+        if (stickerItemId != null) {
+            sticker = stickers.prepare(senderId, stickerItemId);
+            var meta = JSONUtil.createObj();
+            if (clientMsgId != null) meta.set("clientMsgId", clientMsgId);
+            if (metaStr != null && JSONUtil.parseObj(metaStr).getBool("forwarded", false)) meta.set("forwarded", true);
+            meta.set("stickerItemId", sticker.item());
+            if (sticker.pack() != null) meta.set("stickerPackId", sticker.pack());
+            metaStr = JSONUtil.toJsonStr(meta);
+            content = sticker.description();
+        }
         if (desktopEnabled && "GROUP".equals(target.getType())) desktopWorkflow.validateMentions(target, senderId, metaStr);
         if (contentType == null || "TEXT".equals(contentType)) content = sensitiveWordFilter.filter(content);
         Message msg = new Message();
@@ -99,6 +122,7 @@ public class MessageService {
         msg.setReplyId(replyId);
         msg.setRecall(0);
         messageMapper.insert(msg);
+        if (sticker != null) stickers.attach(senderId, msg.getId(), 0, sticker);
         if (desktopEnabled) {
             attachments.attach(msg, attachmentIds);
             if (!attachmentIds.isEmpty()) setManagedAttachmentMeta(msg);
@@ -147,6 +171,10 @@ public class MessageService {
         pushMessageToConversation(conv, msg, excludeUserId);
     }
 
+    private boolean hasStickerContent(Message message) {
+        return "STICKER".equals(message.getContentType()) || message.getMeta() != null && message.getMeta().contains("\"stickerOrdinal\"");
+    }
+
     private void pushMessageToConversation(Conversation conv, Message msg, Long excludeUserId) {
         if (conv == null) return;
         if ("SELF".equals(conv.getType())) {
@@ -177,7 +205,7 @@ public class MessageService {
 
                 // 检测是否为机器人
                 User otherUser = userMapper.selectById(otherUserId);
-                if (otherUser != null && "ROBOT".equals(otherUser.getRole())) {
+                if (otherUser != null && "ROBOT".equals(otherUser.getRole()) && !hasStickerContent(msg)) {
                     robotMessageHandler.handlePrivateChat(otherUserId, excludeUserId, msg.getContent());
                 }
             }
@@ -202,7 +230,7 @@ public class MessageService {
             for (GroupMember m : members) {
                 if (m.getUserId().equals(excludeUserId)) continue;
                 User memberUser = userMapper.selectById(m.getUserId());
-                if (memberUser != null && "ROBOT".equals(memberUser.getRole())) {
+                if (memberUser != null && "ROBOT".equals(memberUser.getRole()) && !hasStickerContent(msg)) {
                     boolean isMentioned = isUserMentioned(msg, m.getUserId());
                     robotMessageHandler.handleGroupChat(m.getUserId(), conv.getTypeId(), excludeUserId, msg.getContent(), isMentioned);
                 }

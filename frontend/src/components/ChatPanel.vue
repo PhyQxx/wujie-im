@@ -162,16 +162,25 @@
           </div>
         </div>
         <div class="input-actions-top">
-          <el-popover placement="top" :width="320" trigger="click">
+          <el-popover :visible="stickerOpen" placement="top" popper-class="chat-sticker-popper"
+            :width="stickers.availability?.enabled ? 'min(400px, 90vw)' : 'min(320px, 90vw)'">
             <template #reference>
-              <button class="input-action-btn" title="表情">
+              <button ref="stickerTrigger" type="button" class="input-action-btn" title="表情" aria-label="表情" :aria-expanded="stickerOpen"
+                @mousedown.prevent @click="toggleStickerPicker" @keydown.esc.prevent="closeStickerPicker">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
               </button>
             </template>
-            <div class="emoji-grid">
-              <span v-for="e in emojis" :key="e" class="emoji" @click="insertEmoji(e)">{{ e }}</span>
+            <StickerPicker v-if="stickers.availability?.enabled" :open="stickerOpen" :emojis="emojis" :initial="stickerTab"
+              @close="closeStickerPicker" @emoji="insertEmoji" @sticker="sendSticker" @market="openStickerMarket"
+              @personal="stickerOpen=false; personalOpen=true" @library="stickerOpen=false; stickerLibraryOpen=true" />
+            <div v-else class="emoji-grid">
+              <button v-for="(e,i) in emojis" :key="i" type="button" class="emoji" @click="insertEmoji(e)">{{ e }}</button>
             </div>
           </el-popover>
+          <template v-if="stickers.availability?.enabled">
+            <StickerPersonalEditor v-model="personalOpen" @saved="showPersonalTab" />
+            <StickerLibraryDrawer v-model="stickerLibraryOpen" @pack="openStickerMarket" />
+          </template>
           <input ref="imageInput" type="file" :multiple="desktopAvailable" accept="image/*" style="display:none" @change="handleImageChange" />
           <button class="input-action-btn" title="图片" @click="imageInput?.click()">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
@@ -247,7 +256,12 @@ import { Star as StarIcon } from '@element-plus/icons-vue'
 import ChatAssets from './ChatAssets.vue'
 import DesktopForward from './DesktopForward.vue'
 import DesktopSummary from './DesktopSummary.vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useStickerStore } from '@/stores/sticker'
+import type { StickerTile } from '@/api/sticker'
+import StickerPicker from './sticker/StickerPicker.vue'
+import StickerPersonalEditor from './sticker/StickerPersonalEditor.vue'
+import StickerLibraryDrawer from './sticker/StickerLibraryDrawer.vue'
 import { desktopAvailable, openDesktopSearch, fileSize, savedSettingsRoute } from '@/utils/desktop'
 import { useAttachmentQueue } from '@/utils/attachmentQueue'
 import request from '@/utils/request'
@@ -265,6 +279,12 @@ import MessageBubble from '@/components/MessageBubble.vue'
 import type { Conversation, Message } from '@/types'
 
 const route = useRoute()
+const router = useRouter()
+const stickers = useStickerStore()
+const stickerOpen = ref(false), personalOpen = ref(false), stickerLibraryOpen = ref(false)
+const stickerTrigger = ref<HTMLButtonElement>()
+const stickerTab = ref<number | 'personal'>()
+let editorSelection: [number,number] | undefined
 const conversationStore = useConversationStore()
 const messageStore = useMessageStore()
 const groupStore = useGroupStore()
@@ -692,9 +712,66 @@ async function handleFileChange(e: Event) {
   }
 }
 
+watch([() => stickers.activePack, () => currentConversation.value?.id], ([pack,conversation]) => {
+  if (!conversation) return
+  if (route.query.conversation && Number(route.query.conversation) !== conversation) return
+  if (!pack) return
+  stickerTab.value=pack
+  stickerOpen.value=true
+  stickers.activePack=undefined
+}, {immediate:true})
+watch(() => currentConversation.value?.id, () => { editorSelection=undefined })
+
 function insertEmoji(emoji: string) {
-  inputText.value += emoji
-  textareaRef.value?.focus()
+  const [start,end] = editorSelection || [inputText.value.length,inputText.value.length]
+  const left=Math.min(start,inputText.value.length), right=Math.min(end,inputText.value.length)
+  const next=inputText.value.slice(0,left)+emoji+inputText.value.slice(right)
+  if(next.length>MAX_DRAFT_LENGTH) return
+  stickerOpen.value=false
+  inputText.value=next
+  isEditing.value=true
+  void nextTick(() => {
+    textareaRef.value?.focus()
+    textareaRef.value?.setSelectionRange(left+emoji.length,left+emoji.length)
+  })
+}
+async function toggleStickerPicker() {
+  const editor=textareaRef.value
+  if (editor) {
+    editorSelection=[editor.selectionStart,editor.selectionEnd]
+    editor.blur()
+    await nextTick()
+  }
+  stickerOpen.value=!stickerOpen.value
+}
+function closeStickerPicker() { stickerOpen.value=false; stickerTrigger.value?.focus() }
+function dismissStickerOnOutside(event: PointerEvent) {
+  const node=event.target
+  if (stickerOpen.value && node instanceof Element && !stickerTrigger.value?.contains(node) && !node.closest('.chat-sticker-popper')) {
+    stickerOpen.value=false
+  }
+}
+onMounted(() => document.addEventListener('pointerdown',dismissStickerOnOutside))
+onUnmounted(() => document.removeEventListener('pointerdown',dismissStickerOnOutside))
+function openStickerMarket(pack?:number) {
+  stickerOpen.value=false; stickerLibraryOpen.value=false
+  const from=currentConversation.value?.id
+  void router.push({path:'/stickers',query:{...(from?{from:String(from)}:{}),...(pack?{pack:String(pack)}:{})}})
+}
+function showPersonalTab() { stickerTab.value='personal'; stickerOpen.value=true }
+async function sendSticker(item:StickerTile) {
+  const conversationId=currentConversation.value?.id
+  if (!conversationId) return
+  stickerOpen.value=false
+  const quote=replyingTo.value
+  try {
+    await messageStore.sendMessage({conversationId,content:'[贴纸] '+item.label,contentType:'STICKER',stickerItemId:item.id,replyId:quote?.id})
+    if (currentConversation.value?.id===conversationId) {
+      if (replyingTo.value === quote) replyingTo.value=null
+      void scrollToBottom()
+    }
+    void stickers.refresh(true).catch(() => {})
+  } catch { /* 消息气泡保留重试入口，提示由请求层展示。 */ }
 }
 
 function insertAtAll() {
@@ -729,6 +806,8 @@ function escapeHtml(text: string): string {
 }
 
 function onEditorBlur() {
+  const editor=textareaRef.value
+  if (editor) editorSelection=[editor.selectionStart,editor.selectionEnd]
   isEditing.value = false
 }
 
@@ -1074,7 +1153,7 @@ defineExpose({ scrollToBottom, setReplyingTo })
 }
 .empty-icon { font-size: 64px; margin-bottom: 16px; }
 .emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
-.emoji { font-size: 20px; cursor: pointer; padding: 4px; border-radius: 4px; text-align: center; }
+.emoji { background:none; border:0; font-size: 20px; cursor: pointer; padding: 4px; border-radius: 4px; text-align: center; }
 .emoji:hover { background: var(--surface-3, #F3F4F6); }
 .reply-banner {
   display: flex; align-items: center; gap: 8px; padding: 6px 12px;

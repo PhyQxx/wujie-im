@@ -1,5 +1,5 @@
 <template>
-  <div tabindex="0" class="message-row" :class="[isMine ? 'outgoing' : 'incoming', { ai: isAiMessage, mention: isMentionedMe }]"
+  <div tabindex="0" class="message-row" :class="[isMine ? 'outgoing' : 'incoming', { ai: isAiMessage, mention: isMentionedMe, 'sticker-row': message.contentType==='STICKER' && !message.recall }]"
     @pointerenter="positionActions" @focusin="positionActions">
     <el-dialog v-model="showForward" title="转发消息" width="400px" append-to-body>
       <el-select v-model="forwardTarget" placeholder="选择会话" style="width:100%">
@@ -23,10 +23,14 @@
         <small v-if="isForwarded">转发消息</small>
         <div v-if="message.recall" class="recalled">消息已撤回</div>
         <template v-else>
-          <details v-if="forwardedItems.length" class="merged-forward">
+          <StickerChatMessage v-if="message.contentType==='STICKER'" :message="message" :conversation="displayConversation" />
+          <details v-else-if="forwardedItems.length" class="merged-forward">
             <summary>{{ message.content }}</summary>
             <article v-for="(item, index) in forwardedItems" :key="index">
-              <small>{{ item.sender }} · {{ formatTime(item.time) }}</small><p>{{ item.text }}</p>
+              <small>{{ item.sender }} · {{ formatTime(item.time) }}</small>
+              <StickerChatMessage v-if="Number.isInteger(item.stickerOrdinal)" :message="message" :conversation="displayConversation"
+                :ordinal="item.stickerOrdinal" :text="item.text" :pack-id="item.stickerPackId" merged />
+              <p v-else>{{ item.text }}</p>
             </article>
           </details>
           <template v-else-if="managedAttachments.length">
@@ -120,6 +124,7 @@
 </template>
 
 <script setup lang="ts">
+import StickerChatMessage from './sticker/StickerChatMessage.vue'
 import { useRouter } from 'vue-router'
 import { safeHtml } from '@/utils/safeHtml'
 import { computed, onUnmounted, toRef, ref, type Component } from 'vue'
@@ -189,9 +194,11 @@ function openTouchActions(event: MouseEvent) {
 
 const messageMeta = computed(() => parseMessageMeta(props.message.meta))
 const managedAttachments = computed<Asset[]>(() => Array.isArray(messageMeta.value.managedAttachments) ? messageMeta.value.managedAttachments : [])
-const forwardedItems = computed<{ sender: string; time: string; text: string }[]>(() => Array.isArray(messageMeta.value.forwardItems) ? messageMeta.value.forwardItems : [])
+const displayConversation = computed(() => conversationStore.currentConversation?.id || props.message.conversationId)
+const forwardedItems = computed<{ sender: string; time: string; text: string; stickerOrdinal?: number; stickerPackId?:number }[]>(() => Array.isArray(messageMeta.value.forwardItems) ? messageMeta.value.forwardItems : [])
 const transferable = computed(() => !props.message.recall && !['SENDING','FAILED'].includes(props.message.status)
-  && !forwardedItems.value.length && (managedAttachments.value.length > 0 || ['TEXT','AI'].includes(props.message.contentType)))
+  && !forwardedItems.value.length && (managedAttachments.value.length > 0 || ['TEXT','AI'].includes(props.message.contentType) ||
+    props.message.contentType==='STICKER' && Boolean(messageMeta.value.stickerPackId)))
 const previewOpen = ref(false)
 const previewUrl = ref('')
 let previewVersion = 0
@@ -250,6 +257,7 @@ async function forwardMessage() {
     await request.post('/message/send', {
       conversationId: forwardTarget.value, content: props.message.content,
       contentType: props.message.contentType === 'AI' ? 'TEXT' : props.message.contentType,
+      stickerItemId: props.message.contentType==='STICKER' ? messageMeta.value.stickerItemId : undefined,
       meta: JSON.stringify({ forwarded: true, sourceName: props.message.senderName || '消息', clientMsgId: `${Date.now()}-${Math.random()}` })
     })
     showForward.value = false
@@ -359,7 +367,7 @@ const messageActions = computed<MessageAction[]>(() => {
         if (!props.selection) actions.push({ label: '多选', icon: CircleCheck, run: () => emit('toggle') })
       }
       actions.push({ label: '设提醒', icon: Bell, run: remind })
-    } else {
+    } else if (current.contentType!=='STICKER' || transferable.value) {
       actions.push({ label: '转发', icon: Promotion, run: () => { showForward.value = true } })
     }
   }
@@ -759,4 +767,8 @@ const avatarStyle = computed(() => {
 .text-msg :deep(li) { margin-bottom: 2px; }
 .text-msg :deep(li:last-child) { margin-bottom: 0; }
 
+.message-row.sticker-row .msg-bubble {
+  background:transparent; border:0; box-shadow:none; padding:3px 1px;
+  color:var(--text-primary,#1f2937);
+}
 </style>

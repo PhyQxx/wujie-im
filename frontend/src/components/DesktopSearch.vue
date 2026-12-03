@@ -16,7 +16,7 @@
         </el-select>
         <el-select v-if="category === 'MESSAGE'" v-model="kind" aria-label="消息类型" placeholder="全部消息类型" clearable>
           <el-option label="文字" value="TEXT" /><el-option label="图片" value="IMAGE" /><el-option label="文件" value="FILE" />
-          <el-option label="图文" value="MIXED" /><el-option label="AI" value="AI" />
+          <el-option label="图文" value="MIXED" /><el-option label="贴纸" value="STICKER" /><el-option label="AI" value="AI" />
         </el-select>
         <el-select v-if="category === 'ASSET'" v-model="kind" aria-label="资料类型" clearable placeholder="全部资料">
           <el-option label="文件" value="FILE" /><el-option label="图片" value="IMAGE" /><el-option label="链接" value="LINK" />

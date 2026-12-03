@@ -19,6 +19,7 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class DesktopWorkflowService {
+    @org.springframework.beans.factory.annotation.Autowired private com.wujie.im.service.sticker.StickerMessages stickers;
     private final ConversationService conversations;
     private final MessageService messages;
     private final DesktopAttachmentService attachments;
@@ -109,15 +110,26 @@ public class DesktopWorkflowService {
         Conversation source = conversations.requireAccess(user, sourceId);
         List<Message> sorted = ids.stream().map(id -> requireActive(source, id)).sorted(Comparator.comparing(Message::getId)).toList();
         List<Map<String, Object>> snapshots = new ArrayList<>();
+        var stickerReferences = new HashMap<Long, com.wujie.im.service.sticker.StickerMessages.Reference>();
+        var stickerSources = sorted.stream().filter(m -> "STICKER".equals(m.getContentType()))
+                .sorted(Comparator.comparing((Message m) -> java.util.Optional.ofNullable(stickers.reference(m.getId(), 0).pack()).orElse(0L)))
+                .toList();
+        for (Message entry : stickerSources) stickerReferences.put(entry.getId(), stickers.prepareForward(user, entry));
         var attachedByMessage = new HashMap<Long, List<DesktopAttachmentService.ManagedAsset>>();
         for (Message original : sorted) {
             var managed = attachments.managed(original.getId());
             attachedByMessage.put(original.getId(), managed);
-            if (managed.isEmpty() && !Set.of("TEXT", "AI").contains(Objects.toString(original.getContentType(), ""))) {
+            if (managed.isEmpty() && !Set.of("TEXT", "AI", "STICKER").contains(Objects.toString(original.getContentType(), ""))) {
                 throw BusinessException.badRequest("所选消息包含当前不可转发的类型");
             }
             if (metadata(original.getMeta()).has("forwardItems")) throw BusinessException.badRequest("合并记录无法再次转发");
-            snapshots.add(snapshot(original));
+            var snapshot = new LinkedHashMap<>(snapshot(original));
+            var reference = stickerReferences.get(original.getId());
+            if (reference != null) {
+                snapshot.put("stickerOrdinal", snapshots.size());
+                snapshot.put("stickerPackId", reference.pack());
+            }
+            snapshots.add(snapshot);
         }
         attachments.lockForwardedAttachments(attachedByMessage.values().stream().flatMap(List::stream)
                 .map(DesktopAttachmentService.ManagedAsset::id).toList());
@@ -128,8 +140,15 @@ public class DesktopWorkflowService {
             var meta = json.createObjectNode().put("clientMsgId", prefix + i).put("forwarded", true);
             if (merged) meta.set("forwardItems", json.valueToTree(snapshots));
             else meta.set("sourceName", json.valueToTree(snapshots.get(i).get("sender")));
+            var sticker = merged ? null : stickerReferences.get(original.getId());
             Message created = messages.sendMessage(user, targetId, merged ? "聊天记录 · " + sorted.size() + " 条" : original.getContent(),
-                    "TEXT", meta.toString(), null);
+                    sticker == null ? "TEXT" : "STICKER", meta.toString(), null, List.of(), sticker == null ? null : sticker.item());
+            if (merged) {
+                for (int slot = 0; slot < sorted.size(); slot++) {
+                    var reference = stickerReferences.get(sorted.get(slot).getId());
+                    if (reference != null) stickers.attach(user, created.getId(), slot, reference);
+                }
+            }
             List<Message> sources = merged ? sorted : List.of(original);
             int ordinal = 0;
             for (Message item : sources) {
