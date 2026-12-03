@@ -139,10 +139,23 @@ test('personal state imports existing data and syncs after an offline edit', asy
     const saved = second.getByRole('region', { name: '收藏待办', exact: true })
     const task = saved.locator('article').filter({ hasText: username })
     await expect(task.getByRole('checkbox')).toBeChecked()
-    const removed = second.waitForResponse(response => response.url().endsWith('/personal-state/sync') && response.ok())
+    const removed = second.waitForResponse(response => {
+      if (!response.url().endsWith('/personal-state/sync') || !response.ok()) return false
+      const changes = decode(response.request().postDataJSON().data).changes
+      return changes.some((change: { operation: string; messageId?: number }) =>
+        change.operation === 'REMOVE' && change.messageId === message.id)
+    })
     await task.getByRole('button', { name: '移除' }).click()
-    await removed
-    await resumeDevice(page)
+    const confirmation = decode((await (await removed).json()).data)
+    const savedKey = `${conversation.id}:${message.id}:true`
+    expect(confirmation.saved.some((item: { key: string }) => item.key === savedKey)).toBe(false)
+    await expect.poll(async () => {
+      await resumeDevice(page)
+      return page.evaluate(key => {
+        const snapshot = JSON.parse(localStorage.getItem('im:chat-state:' + localStorage.getItem('userId')) || 'null')
+        return snapshot?.saved.some((item: { key: string }) => item.key === key)
+      }, savedKey)
+    }).toBe(false)
     await page.getByTitle('收藏待办').click()
     await expect(page.getByRole('region', { name: '收藏待办', exact: true }).locator('article').filter({ hasText: username })).toHaveCount(0)
   } finally {
