@@ -33,7 +33,7 @@ public class RobotController {
         if (!"SINGLE".equals(conversation.getType()) || robotService.getRobotByVirtualUserId(conversation.getTypeId()) == null) {
             return Result.error("仅支持机器人私聊重新生成");
         }
-        var history = messages.getMessages(conversationId, null, 50);
+        var history = messages.getVisibleHistory(conversation, List.of(conversationId), null, 50);
         for (int i=history.size()-1;i>=0;i--) {
             var message=history.get(i);
             if (userId.equals(message.getSenderId())) {

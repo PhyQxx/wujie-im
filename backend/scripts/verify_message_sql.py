@@ -1,5 +1,6 @@
 """Run mapper SQL checks against a disposable MySQL 8 container (no remote database)."""
 import ast
+import html
 import pathlib
 import re
 import subprocess
@@ -25,10 +26,10 @@ try:
     else:
         raise RuntimeError('MySQL startup timed out')
     sql('''
-    CREATE TABLE conversation (id BIGINT PRIMARY KEY, user_id BIGINT, type VARCHAR(10), type_id BIGINT, deleted INT DEFAULT 0);
+    CREATE TABLE conversation (id BIGINT PRIMARY KEY, user_id BIGINT, type VARCHAR(10), type_id BIGINT, deleted INT DEFAULT 0, history_cleared_through BIGINT DEFAULT 0);
     CREATE TABLE message (id BIGINT PRIMARY KEY, conversation_id BIGINT, sender_id BIGINT, meta TEXT, deleted INT DEFAULT 0, recall INT DEFAULT 0);
     CREATE TABLE message_read (user_id BIGINT, conversation_id BIGINT, last_read_id BIGINT);
-    INSERT INTO conversation VALUES (1,10,'SINGLE',20,0),(2,20,'SINGLE',10,0),(3,20,'SINGLE',30,0),(4,10,'GROUP',100,0),(5,20,'GROUP',100,0),(6,20,'GROUP',200,0);
+    INSERT INTO conversation (id,user_id,type,type_id,deleted) VALUES (1,10,'SINGLE',20,0),(2,20,'SINGLE',10,0),(3,20,'SINGLE',30,0),(4,10,'GROUP',100,0),(5,20,'GROUP',100,0),(6,20,'GROUP',200,0);
     INSERT INTO message (id,conversation_id,sender_id,meta) VALUES (1,2,20,'{"clientMsgId":"a"}'),(2,3,20,'broken'),(3,1,10,'{}'),(4,5,20,'{}'),(5,6,20,'{}');
     ''')
     mapper = (pathlib.Path(__file__).resolve().parents[1] / 'src/main/java/com/wujie/im/mapper/MessageMapper.java').read_text()
@@ -50,12 +51,14 @@ try:
     sql("ALTER TABLE message ADD content TEXT, ADD content_type VARCHAR(20), ADD status VARCHAR(20), ADD reply_id BIGINT, ADD create_time DATETIME, ADD update_time DATETIME;")
     sql("CREATE TABLE group_member (group_id BIGINT, user_id BIGINT, deleted INT); INSERT INTO group_member VALUES(100,10,0);")
     search = mapper.split('"""')[1]
-    search = re.sub(r'<if.*?</if>', '', search, flags=re.S).replace('<script>', '').replace('</script>', '').replace('#{userId}', '10')
+    search = html.unescape(re.sub(r'<if.*?</if>', '', search, flags=re.S).replace('<script>', '').replace('</script>', '').replace('#{userId}', '10'))
     ids = {int(line.split('\t')[0]) for line in sql(search).splitlines()}
     assert ids == {1,3,4,6}, f'Global search scope incorrect: {ids}'
     sql('UPDATE group_member SET deleted=1;')
     ids = {int(line.split('\t')[0]) for line in sql(search).splitlines()}
     assert ids == {1,3,6}, f'Former member can still search group: {ids}'
+    sql('UPDATE conversation SET history_cleared_through=3 WHERE id=1;')
+    assert {int(line.split('\t')[0]) for line in sql(search).splitlines()} == {6}
     print('MySQL 8 mapper checks passed: private/group isolation, read cursor, new unread and dedup lookup')
 finally:
     subprocess.run(['docker', 'rm', '-f', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

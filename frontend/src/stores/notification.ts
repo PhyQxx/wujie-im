@@ -27,7 +27,7 @@ export const useNotificationStore = defineStore('notification', () => {
   }
 
   async function markRead(notificationId: number) {
-    await request.put(`/notification/${notificationId}/read`)
+    await request.put(`/notification/read/${notificationId}`)
     const n = notifications.value.find(n => n.id === notificationId)
     if (n) { n.isRead = true; unreadCount.value = Math.max(0, unreadCount.value - 1) }
   }

@@ -1,6 +1,6 @@
 <template>
   <div class="conversation-view" :class="{ 'mobile-chat-active': !!conversationStore.currentConversation }">
-    <button class="mobile-back" @click="conversationStore.currentConversation = null">返回会话</button>
+    <button class="mobile-back" @click="closeConversation">返回会话</button>
     <!-- 会话列表侧边栏 -->
     <div class="sidebar">
       <div class="sidebar-header">
@@ -18,9 +18,12 @@
         </button>
       </div>
       <div class="sidebar-search">
-        <input type="text" v-model="searchKeyword" placeholder="搜索聊天..." />
+        <input type="text" v-model="searchKeyword" placeholder="按名称筛选会话" />
       </div>
-      <ConversationList :keyword="searchKeyword" :filter="activeTab" @select="selectConversation" />
+      <div v-if="desktopAvailable && !conversationStore.conversations.some(c => c.type === 'SELF')" class="self-chat-action">
+        <el-button size="small" @click="openSelf">传给自己</el-button>
+      </div>
+      <ConversationList :keyword="searchKeyword" :filter="activeTab" @select="selectConversation" @reopen="selectConversation" />
       <RecommendedGroups @create-group="showCreateGroup = true" />
     </div>
 
@@ -43,7 +46,9 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { desktopAvailable } from '@/utils/desktop'
 import { useConversationStore } from '@/stores/conversation'
 import { useGroupStore } from '@/stores/group'
 import { useNotificationStore } from '@/stores/notification'
@@ -55,6 +60,8 @@ import ChatPanel from '@/components/ChatPanel.vue'
 import { syncPersonalChatState } from '@/utils/personalChatState'
 import type { Conversation } from '@/types'
 
+const route = useRoute()
+const router = useRouter()
 const conversationStore = useConversationStore()
 const groupStore = useGroupStore()
 const notificationStore = useNotificationStore()
@@ -69,7 +76,8 @@ const groupForm = ref({ name: '' })
 const tabs = [
   { key: 'all', label: '全部' },
   { key: 'unread', label: '未读' },
-  { key: 'group', label: '群聊' }
+  { key: 'group', label: '群聊' },
+  { key: 'closed', label: '已关闭' }
 ]
 
 let syncTimer: number | undefined
@@ -99,9 +107,55 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', refreshPersonalState)
 })
 
+let navigationVersion = 0
+watch(() => [route.query.conversation, route.query.message, desktopAvailable.value], async ([conversation, message]) => {
+  const current = ++navigationVersion
+  if (typeof conversation !== 'string') return
+  try {
+    if (!conversationStore.conversations.some(row => String(row.id) === conversation)) await conversationStore.fetchConversations()
+    if (current !== navigationVersion) return
+    const target = conversationStore.conversations.find(row => String(row.id) === conversation)
+    if (!target) { ElMessage.warning('会话已不可查看'); return }
+    const opened = target.visibility === 'CLOSED'
+      ? await conversationStore.changeVisibility(target, 'OPEN') : target
+    if (current !== navigationVersion) return
+    if (target.visibility === 'CLOSED') activeTab.value = 'all'
+    conversationStore.setCurrentConversation(opened, !message)
+    if (typeof message === 'string') {
+      await nextTick()
+      await messageStore.focusMessage(target.id, message)
+    }
+  } catch { /* 请求层提示后端错误 */ }
+}, { immediate: true })
+
 async function selectConversation(conv: Conversation) {
+  if (conv.visibility === 'CLOSED') {
+    try {
+      conv = await conversationStore.changeVisibility(conv, 'OPEN')
+      activeTab.value = 'all'
+    } catch {
+      return
+    }
+  }
+  if (route.query.conversation) await router.replace({ path: '/conversation' })
+  const alreadySelected = conversationStore.currentConversation?.id === conv.id
   conversationStore.setCurrentConversation(conv)
-  chatPanelRef.value?.scrollToBottom()
+  if (alreadySelected) void chatPanelRef.value?.scrollToBottom()
+}
+
+watch(() => conversationStore.currentConversation, (current, previous) => {
+  if (!current && previous && route.query.conversation === String(previous.id)) {
+    void router.replace({ path: '/conversation' })
+  }
+})
+
+function closeConversation() {
+  if (route.query.conversation) void router.replace({ path: '/conversation' })
+  conversationStore.currentConversation = null
+}
+
+async function openSelf() {
+  await selectConversation(await conversationStore.openSelf())
 }
 
 async function createGroup() {
@@ -117,6 +171,7 @@ async function createGroup() {
 </script>
 
 <style scoped>
+.self-chat-action { padding:4px 12px 10px }
 .conversation-view {
   display: flex;
   flex: 1;

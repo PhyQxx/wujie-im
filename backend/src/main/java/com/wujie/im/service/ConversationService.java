@@ -1,15 +1,20 @@
 package com.wujie.im.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.wujie.im.entity.Conversation;
+import com.wujie.im.entity.Conversation.Visibility;
 import com.wujie.im.entity.Message;
 import com.wujie.im.mapper.ConversationMapper;
 import com.wujie.im.websocket.WsHandler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -17,6 +22,22 @@ public class ConversationService {
     @Autowired
     private ConversationMapper conversationMapper;
     @Autowired private UserPreferenceService preferences;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate db;
+
+    @org.springframework.transaction.annotation.Transactional
+    public Conversation getOrCreateSelf(Long userId) {
+        db.queryForList("SELECT id FROM `user` WHERE id = ? FOR UPDATE", Long.class, userId);
+        List<Long> ids = db.queryForList("SELECT conversation_id FROM self_conversation WHERE user_id = ?", Long.class, userId);
+        if (!ids.isEmpty()) return requireAccess(userId, ids.get(0));
+        Conversation conversation = new Conversation();
+        conversation.setUserId(userId);
+        conversation.setType("SELF");
+        conversation.setTypeId(userId);
+        conversation.setUnreadCount(0);
+        conversationMapper.insert(conversation);
+        db.update("INSERT INTO self_conversation(user_id, conversation_id) VALUES (?, ?)", userId, conversation.getId());
+        return conversation;
+    }
     @Autowired
     private com.wujie.im.mapper.MessageMapper messageMapper;
     @Autowired
@@ -65,15 +86,54 @@ public class ConversationService {
     }
 
     public List<Conversation> getConversations(Long userId) {
+        return getConversations(userId, false);
+    }
+
+    public List<Conversation> getConversations(Long userId, boolean includeClosed) {
         List<Conversation> list = conversationMapper.selectList(
                 new LambdaQueryWrapper<Conversation>()
                         .eq(Conversation::getUserId, userId)
+                        .in(Conversation::getVisibility, includeClosed
+                                ? List.of(Visibility.OPEN, Visibility.CLOSED) : List.of(Visibility.OPEN))
                         .orderByDesc(Conversation::getLastMessageTime));
         list.forEach(conversation -> {
+            if ("SELF".equals(conversation.getType())) { conversation.setUnreadCount(0); return; }
             conversation.setUnreadCount(messageMapper.countUnread(conversation.getId()));
             conversation.setFirstUnreadId(messageMapper.firstUnreadId(conversation.getId()));
         });
         return list;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Conversation changeVisibility(Long userId, Long id, Visibility visibility) {
+        Conversation conversation = conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
+                .eq(Conversation::getId, id).eq(Conversation::getUserId, userId).last("FOR UPDATE"));
+        if (conversation == null) throw com.wujie.im.exception.BusinessException.forbidden("无权操作该会话");
+        if (visibility == Visibility.OPEN && "GROUP".equals(conversation.getType())) {
+            requireGroupMember(userId, conversation.getTypeId());
+        }
+        if (conversation.getVisibility() == visibility
+                || (conversation.getVisibility() == Visibility.DELETED && visibility == Visibility.CLOSED)) {
+            return conversation;
+        }
+        var update = new LambdaUpdateWrapper<Conversation>().eq(Conversation::getId, id)
+                .set(Conversation::getVisibility, visibility);
+        if (visibility == Visibility.DELETED) {
+            // Shared messages can be stored under any participant's conversation.
+            long cutoff = db.queryForObject("SELECT COALESCE(MAX(id), 0) FROM message", Long.class);
+            update.set(Conversation::getHistoryClearedThrough, Math.max(conversation.historyCutoff(), cutoff))
+                    .set(Conversation::getLastMessageId, null)
+                    .set(Conversation::getLastMessageContent, null)
+                    .set(Conversation::getLastMessageTime, null)
+                    .set(Conversation::getUnreadCount, 0);
+        }
+        conversationMapper.update(null, update);
+        return conversationMapper.selectById(id);
+    }
+
+    public void notifyVisibilityChanged(Conversation conversation) {
+        wsHandler.sendToUser(conversation.getUserId(), "conversation_visibility_changed",
+                Map.of("conversationId", conversation.getId(), "historyClearedThrough", conversation.historyCutoff()));
     }
 
     public Conversation getOrCreateSingleConversation(Long userId, Long otherUserId) {

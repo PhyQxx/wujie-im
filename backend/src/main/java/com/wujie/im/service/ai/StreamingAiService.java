@@ -3,16 +3,19 @@ package com.wujie.im.service.ai;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wujie.im.entity.AiConfig;
 import com.wujie.im.exception.BusinessException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 @Service
+@Slf4j
 public class StreamingAiService {
     @org.springframework.beans.factory.annotation.Autowired
     private AiUsageService usage;
@@ -43,10 +46,12 @@ public class StreamingAiService {
             case "MINIMAX" -> miniMaxUrl;
             default -> throw BusinessException.badRequest("请配置模型地址");
         };
-        if ("CUSTOM".equals(config.getProvider()) && !url.contains("/chat/completions")) {
+        if ("GLM".equals(config.getProvider())) {
+            url = GlmService.chatCompletionUrl(url);
+        } else if ("CUSTOM".equals(config.getProvider()) && !url.contains("/chat/completions")) {
             url += (url.endsWith("/") ? "" : "/") + "chat/completions";
         }
-        usage.reserve(userId);
+        LocalDate usageDate = usage.reserve(userId);
         long started = System.currentTimeMillis();
         long tokens = 0;
         boolean success = false;
@@ -73,7 +78,12 @@ public class StreamingAiService {
             if (config.getTemperature() != null) body.put("temperature", config.getTemperature());
             if (config.getMaxTokens() != null) body.put("max_tokens", config.getMaxTokens());
             try (OutputStream output = connection.getOutputStream()) { output.write(json.writeValueAsBytes(body)); }
-            if (connection.getResponseCode() != 200) throw new BusinessException(502, "模型流式请求失败，HTTP " + connection.getResponseCode());
+            int status = connection.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) {
+                log.warn("模型流式请求失败: status={}, configId={}, provider={}, model={}, host={}, path={}",
+                        status, config.getId(), config.getProvider(), config.getModel(), uri.getHost(), uri.getRawPath());
+                throw new BusinessException(502, "模型流式请求失败，HTTP " + status);
+            }
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while (!stopped.contains(id) && (line = reader.readLine()) != null) {
@@ -97,7 +107,7 @@ public class StreamingAiService {
             throw new BusinessException(502, "模型连接失败或超时");
         } finally {
             active.remove(id); stopped.remove(id);
-            try { usage.finish(userId, success, tokens, System.currentTimeMillis()-started); } catch (Exception ignored) { /* Do not lose a generated answer when metrics storage fails. */ }
+            try { usage.finish(userId, usageDate, success, tokens, System.currentTimeMillis()-started); } catch (Exception ignored) { /* Do not lose a generated answer when metrics storage fails. */ }
             if (connection != null) connection.disconnect();
         }
     }

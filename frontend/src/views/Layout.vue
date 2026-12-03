@@ -11,6 +11,16 @@
       <!-- 导航菜单 -->
       <nav class="sidebar-nav">
         <div class="nav-section">
+          <button type="button" class="nav-item desktop-nav" aria-label="搜索" aria-haspopup="dialog" @click="openDesktopSearch()">
+            <SearchIcon aria-hidden="true" />
+            <span>搜索</span>
+          </button>
+          <!-- 通知公告 -->
+          <router-link to="/announcement" class="nav-item" :class="{ active: isActive('/announcement') }">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path></svg>
+            <span>通知公告</span>
+            <el-badge v-if="announcementStore.unreadList.length" :value="announcementStore.unreadList.length" :max="99" class="nav-badge" />
+          </router-link>
           <!-- 消息 -->
           <router-link to="/conversation" class="nav-item" :class="{ active: isActive('/conversation') }">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
@@ -21,12 +31,6 @@
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
             <span>联系人</span>
           </router-link>
-          <!-- 通知公告 -->
-          <router-link to="/announcement" class="nav-item" :class="{ active: isActive('/announcement') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path></svg>
-            <span>通知公告</span>
-            <el-badge v-if="announcementStore.unreadList.length" :value="announcementStore.unreadList.length" :max="99" class="nav-badge" />
-          </router-link>
           <!-- 设置 -->
           <router-link to="/settings" class="nav-item" :class="{ active: isActive('/settings') }">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
@@ -34,53 +38,26 @@
           </router-link>
         </div>
 
-        <!-- 管理员菜单 - 全部平铺一级 -->
-        <div v-if="isAdmin" class="nav-section admin-section">
+        <div v-if="desktopAvailable" class="nav-section">
+          <button class="nav-item desktop-nav" @click="panels = 'mentions'">提及我</button>
+          <button class="nav-item desktop-nav" @click="panels = 'reminders'">消息提醒</button>
+          <router-link to="/notification" class="nav-item" :class="{ active: isActive('/notification') }"><span>消息通知</span></router-link>
+        </div>
+
+        <div v-if="isAdmin" class="nav-section">
           <div class="nav-divider"></div>
-          <!-- 数据看板 -->
-          <router-link to="/admin/stats" class="nav-item" :class="{ active: isActive('/admin/stats') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-            <span>数据看板</span>
-          </router-link>
-          <!-- 运营数据 -->
-          <router-link to="/admin/operations" class="nav-item" :class="{ active: isActive('/admin/operations') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
-            <span>运营数据</span>
-          </router-link>
-          <!-- 用户管理 -->
-          <router-link to="/admin/users" class="nav-item" :class="{ active: isActive('/admin/users') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
-            <span>用户管理</span>
-          </router-link>
-          <!-- 内容审核 -->
-          <router-link to="/admin/content" class="nav-item" :class="{ active: isActive('/admin/content') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-            <span>内容审核</span>
-          </router-link>
-          <!-- 群组管理 -->
-          <router-link to="/admin/groups" class="nav-item" :class="{ active: isActive('/admin/groups') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-            <span>群组管理</span>
-          </router-link>
-          <!-- 机器人 -->
-          <router-link to="/admin/robots" class="nav-item" :class="{ active: isActive('/admin/robots') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-            <span>机器人</span>
-          </router-link>
-          <!-- AI 配置 -->
-          <router-link to="/admin/ai" class="nav-item" :class="{ active: isActive('/admin/ai') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
-            <span>AI 配置</span>
-          </router-link>
-          <!-- 系统配置 -->
-          <router-link to="/admin/system" class="nav-item" :class="{ active: isActive('/admin/system') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
-            <span>系统配置</span>
-          </router-link>
-          <!-- 公告管理 -->
-          <router-link to="/admin/announcements" class="nav-item" :class="{ active: isActive('/admin/announcements') }">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path></svg>
-            <span>公告管理</span>
+          <router-link
+            v-for="section in adminSections"
+            :key="section.tabs[0].name"
+            :to="`/admin/${section.tabs[0].name}`"
+            class="nav-item"
+            :class="{ active: adminSection === section }"
+            :aria-current="adminSection === section ? 'location' : undefined"
+            :aria-label="section.label"
+            :title="section.label"
+          >
+            <component :is="section.icon" aria-hidden="true" />
+            <span>{{ section.label }}</span>
           </router-link>
         </div>
       </nav>
@@ -97,6 +74,10 @@
     <div class="main-wrapper">
       <router-view />
     </div>
+
+    <DesktopSearch v-if="desktopAvailable" />
+    <MessageSearch v-else />
+    <DesktopInbox v-if="desktopAvailable" />
 
     <!-- 未读公告弹框 -->
     <el-dialog v-model="showAnnouncementDialog" title="新公告通知" width="500px" :close-on-click-modal="false">
@@ -116,19 +97,63 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { Search as SearchIcon } from '@element-plus/icons-vue'
+import { adminSections, getAdminSection } from '@/router/adminSections'
+import DesktopSearch from '@/components/DesktopSearch.vue'
+import MessageSearch from '@/components/MessageSearch.vue'
+import DesktopInbox from '@/components/DesktopInbox.vue'
+import { desktopAvailable, openDesktopSearch, panels, reminderSource, searchScope } from '@/utils/desktop'
+import request from '@/utils/request'
+import { readUserPreferences } from '@/utils/userPreferences'
 import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { useConversationStore } from '@/stores/conversation'
+import { useMessageStore } from '@/stores/message'
+import { useNotificationStore } from '@/stores/notification'
 import { useAnnouncementStore } from '@/stores/announcement'
 import wsClient from '@/utils/websocket'
 
 const route = useRoute()
+const adminSection = computed(() => getAdminSection(route.meta.adminTab))
 const userStore = useUserStore()
 const announcementStore = useAnnouncementStore()
 const showAnnouncementDialog = ref(false)
+function searchShortcut(event: KeyboardEvent) {
+  if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    openDesktopSearch()
+  }
+}
+function handleReminder() {
+  void useNotificationStore().fetchNotifications().catch(() => {})
+  if (panels.value === 'reminders') return
+  const prefs = readUserPreferences()
+  if (prefs.message && prefs.desktop && 'Notification' in window && Notification.permission === 'granted') {
+    const notice = new Notification('无界 IM · 消息提醒', { body: '有一条消息待处理', tag: 'wujie-message-reminder' })
+    notice.onclick = () => { window.focus(); panels.value = 'reminders' }
+  }
+}
+onUnmounted(() => {
+  window.removeEventListener('keydown', searchShortcut)
+  wsClient.off('message_reminder', handleReminder)
+  panels.value = null
+  searchScope.value = undefined
+  reminderSource.value = undefined
+  useConversationStore().clearConversations()
+  useMessageStore().clear()
+  desktopAvailable.value = false
+})
 
 // 页面加载时获取用户信息（处理刷新/直接访问的情况）
 onMounted(async () => {
+  window.addEventListener('keydown', searchShortcut)
+  wsClient.on('message_reminder', handleReminder)
+  const account = localStorage.getItem('userId')
+  void request.get('/desktop/available', { silent: true, accountId: account || undefined }).then(result => {
+    if (account === localStorage.getItem('userId')) desktopAvailable.value = result.data === true
+  }).catch(() => {})
+
   if (!userStore.currentUser) {
     await userStore.fetchCurrentUser()
   }
@@ -173,6 +198,7 @@ function isActive(path: string) {
 </script>
 
 <style scoped>
+.desktop-nav { width:100%; border:0; background:transparent; font:inherit; cursor:pointer; text-align:left }
 .layout {
   display: flex;
   height: 100vh;

@@ -1,11 +1,11 @@
 <template>
     <!-- AI配置 -->
-    <div class="section">
-      <div class="section-header">
-        <h3>AI模型配置</h3>
-        <el-button type="primary" size="small" @click="openAiConfigDialog()">添加配置</el-button>
+    <div class="admin-list">
+      <div class="admin-list-toolbar">
+        <h3>模型配置</h3>
+        <el-button type="primary" @click="openAiConfigDialog()">添加配置</el-button>
       </div>
-      <el-table :data="aiConfigs" stripe v-loading="loading">
+      <el-table class="admin-list-table" :data="aiConfigs" stripe scrollbar-always-on v-loading="loading" empty-text="暂无模型配置">
         <el-table-column prop="id" label="ID" width="60" />
         <el-table-column prop="provider" label="提供商" width="120">
           <template #default="{ row }">
@@ -14,14 +14,14 @@
         </el-table-column>
         <el-table-column prop="model" label="模型" min-width="180" show-overflow-tooltip />
         <el-table-column prop="temperature" label="温度" width="80" />
-        <el-table-column prop="maxTokens" label="最大Token" width="100" />
-        <el-table-column label="操作" class-name="table-actions" width="320" fixed="right">
+        <el-table-column prop="maxTokens" label="最大 Token" width="100" />
+        <el-table-column label="操作" class-name="table-actions" width="300" align="right">
           <template #default="{ row }">
             <el-button size="small" @click="openAiConfigDialog(row, true)">详情</el-button>
-            <el-button size="small" type="primary" :disabled="aiTesting" @click="testAiConfig(row)">测试</el-button>
+            <el-button size="small" type="primary" plain :disabled="aiTesting" @click="testAiConfig(row)">测试</el-button>
             <el-button size="small" @click="openAiConfigDialog(row)">编辑</el-button>
-            <el-button size="small" type="warning" @click="copyAiConfig(row)">复制</el-button>
-            <el-button size="small" type="danger" @click="deleteAiConfig(row.id)">删除</el-button>
+            <el-button size="small" @click="copyAiConfig(row)">复制</el-button>
+            <el-button size="small" type="danger" plain @click="deleteAiConfig(row.id)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -140,7 +140,3 @@ function copyAiConfig(row: any) {
   showAiDialog.value = true
 }
 </script>
-<style scoped>
-.section { background: white; border: 1px solid #e5e7eb; border-radius: 12px; padding: 20px; }
-.section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-</style>

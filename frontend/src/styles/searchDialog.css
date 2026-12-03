@@ -1,0 +1,42 @@
+.search-dialog-overlay .el-overlay-dialog {
+  overflow: hidden;
+}
+
+.search-dialog.el-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: min(760px, calc(100dvh - 32px));
+  overflow: hidden;
+}
+
+.search-dialog .el-dialog__header,
+.search-dialog .el-dialog__footer,
+.search-dialog .el-dialog__body > form {
+  flex: none;
+}
+
+.search-dialog .el-dialog__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.search-dialog .el-date-editor {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.search-dialog .search-results {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.search-dialog .search-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}

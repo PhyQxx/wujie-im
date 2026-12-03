@@ -44,7 +44,7 @@ public class SsoAuthController {
     @GetMapping("/login")
     public void login(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!ssoOidcService.enabled()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "SSO 未启用");
+            redirectFailure(response, "pnkx 账号登录尚未配置，请联系管理员配置 SSO_ISSUER、SSO_CLIENT_ID 和 SSO_CLIENT_SECRET");
             return;
         }
         response.sendRedirect(ssoOidcService.buildAuthorizeUrl(callbackUri(request)));
@@ -56,7 +56,7 @@ public class SsoAuthController {
                          @RequestParam(value = "error", required = false) String error,
                          HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!ssoOidcService.enabled()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "SSO 未启用");
+            redirectFailure(response, "pnkx 账号登录尚未配置，请联系管理员配置 SSO_ISSUER、SSO_CLIENT_ID 和 SSO_CLIENT_SECRET");
             return;
         }
         if (error != null) {

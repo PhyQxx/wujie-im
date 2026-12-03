@@ -42,7 +42,7 @@ public class RobotMessageHandler {
                 if (config == null) reply = "机器人尚未配置模型。";
                 else {
                     try {
-                        java.util.List<Message> previous = messageService.getMessagesBetweenUsers(robotConv.getId(), recipient.getId(), null,
+                        java.util.List<Message> previous = messageService.getVisibleHistory(recipient, List.of(robotConv.getId(), recipient.getId()), null,
                                 Math.max(1, Math.min(robot.getContextSize() == null ? 20 : robot.getContextSize(), 50)));
                         if (!previous.isEmpty() && senderId.equals(previous.get(previous.size() - 1).getSenderId())
                                 && content.equals(previous.get(previous.size() - 1).getContent())) previous.remove(previous.size() - 1);

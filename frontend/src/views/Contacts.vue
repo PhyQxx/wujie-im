@@ -44,11 +44,11 @@
             <div v-for="req in pendingRequests" :key="req.id" class="request-item">
               <div class="contact-avatar-wrap">
                 <div class="contact-avatar" :style="{ background: getAvatarBg(req.fromUser), color: getAvatarColor(req.fromUser) }">
-                  {{ (req.fromUser?.nickname || req.fromUser?.username)?.[0] }}
+                  {{ (req.fromUser?.nickname || req.fromUser?.username)?.[0] || '用' }}
                 </div>
               </div>
               <div class="request-info">
-                <div class="request-name">{{ req.fromUser?.nickname || req.fromUser?.username }}</div>
+                <div class="request-name">{{ req.fromUser?.nickname || req.fromUser?.username || '用户' + req.fromUserId }}</div>
                 <div class="request-hint">{{ req.reason || '请求添加好友' }}</div>
               </div>
               <div class="request-actions">
@@ -464,14 +464,14 @@ async function handleGroupRemoveMember(m: any) {
   }
 }
 
-function getAvatarBg(user: any) {
+function getAvatarBg(user?: User | null) {
   const colors = ['#D1FAE5', '#FCE7F3', '#FEF3C7', '#FEE2E2', '#DBEAFE', '#F3E8FF']
-  return colors[((user.nickname || user.username)?.charCodeAt(0) || 0) % colors.length]
+  return colors[((user?.nickname || user?.username)?.charCodeAt(0) || 0) % colors.length]
 }
 
-function getAvatarColor(user: any) {
+function getAvatarColor(user?: User | null) {
   const colors = ['#059669', '#DB2777', '#D97706', '#DC2626', '#2563EB', '#7C3AED']
-  return colors[((user.nickname || user.username)?.charCodeAt(0) || 0) % colors.length]
+  return colors[((user?.nickname || user?.username)?.charCodeAt(0) || 0) % colors.length]
 }
 
 function getStatusText(user: any) {

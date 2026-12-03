@@ -12,7 +12,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 50MB
-      max-request-size: 50MB
+      max-request-size: 52MB
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: ${MYSQL_URL:jdbc:mysql://127.0.0.1:3306/wujie_im?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false}
@@ -49,6 +49,11 @@ jwt:
   refresh-token-validity: ${JWT_REFRESH_TOKEN_VALIDITY:604800000}
 
 wujie:
+  desktop:
+    enabled: ${DESKTOP_FEATURES_ENABLED:${DB_MIGRATIONS_ENABLED:false}}
+    storage: ${DESKTOP_ATTACHMENT_STORAGE:./data/private-attachments}
+    attachment-quota-bytes: ${DESKTOP_ATTACHMENT_QUOTA_BYTES:5368709120}
+    summary-config-id: ${DESKTOP_SUMMARY_AI_CONFIG_ID:0}
   im:
     websocket:
       heartbeat-interval: ${WS_HEARTBEAT_INTERVAL:30000}

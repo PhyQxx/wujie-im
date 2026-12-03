@@ -1,5 +1,5 @@
 """Verify a disposable backend on port 19083. Never point this at business data."""
-import json, os, pathlib, re, subprocess, uuid
+import json, os, pathlib, re, subprocess, time, uuid
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from concurrent.futures import ThreadPoolExecutor
@@ -72,6 +72,38 @@ assert snapshot['saved'][0]['done'] is True and snapshot['saved'][0]['message'][
 assert not sync(at)['saved'], 'Another account can see a saved message'
 sync(bt, edit('REMOVE', ba, messageId=saved_id, todo=True))
 assert not sync(bt, edit('SAVE', ba, messageId=saved_id, todo=True, initial=True))['saved'], 'Legacy import restored a removed item'
+visibility = f'/conversation/{ba}/visibility'
+assert api(visibility + '?visibility=DELETED', ct, method='PUT')['code'] == 403
+success(api(visibility + '?visibility=CLOSED', bt, method='PUT'))
+assert all(row['id'] != ba for row in success(api(f'/conversation/list/{bid}', bt)))
+closed = next(row for row in success(api(f'/conversation/list/{bid}?includeClosed=true', bt)) if row['id'] == ba)
+assert closed['visibility'] == 'CLOSED'
+assert any(row['id'] == saved_id for row in success(api(f'/conversation/{ba}/messages', bt)))
+success(api(visibility + '?visibility=OPEN', bt, method='PUT'))
+sync(bt, edit('SAVE', ba, messageId=saved_id))
+assert sync(bt)['saved']
+success(api(visibility + '?visibility=DELETED', bt, method='PUT'))
+assert all(row['id'] != ba for row in success(api(f'/conversation/list/{bid}?includeClosed=true', bt)))
+assert not success(api(f'/conversation/{ba}/messages', bt))
+assert not success(api(f'/message/list/{ba}', bt))
+assert not success(api(f'/message/search?conversationId={ba}&keyword=idempotent', bt))
+assert not success(api('/message/search-all?keyword=idempotent', bt))
+assert not sync(bt)['saved']
+if success(api('/desktop/available', bt)):
+    assert api(f'/desktop/context/{ba}/{saved_id}', bt)['code'] == 403
+    assert not success(api(f'/desktop/search?category=MESSAGE&conversationId={ba}&q=idempotent', bt))['items']
+assert any(row['id'] == saved_id for row in success(api(f'/conversation/{ab}/messages', at)))
+reply = success(api('/message/send', at, {'conversationId': ab, 'content': 'after-delete', 'replyId': saved_id}))
+for _ in range(30):
+    if any(row['id'] == ba and row['lastMessageId'] == reply['id']
+           for row in success(api(f'/conversation/list/{bid}', bt))):
+        break
+    time.sleep(0.1)
+else:
+    raise AssertionError('Incoming message did not reopen the deleted conversation')
+remaining = success(api(f'/conversation/{ba}/messages', bt))
+assert [row['id'] for row in remaining] == [reply['id']]
+assert not remaining[0].get('replyContent')
 robot=success(api('/robot/create',at,{'name':'test-bot-'+uuid.uuid4().hex[:6],'type':'AI'}))
 assert api(f'/robot/{robot["id"]}',bt,{'name':'hijacked'},'PUT')['code']!=200
 success(api('/user/preferences',bt,{'allowPm':False,'showOnline':False},'PUT'))
@@ -83,4 +115,13 @@ assert success(api(f'/user/{bid}',at))['userStatus']=='OFFLINE'
 group=success(api('/group/create',at,{'name':'isolated-group','type':'PUBLIC'}))
 gid=group['id']
 assert api(f'/group/mute-all/{gid}?mute=true&operatorId={aid}',bt,{},'PUT')['code']!=200
-print('HTTP integration passed: concurrent dedup, monotonic unread cursor, private history/search isolation, message boundaries, robot ownership, personal chat sync, privacy and forged group operator rejection')
+success(api(f'/group/invite/{gid}?inviterId={aid}', at, {'userIds': [bid]}))
+ag = success(api('/conversation/group', at, {'groupId': gid}))['id']
+bg = success(api('/conversation/group', bt, {'groupId': gid}))['id']
+group_message = success(api('/message/send', at, {'conversationId': ag, 'content': 'group-history'}))['id']
+success(api(f'/conversation/{bg}/visibility?visibility=CLOSED', bt, method='PUT'))
+assert [row['id'] for row in success(api(f'/conversation/{bg}/messages', bt))] == [group_message]
+success(api(f'/conversation/{bg}/visibility?visibility=DELETED', bt, method='PUT'))
+assert not success(api(f'/conversation/{bg}/messages', bt))
+assert [row['id'] for row in success(api(f'/conversation/{ag}/messages', at))] == [group_message]
+print('HTTP integration passed: conversation visibility and deletion, concurrent dedup, unread cursors, message access, personal chat sync, privacy and group permissions')

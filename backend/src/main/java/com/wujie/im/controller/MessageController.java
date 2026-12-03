@@ -27,14 +27,24 @@ public class MessageController {
         conversationService.requireAccess(currentUserId(request), Long.valueOf(params.get("conversationId").toString()));
         String meta = params.get("meta") != null ? (String) params.get("meta") : null;
         Long replyId = params.get("replyId") != null ? Long.valueOf(params.get("replyId").toString()) : null;
+        List<Long> attachmentIds = List.of();
+        if (params.containsKey("attachmentIds")) {
+            if (!(params.get("attachmentIds") instanceof List<?> list) || list.size() > 10) return Result.error(400, "附件列表无效");
+            try { attachmentIds = list.stream().map(id -> Long.valueOf(String.valueOf(id))).toList(); }
+            catch (NumberFormatException ex) { return Result.error(400, "附件列表无效"); }
+        }
         // 发送者身份以 token 为准，body 中的 senderId 仅作兼容忽略
+        if (attachmentIds.isEmpty()) return Result.success(messageService.sendMessage(currentUserId(request),
+                Long.valueOf(params.get("conversationId").toString()), (String) params.get("content"),
+                (String) params.get("contentType"), meta, replyId));
         return Result.success(messageService.sendMessage(
                 currentUserId(request),
                 Long.valueOf(params.get("conversationId").toString()),
                 (String) params.get("content"),
                 (String) params.get("contentType"),
                 meta,
-                replyId
+                replyId,
+                attachmentIds
         ));
     }
 
@@ -42,9 +52,9 @@ public class MessageController {
     public Result<List<Message>> getMessages(@PathVariable Long conversationId,
                                             @RequestParam(required = false) Long beforeId,
                                             @RequestParam(defaultValue = "50") int limit, jakarta.servlet.http.HttpServletRequest request) {
-        conversationService.requireAccess(currentUserId(request), conversationId);
+        var conversation = conversationService.requireAccess(currentUserId(request), conversationId);
         limit = Math.max(1, Math.min(limit, 100));
-        return Result.success(messageService.getMessages(conversationId, beforeId, limit));
+        return Result.success(messageService.getVisibleHistory(conversation, List.of(conversationId), beforeId, limit));
     }
 
     @GetMapping("/search")

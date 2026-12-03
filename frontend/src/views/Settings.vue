@@ -7,17 +7,19 @@
         <span>设置</span>
       </div>
       <div class="settings-list">
-        <div
+        <button
           v-for="item in settingsItems"
+          type="button"
           :key="item.key"
           class="settings-item"
           :class="{ active: activeSetting === item.key }"
-          @click="activeSetting = item.key"
+          @click="selectSetting(item.key)"
         >
-          <span class="item-icon" v-html="item.icon"></span>
+          <StarIcon v-if="item.key === 'saved'" class="item-icon saved-icon" aria-hidden="true" />
+          <span v-else class="item-icon" aria-hidden="true">{{ item.icon }}</span>
           <span class="item-label">{{ item.label }}</span>
           <svg class="item-arrow" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-        </div>
+        </button>
       </div>
     </div>
 
@@ -113,6 +115,11 @@
         </div>
       </div>
 
+      <section v-else-if="activeSetting === 'saved'" class="settings-panel" aria-labelledby="saved-settings-title">
+        <h3 id="saved-settings-title" class="panel-title">收藏待办</h3>
+        <SavedMessages />
+      </section>
+
       <!-- 关于無界 -->
       <div v-else-if="activeSetting === 'about'" class="settings-panel">
         <h3 class="panel-title">关于無界</h3>
@@ -164,17 +171,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
+import { Star as StarIcon } from '@element-plus/icons-vue'
+import SavedMessages from '@/components/SavedMessages.vue'
 import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 
 const userStore = useUserStore()
 const router = useRouter()
+const route = useRoute()
 
-const activeSetting = ref('profile')
 const profileForm = ref({ nickname: '', signature: '', phone: '' })
 const pwdForm = ref({ oldPwd: '', newPwd: '', confirmPwd: '' })
 const cachedPreferences = readUserPreferences()
@@ -206,9 +215,16 @@ const settingsItems = [
   { key: 'security', label: '账号安全', icon: '🔒' },
   { key: 'notification', label: '消息通知', icon: '🔔' },
   { key: 'privacy', label: '隐私设置', icon: '🛡️' },
+  { key: 'saved', label: '收藏待办' },
   { key: 'about', label: '关于無界', icon: 'ℹ️' },
   { key: 'logout', label: '退出登录', icon: '🚪' }
 ]
+
+const activeSetting = computed(() => settingsItems.find(item => item.key === route.query.section)?.key ?? 'profile')
+
+function selectSetting(key: string) {
+  void router.replace({ query: { ...route.query, section: key === 'profile' ? undefined : key } })
+}
 
 const avatarBg = ref('#4F46E5')
 
@@ -273,12 +289,17 @@ function logout() {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
   padding: 12px;
+  border: 0;
+  border-left: 3px solid transparent;
   border-radius: 8px;
+  background: transparent;
   cursor: pointer;
   color: #6B7280;
+  font: inherit;
   font-size: 14px;
-  border-left: 3px solid transparent;
+  text-align: left;
 }
 .settings-item:hover { background: #F3F4F6; }
 .settings-item.active {
@@ -287,10 +308,13 @@ function logout() {
   border-left-color: #4F46E5;
 }
 .item-icon { font-size: 16px; }
+.saved-icon { width: 18px; height: 18px; flex: none; }
 .item-label { flex: 1; }
 .item-arrow { width: 16px; height: 16px; }
 .settings-content {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
   background: var(--surface-1, #fff);
 }
@@ -423,4 +447,13 @@ function logout() {
   font-weight: 500;
 }
 .logout-tip { color: #6B7280; margin-bottom: 16px; }
+@media (max-width: 700px) {
+  .settings-page { flex-direction: column; }
+  .settings-nav { width: 100%; border-right: 0; border-bottom: 1px solid var(--border); }
+  .settings-header { padding: 12px 16px; }
+  .settings-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+  .settings-item { padding: 8px; gap: 6px; }
+  .item-arrow { display: none; }
+  .settings-panel { padding: 16px; }
+}
 </style>

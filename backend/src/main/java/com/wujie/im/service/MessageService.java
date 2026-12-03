@@ -47,6 +47,11 @@ public class MessageService {
     @Autowired
     private com.wujie.im.util.SensitiveWordFilter sensitiveWordFilter;
 
+    @org.springframework.beans.factory.annotation.Value("${wujie.desktop.enabled:false}")
+    private boolean desktopEnabled;
+    @Autowired private DesktopAttachmentService attachments;
+    @Autowired @org.springframework.context.annotation.Lazy private DesktopWorkflowService desktopWorkflow;
+
     @Transactional
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType) {
         return sendMessage(senderId, conversationId, content, contentType, null, null);
@@ -59,9 +64,16 @@ public class MessageService {
 
     @Transactional
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType, String metaStr, Long replyId) {
-        Conversation target = conversationService.requireAccess(senderId, conversationId);
+        return sendMessage(senderId, conversationId, content, contentType, metaStr, replyId, List.of());
+    }
+
+    @Transactional
+    public Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
+                               String metaStr, Long replyId, List<Long> attachmentIds) {
+        if (!attachmentIds.isEmpty() && !desktopEnabled) throw com.wujie.im.exception.BusinessException.badRequest("附件功能尚未开启");
         conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
-                .eq(Conversation::getId, conversationId).last("FOR UPDATE"));
+                .eq(Conversation::getId, conversationId).eq(Conversation::getUserId, senderId).last("FOR UPDATE"));
+        Conversation target = conversationService.requireAccess(senderId, conversationId);
         String clientMsgId = clientMessageId(metaStr);
         if (clientMsgId != null) {
             Message existing = messageMapper.findClientMessage(conversationId, senderId, clientMsgId);
@@ -75,6 +87,7 @@ public class MessageService {
             throw com.wujie.im.exception.BusinessException.forbidden("当前已被禁言");
         }
         if (replyId != null) requireMessageInConversation(target, replyId);
+        if (desktopEnabled && "GROUP".equals(target.getType())) desktopWorkflow.validateMentions(target, senderId, metaStr);
         if (contentType == null || "TEXT".equals(contentType)) content = sensitiveWordFilter.filter(content);
         Message msg = new Message();
         msg.setConversationId(conversationId);
@@ -86,23 +99,47 @@ public class MessageService {
         msg.setReplyId(replyId);
         msg.setRecall(0);
         messageMapper.insert(msg);
+        if (desktopEnabled) {
+            attachments.attach(msg, attachmentIds);
+            if (!attachmentIds.isEmpty()) setManagedAttachmentMeta(msg);
+            attachments.index(msg);
+            if ("GROUP".equals(target.getType())) desktopWorkflow.recordMentions(target, msg);
+        }
 
         // 更新会话最后一条消息
         Conversation conv = conversationMapper.selectById(conversationId);
         if (conv != null) {
+            if (conv.getVisibility() == Conversation.Visibility.DELETED) conv.setVisibility(Conversation.Visibility.OPEN);
             conv.setLastMessageId(msg.getId());
             conv.setLastMessageContent(extractPreviewContent(content));
             conv.setLastMessageTime(msg.getCreateTime());
             conversationMapper.updateById(conv);
 
             // 清零发送者的未读数
-            markAsRead(senderId, conversationId, msg.getId());
+            if (!"SELF".equals(target.getType())) markAsRead(senderId, conversationId, msg.getId());
 
             // 处理推送 (通过事件解耦)
             eventPublisher.publishEvent(new MessageSentEvent(this, msg, conv, senderId));
         }
 
         return msg;
+    }
+
+    public void setManagedAttachmentMeta(Message message) {
+        JSONObject meta;
+        try { meta = JSONUtil.parseObj(Objects.toString(message.getMeta(), "{}")); }
+        catch (RuntimeException ignored) { meta = JSONUtil.createObj(); }
+        meta.set("managedAttachments", attachments.managed(message.getId()).stream().map(asset -> Map.of(
+                "id", Long.toString(asset.id()), "kind", asset.kind(), "name", asset.name(), "size", asset.size())).toList());
+        message.setMeta(JSONUtil.toJsonStr(meta));
+        messageMapper.updateById(message);
+    }
+
+    public List<Message> getMessagesByIds(List<Long> ids, long historyCutoff) {
+        if (ids.isEmpty()) return List.of();
+        List<Message> found = messageMapper.selectBatchIds(ids).stream().sorted(Comparator.comparing(Message::getId)).toList();
+        fillReplyContent(found, historyCutoff);
+        return found;
     }
 
     @Async
@@ -112,6 +149,10 @@ public class MessageService {
 
     private void pushMessageToConversation(Conversation conv, Message msg, Long excludeUserId) {
         if (conv == null) return;
+        if ("SELF".equals(conv.getType())) {
+            pushVisibleMessage(conv, msg);
+            return;
+        }
 
         // 获取发送者名称用于通知
         String senderName = null;
@@ -131,10 +172,8 @@ public class MessageService {
             Long otherUserId = conv.getTypeId();
             if (!otherUserId.equals(excludeUserId)) {
                 Conversation otherConv = conversationService.getOrCreateSingleConversation(otherUserId, excludeUserId);
-                incrementUnreadCount(otherUserId, otherConv.getId());
-                
                 Message pushMsg = createPushMessage(msg, otherConv.getId(), senderName);
-                wsHandler.sendToUser(otherUserId, "message", pushMsg);
+                receiveMessage(otherConv, pushMsg);
 
                 // 检测是否为机器人
                 User otherUser = userMapper.selectById(otherUserId);
@@ -143,7 +182,7 @@ public class MessageService {
                 }
             }
             msg.setSenderName(senderName);
-            wsHandler.sendToUser(excludeUserId, "message", msg);
+            pushVisibleMessage(conv, msg);
         } else if ("GROUP".equals(conv.getType())) {
             List<GroupMember> members = groupMemberMapper.selectList(
                     new LambdaQueryWrapper<GroupMember>().eq(GroupMember::getGroupId, conv.getTypeId())
@@ -153,11 +192,9 @@ public class MessageService {
                 Message pushMsg = createPushMessage(msg, memberConv.getId(), senderName);
 
                 if (!m.getUserId().equals(excludeUserId)) {
-                    incrementUnreadCount(m.getUserId(), memberConv.getId());
-                    wsHandler.sendToUser(m.getUserId(), "message", pushMsg);
-                    checkAndPushMention(m.getUserId(), msg, senderName);
+                    if (receiveMessage(memberConv, pushMsg)) checkAndPushMention(m.getUserId(), pushMsg, senderName);
                 } else {
-                    wsHandler.sendToUser(excludeUserId, "message", pushMsg);
+                    pushVisibleMessage(memberConv, pushMsg);
                 }
             }
 
@@ -170,6 +207,20 @@ public class MessageService {
                     robotMessageHandler.handleGroupChat(m.getUserId(), conv.getTypeId(), excludeUserId, msg.getContent(), isMentioned);
                 }
             }
+        }
+    }
+
+    private boolean receiveMessage(Conversation target, Message message) {
+        if (conversationMapper.recordIncomingMessage(target.getId(), message.getId(),
+                extractPreviewContent(message.getContent()), message.getCreateTime()) == 0) return false;
+        pushVisibleMessage(target, message);
+        return true;
+    }
+
+    private void pushVisibleMessage(Conversation target, Message message) {
+        Conversation current = conversationMapper.selectById(target.getId());
+        if (current != null && message.getId() > current.historyCutoff()) {
+            wsHandler.sendToUser(target.getUserId(), "message", message);
         }
     }
 
@@ -216,84 +267,56 @@ public class MessageService {
         }
     }
 
-    private void incrementUnreadCount(Long userId, Long conversationId) {
-        conversationMapper.update(null,
-                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Conversation>()
-                        .eq(Conversation::getUserId, userId)
-                        .eq(Conversation::getId, conversationId)
-                        .setSql("unread_count = IFNULL(unread_count, 0) + 1")
-        );
+    public List<Message> getVisibleHistory(Conversation conversation, Long beforeId, int limit) {
+        return getVisibleHistory(conversation, sourceConversationIds(conversation), beforeId, limit);
+    }
+
+    public List<Message> getVisibleHistory(Conversation conversation, List<Long> sources, Long beforeId, int limit) {
+        return loadHistory(sources, conversation.historyCutoff(), beforeId, limit);
+    }
+
+    private List<Message> loadHistory(List<Long> sources, long cutoff, Long beforeId, int limit) {
+        if (sources.isEmpty()) return List.of();
+        var query = new LambdaQueryWrapper<Message>()
+                .in(Message::getConversationId, sources)
+                .gt(Message::getId, cutoff)
+                .lt(beforeId != null, Message::getId, beforeId)
+                .eq(Message::getRecall, 0)
+                .orderByDesc(Message::getId).last("LIMIT " + limit);
+        List<Message> messages = messageMapper.selectList(query);
+        Collections.reverse(messages);
+        fillReplyContent(messages, cutoff);
+        return messages;
     }
 
     public List<Message> getMessages(Long conversationId, Long beforeId, int limit) {
-        LambdaQueryWrapper<Message> q = new LambdaQueryWrapper<Message>()
-                .eq(Message::getConversationId, conversationId)
-                .eq(Message::getRecall, 0)
-                .orderByDesc(Message::getId);
-        if (beforeId != null) {
-            q.lt(Message::getId, beforeId);
-        }
-        q.last("LIMIT " + limit);
-        List<Message> msgs = messageMapper.selectList(q);
-        Collections.reverse(msgs);
-        fillReplyContent(msgs);
-        return msgs;
-    }
-
-    public List<Message> getGroupMessages(Long groupId, Long beforeId, int limit) {
-        List<Conversation> convs = conversationMapper.selectList(
-                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Conversation>()
-                        .eq(Conversation::getType, "GROUP")
-                        .eq(Conversation::getTypeId, groupId)
-        );
-        if (convs.isEmpty()) return Collections.emptyList();
-        List<Long> convIds = convs.stream().map(Conversation::getId).toList();
-
-        LambdaQueryWrapper<Message> q = new LambdaQueryWrapper<Message>()
-                .in(Message::getConversationId, convIds)
-                .eq(Message::getRecall, 0)
-                .orderByDesc(Message::getId);
-        if (beforeId != null) {
-            q.lt(Message::getId, beforeId);
-        }
-        q.last("LIMIT " + limit);
-        List<Message> msgs = messageMapper.selectList(q);
-        Collections.reverse(msgs);
-        fillReplyContent(msgs);
-        return msgs;
-    }
-
-    public List<Message> getMessagesBetweenUsers(Long conversationId1, Long conversationId2, Long beforeId, int limit) {
-        LambdaQueryWrapper<Message> q = new LambdaQueryWrapper<Message>()
-                .and(w -> w.eq(Message::getConversationId, conversationId1).or().eq(Message::getConversationId, conversationId2))
-                .eq(Message::getRecall, 0)
-                .orderByDesc(Message::getId);
-        if (beforeId != null) {
-            q.lt(Message::getId, beforeId);
-        }
-        q.last("LIMIT " + limit);
-        List<Message> msgs = messageMapper.selectList(q);
-        Collections.reverse(msgs);
-        fillReplyContent(msgs);
-        return msgs;
+        return loadHistory(List.of(conversationId), 0, beforeId, limit);
     }
 
     public List<Message> searchMessages(Long conversationId, String keyword) {
         Conversation conv = conversationMapper.selectById(conversationId);
         if (conv == null || keyword == null || keyword.isBlank()) return List.of();
-        List<Long> ids = new ArrayList<>();
-        ids.add(conversationId);
+        var sources = sourceConversationIds(conv);
+        if (sources.isEmpty()) return List.of();
+        return messageMapper.selectList(new LambdaQueryWrapper<Message>()
+                .in(Message::getConversationId, sources).like(Message::getContent, keyword)
+                .gt(Message::getId, conv.historyCutoff())
+                .eq(Message::getRecall, 0).orderByDesc(Message::getId).last("LIMIT 100"));
+    }
+
+    private List<Long> sourceConversationIds(Conversation conv) {
         if ("GROUP".equals(conv.getType())) {
-            ids = conversationMapper.selectList(new LambdaQueryWrapper<Conversation>()
+            return conversationMapper.selectList(new LambdaQueryWrapper<Conversation>()
                     .eq(Conversation::getType, "GROUP").eq(Conversation::getTypeId, conv.getTypeId()))
                     .stream().map(Conversation::getId).toList();
-        } else {
+        }
+        List<Long> ids = new ArrayList<>();
+        ids.add(conv.getId());
+        if ("SINGLE".equals(conv.getType())) {
             Conversation peer = conversationService.findSingleConversation(conv.getTypeId(), conv.getUserId());
             if (peer != null) ids.add(peer.getId());
         }
-        return messageMapper.selectList(new LambdaQueryWrapper<Message>()
-                .in(Message::getConversationId, ids).like(Message::getContent, keyword)
-                .eq(Message::getRecall, 0).orderByDesc(Message::getId).last("LIMIT 100"));
+        return ids;
     }
 
     public Map<String, Object> getConversationReadStatus(Long conversationId, Long userId) {
@@ -321,9 +344,13 @@ public class MessageService {
     }
 
     public Message requireMessageInConversation(Conversation target, Long messageId) {
-        Message message = messageId == null ? null : messageMapper.selectById(messageId);
+        if (messageId == null || messageId <= target.historyCutoff()) {
+            throw com.wujie.im.exception.BusinessException.forbidden("消息已不可查看");
+        }
+        Message message = messageMapper.selectById(messageId);
         Conversation source = message == null ? null : conversationMapper.selectById(message.getConversationId());
         boolean same = source != null && target.getType().equals(source.getType()) && (
+                "SELF".equals(target.getType()) ? target.getId().equals(source.getId()) :
                 "GROUP".equals(target.getType()) ? target.getTypeId().equals(source.getTypeId()) :
                 (target.getUserId().equals(source.getUserId()) && target.getTypeId().equals(source.getTypeId())) ||
                 (target.getUserId().equals(source.getTypeId()) && target.getTypeId().equals(source.getUserId())));
@@ -430,10 +457,10 @@ public class MessageService {
         wsHandler.sendToUser(userId, JSONUtil.toJsonStr(Map.of("type", "message_recalled", "data", messageId)));
     }
 
-    private void fillReplyContent(List<Message> msgs) {
+    private void fillReplyContent(List<Message> msgs, long historyCutoff) {
         List<Long> replyIds = msgs.stream()
                 .map(Message::getReplyId)
-                .filter(Objects::nonNull)
+                .filter(id -> id != null && id > historyCutoff)
                 .distinct()
                 .toList();
         if (replyIds.isEmpty()) return;

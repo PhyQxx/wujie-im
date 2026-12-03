@@ -1,6 +1,7 @@
 package com.wujie.im.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.wujie.im.entity.Notification;
 import com.wujie.im.mapper.NotificationMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -42,9 +43,16 @@ public class NotificationService {
         );
     }
 
-    public void markAsRead(Long notificationId) {
+    public void markAllAsRead(Long userId) {
+        notificationMapper.update(null, new LambdaUpdateWrapper<Notification>()
+                .eq(Notification::getUserId, userId)
+                .eq(Notification::getIsRead, 0)
+                .set(Notification::getIsRead, 1));
+    }
+
+    public void markAsRead(Long notificationId, Long userId) {
         Notification notif = notificationMapper.selectById(notificationId);
-        if (notif != null) {
+        if (notif != null && userId.equals(notif.getUserId())) {
             notif.setIsRead(1);
             notificationMapper.updateById(notif);
         }

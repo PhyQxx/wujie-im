@@ -29,13 +29,22 @@ public class NotificationController {
     }
 
     @PutMapping("/read/{id}")
-    public Result<Void> markAsRead(@PathVariable Long id) {
-        notificationService.markAsRead(id);
+    public Result<Void> markAsRead(@PathVariable Long id, jakarta.servlet.http.HttpServletRequest request) {
+        notificationService.markAsRead(id, currentUserId(request));
+        return Result.success();
+    }
+
+    @PutMapping("/read/all")
+    public Result<Void> markAllAsRead(jakarta.servlet.http.HttpServletRequest request) {
+        notificationService.markAllAsRead(currentUserId(request));
         return Result.success();
     }
 
     @PostMapping("/send")
     public Result<Void> sendNotification(@RequestBody Map<String, Object> params) {
+        if ("MESSAGE_REMINDER".equals(params.get("type"))) {
+            throw com.wujie.im.exception.BusinessException.forbidden("消息提醒由系统生成");
+        }
         notificationService.sendNotification(
                 Long.valueOf(params.get("userId").toString()),
                 (String) params.get("type"),

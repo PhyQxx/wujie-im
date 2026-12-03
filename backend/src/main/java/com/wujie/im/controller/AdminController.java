@@ -3,6 +3,7 @@ package com.wujie.im.controller;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wujie.im.common.Result;
 import com.wujie.im.entity.*;
+import com.wujie.im.exception.BusinessException;
 import com.wujie.im.mapper.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,7 +13,9 @@ import org.springframework.web.bind.annotation.*;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.MemoryUsage;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +58,24 @@ public class AdminController {
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
     @GetMapping("/ai-usage")
-    public Result<java.util.List<java.util.Map<String,Object>>> aiUsage() { return Result.success(aiUsage.today()); }
+    public Result<List<Map<String, Object>>> aiUsage(
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(defaultValue = "user") String groupBy) {
+        try {
+            return Result.success(aiUsage.report(from == null ? null : LocalDate.parse(from),
+                    to == null ? null : LocalDate.parse(to), userId, groupBy));
+        } catch (DateTimeParseException e) {
+            throw BusinessException.badRequest("日期格式应为 YYYY-MM-DD");
+        }
+    }
+
+    @GetMapping("/ai-quota/{userId}")
+    public Result<Long> getAiQuota(@PathVariable Long userId) {
+        return Result.success(aiUsage.limit(userId));
+    }
+
     @PutMapping("/ai-quota/{userId}")
     public Result<Void> aiQuota(@PathVariable Long userId, @RequestBody java.util.Map<String,Long> body) {
         if(body.get("limit")==null) return Result.error("请填写额度");

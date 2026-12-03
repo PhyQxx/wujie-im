@@ -159,6 +159,7 @@ MIT
 - 新数据库：设置 `DB_MIGRATIONS_ENABLED=true` 后启动。
 - 已有数据库首次接入：先备份并确认 MYSQL_URL，再设置 `DB_MIGRATIONS_ENABLED=true`、`DB_BASELINE_ON_MIGRATE=true`。基线版本为 0，执行非破坏性建表与增量迁移；成功后关闭 baseline-on-migrate。
 - 默认不开启迁移，避免更新代码后直接更改未核对的业务库。不要修改已执行的迁移文件，后续变更新增版本。
+- 上线会话关闭与删除功能前，使用 Flyway 将目标数据库迁移到 V4。
 - 已有数据若存在重复 SSO 标识，唯一索引会拒绝创建，需要先人工核对重复数据，不会自动删除或合并账号。
 
 隔离 SQL 验证：`python3 backend/scripts/verify_message_sql.py`，需要 Docker 与 MySQL 8 镜像。迁移集成测试通过 `WUJIE_TEST_MYSQL_URL` 指向本机临时 `wujie_verify` 数据库启用；测试会改动这个临时库，不可指向业务库。
@@ -187,3 +188,30 @@ HTTP/浏览器验收使用专用临时环境，不复用业务库：
 数据库迁移专项：在独立临时库执行 `WUJIE_TEST_MYSQL_URL='jdbc:mysql://127.0.0.1:<端口>/wujie_verify?useSSL=false&allowPublicKeyRetrieval=true' JAVA_HOME=$(/usr/libexec/java_home -v 17) mvn -Dtest=MigrationTest test`。该测试模拟旧库，会删除测试库中的迁移历史及 SSO 字段，只能使用可丢弃的测试库。
 
 Token 统计覆盖流式与非流式响应中返回的 `usage.total_tokens`；不返回 usage 的供应商显示为 0，不能据此推算完整账单。调用次数和额度覆盖两类请求。AI 私聊支持基于最近用户提问重新生成，生成结果作为新回复保留。
+
+
+### pnkx 统一登录配置
+
+“使用 pnkx 账号登录”通过 `/api/auth/sso/login` 发起 OIDC 授权。后端需要设置以下环境变量并重启：
+
+- `SSO_ISSUER`：pnkx 身份服务的实际地址（生产环境不能使用默认 localhost）。
+- `SSO_CLIENT_ID`：在 pnkx 注册的客户端 ID，默认 `wujie-im`。
+- `SSO_CLIENT_SECRET`：pnkx 为该客户端签发的密钥，通过部署环境注入，不要提交到仓库。
+- `SSO_FRONTEND_URI`：前端对外访问地址，例如 `http://im.pnkx.top:8`，末尾不要带 `/`。
+
+在 pnkx 客户端中登记回调地址 `http://im.pnkx.top:8/api/auth/sso/callback`（协议、域名、端口需与实际部署一致）。反向代理应保留 `/api` 路径并正确传递外部 Host、协议和端口，以便后端生成一致的回调地址。
+
+配置缺失时，登录入口会回到登录页并显示配置提示。旧版本会主动返回 404，因此 Whitelabel 404 不一定意味着路由不存在。若更新并配置后仍出现 404，请检查后端部署版本及反向代理路径。
+
+
+## 桌面通信功能
+
+[产品设计](docs/pc-im-product-design.md) 与 [开发规格和验收说明](docs/pc-im-implementation.md)。
+
+先使用 Flyway 应用 V3，再启用桌面功能。开启 `DB_MIGRATIONS_ENABLED=true` 时默认启用，也可显式设置 `DESKTOP_FEATURES_ENABLED=true`。历史图片、文件和链接在后台按批回填。关闭功能开关可停止新提交入口与后台任务，已发送的受管附件仍可通过应用鉴权下载。
+
+- `DESKTOP_ATTACHMENT_STORAGE` 指向应用私有的可写持久化目录。默认 `./data/private-attachments`。部署时把该目录纳入备份，避免由静态文件服务发布。多实例需挂载共享目录。
+- `DESKTOP_ATTACHMENT_QUOTA_BYTES` 为每账号受管附件额度，默认 5 GiB。反向代理请求体上限应容纳 50 MB 文件和 multipart 开销。
+- 可选的 `DESKTOP_SUMMARY_AI_CONFIG_ID` 指向管理员已配置的小结模型。配置后由每个群的群主开启。小结调用会计入现有用户 AI 额度，不自动将结果发送到群。
+
+接口验收在隔离后端启动后执行 `WUJIE_RUN_ISOLATED_HTTP_TESTS=1 node backend/scripts/verify_desktop.mjs`。浏览器回归见前述隔离环境步骤。

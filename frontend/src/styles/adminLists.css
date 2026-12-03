@@ -1,0 +1,129 @@
+.admin-page .admin-list {
+  --el-color-primary: var(--primary);
+  --el-color-primary-dark-2: #4338CA;
+  --el-color-primary-light-3: #6D64E8;
+  --el-color-primary-light-5: #A5A0F1;
+  --el-color-primary-light-7: #C7C4F7;
+  --el-color-primary-light-8: #DCD9FB;
+  --el-color-primary-light-9: #EEEDFD;
+  min-width: 0;
+  padding: 20px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.admin-page .admin-list-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-page .admin-list-toolbar,
+.admin-page .admin-list-controls,
+.admin-page .admin-list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-page .admin-list-toolbar {
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-page .admin-list-toolbar-end {
+  justify-content: flex-end;
+}
+
+.admin-page .admin-list-toolbar h3 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.admin-page .admin-list-toolbar .el-button + .el-button,
+.admin-page .admin-list-footer .el-button + .el-button {
+  margin-left: 0;
+}
+
+.admin-page .admin-list-search {
+  width: min(100%, 240px);
+}
+
+.admin-page .admin-list-description {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.admin-page .admin-list-footer {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.admin-page .admin-list-table,
+.admin-page .admin-list-body {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.admin-page .admin-list-table {
+  width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  --el-table-header-bg-color: var(--surface-2);
+  --el-table-header-text-color: #4B5563;
+  --el-table-text-color: var(--text-primary);
+  --el-table-border-color: #EDF0F4;
+  --el-table-row-hover-bg-color: #EEF2FF;
+}
+
+.admin-page .admin-list-table .el-table__inner-wrapper::before {
+  display: none;
+}
+
+.admin-page .admin-list-table .el-table__cell {
+  padding: 9px 0;
+}
+
+.admin-page .admin-list-table th.el-table__cell {
+  font-weight: 600;
+}
+
+.admin-page .admin-list-table td.table-actions > .cell {
+  justify-content: flex-end;
+}
+
+.admin-page .admin-list-table .table-actions .el-button {
+  min-height: 28px;
+}
+
+.admin-page .admin-list-table .el-tag--success { --el-tag-text-color: #166534; }
+.admin-page .admin-list-table .el-tag--warning { --el-tag-text-color: #92400E; }
+.admin-page .admin-list-table .el-tag--danger { --el-tag-text-color: #991B1B; }
+.admin-page .admin-list-table .el-tag--info { --el-tag-text-color: #475569; }
+
+.admin-page .admin-list-table .el-table__empty-block,
+.admin-page .admin-list-empty {
+  min-height: 96px;
+}
+
+.admin-page .admin-list-table .el-table__empty-text,
+.admin-page .admin-list-empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.admin-page .admin-list-empty {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+@media (max-width: 850px) {
+  .admin-page .admin-list {
+    padding: 14px;
+  }
+}

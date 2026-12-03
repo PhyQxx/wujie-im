@@ -4,6 +4,7 @@ import com.wujie.im.entity.AiConfig;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import java.time.LocalDate;
 import java.util.List;
 
 @Slf4j
@@ -19,10 +20,10 @@ public class AiService {
     private CustomAiService customAiService;
     @Autowired private AiUsageService usage;
     public String chatForUser(Long userId, AiConfig config, List<String> history, String input) {
-        usage.reserve(userId);
+        LocalDate usageDate = usage.reserve(userId);
         long started=System.currentTimeMillis();boolean success=false;long[] tokens={0};
         try { String result=chat(config,history,input,value -> tokens[0]=value);success=result!=null&&!result.isBlank();return result; }
-        finally { try { usage.finish(userId,success,tokens[0],System.currentTimeMillis()-started); } catch(Exception ignored) {} }
+        finally { try { usage.finish(userId,usageDate,success,tokens[0],System.currentTimeMillis()-started); } catch(Exception ignored) {} }
     }
 
     public String chat(AiConfig config, List<String> history, String userMessage) {

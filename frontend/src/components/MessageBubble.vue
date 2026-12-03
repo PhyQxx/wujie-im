@@ -1,26 +1,41 @@
 <template>
-  <div tabindex="0" class="message-row" :class="[isMine ? 'outgoing' : 'incoming', { ai: isAiMessage, mention: isMentionedMe }]">
+  <div tabindex="0" class="message-row" :class="[isMine ? 'outgoing' : 'incoming', { ai: isAiMessage, mention: isMentionedMe }]"
+    @pointerenter="positionActions" @focusin="positionActions">
     <el-dialog v-model="showForward" title="转发消息" width="400px" append-to-body>
       <el-select v-model="forwardTarget" placeholder="选择会话" style="width:100%">
         <el-option v-for="conv in conversationStore.conversations" :key="conv.id" :value="conv.id" :label="conv.groupInfo?.name || conv.targetUser?.nickname || conv.targetUser?.username || String(conv.id)" />
       </el-select>
       <template #footer><el-button @click="showForward = false">取消</el-button><el-button type="primary" :loading="forwarding" :disabled="!forwardTarget" @click="forwardMessage">确认转发</el-button></template>
     </el-dialog>
+    <input v-if="selection && transferable" class="message-selection" type="checkbox" :checked="selected"
+      aria-label="选择消息" @change="$emit('toggle')" />
+    <el-dialog v-if="previewUrl" v-model="previewOpen" title="图片预览" width="min(800px, 94vw)" append-to-body @closed="closePreview">
+      <img :src="previewUrl" alt="聊天图片" class="managed-preview" />
+    </el-dialog>
     <div class="msg-avatar" :style="avatarStyle">{{ avatarText }}</div>
-    <div class="msg-body">
+    <div ref="messageBody" class="msg-body">
       <div v-if="showSenderName" class="msg-sender">
         <span v-if="isAiMessage" class="ai-badge">AI</span>
         <span v-if="isAtAll" class="at-all-badge">@全体</span>
         {{ senderName }}
       </div>
-      <div class="msg-bubble">
+      <div ref="messageBubble" class="msg-bubble">
         <small v-if="isForwarded">转发消息</small>
         <div v-if="message.recall" class="recalled">消息已撤回</div>
         <template v-else>
+          <details v-if="forwardedItems.length" class="merged-forward">
+            <summary>{{ message.content }}</summary>
+            <article v-for="(item, index) in forwardedItems" :key="index">
+              <small>{{ item.sender }} · {{ formatTime(item.time) }}</small><p>{{ item.text }}</p>
+            </article>
+          </details>
+          <template v-else-if="managedAttachments.length">
+            <div v-if="message.contentType === 'TEXT' && message.content" class="text-msg" v-html="safeHtml(renderMarkdown(message.content))" />
+          </template>
           <!-- 混合内容（图文混合） -->
-          <template v-if="contentBlocks.length > 1">
+          <template v-else-if="contentBlocks.length > 1">
             <div v-for="(block, idx) in contentBlocks" :key="idx" class="content-block">
-              <div v-if="block.type === 'text'" class="text-msg" v-html="safeHtml(renderMarkdown(block.content))" @click="handleContentClick" />
+              <div v-if="block.type === 'text'" class="text-msg" v-html="safeHtml(renderMarkdown(block.content || ''))" @click="handleContentClick" />
               <div v-else-if="block.type === 'image'" class="image-msg">
                 <el-image :src="block.url" :preview-src-list="[block.url]" fit="cover" class="msg-image" preview-teleported>
                   <template #placeholder>
@@ -59,27 +74,32 @@
             </el-image>
           </div>
           <!-- 单条文件 -->
-          <div v-else-if="message.contentType === 'FILE'" class="file-msg">📎 {{ message.content }}</div>
+          <div v-else-if="message.contentType === 'FILE'" class="file-msg">
+            <a v-if="safeHttpLink(message.content)" :href="safeHttpLink(message.content)" target="_blank" rel="noopener noreferrer">{{ messageMeta.filename || '打开文件' }}</a>
+            <span v-else>{{ messageMeta.filename || message.content }}</span>
+            <small v-if="messageMeta.size"> · {{ fileSize(Number(messageMeta.size)) }}</small>
+          </div>
           <!-- 系统消息 -->
           <div v-else-if="message.contentType === 'SYSTEM'" class="system-msg">{{ message.content }}</div>
           <!-- 纯文本/Markdown -->
           <div v-else class="text-msg" v-html="safeHtml(renderMarkdown(message.content))" @click="handleContentClick" />
+          <div v-for="(asset, i) in managedAttachments" :key="asset.id + ':' + i" class="managed-asset">
+            <strong>{{ asset.name }}</strong><small>{{ fileSize(asset.size) }}</small>
+            <el-button v-if="asset.kind === 'IMAGE'" link @click="openAsset(asset, true)">预览</el-button>
+            <el-button link @click="openAsset(asset, false)">下载</el-button>
+          </div>
         </template>
       </div>
       <!-- 回复引用内容 -->
       <div v-if="message.replyId" class="reply-quote">
         <span class="reply-arrow">↳</span> {{ message.replyContent || '引用消息不存在' }}
       </div>
-      <div class="msg-actions">
-        <button v-if="message.contentType === 'AI' && message.status !== 'SENDING' && conversationStore.currentConversation?.type === 'SINGLE'" class="msg-action-btn" :disabled="regenerating" @click="regenerate">重新生成</button>
-        <button v-if="message.contentType === 'AI' && message.status === 'SENDING'" class="msg-action-btn" @click="stopStream">停止生成</button>
-        <template v-if="!message.recall && !['SENDING', 'FAILED'].includes(message.status)">
-          <button class="msg-action-btn" @click="saveCurrent(false)">收藏</button>
-          <button class="msg-action-btn" @click="saveCurrent(true)">待办</button>
-          <button class="msg-action-btn" @click="showForward = true">转发</button>
-        </template>
-        <button v-if="!message.recall" class="msg-action-btn" @click="$emit('reply', message)" title="回复">↩</button>
-        <button v-if="canRecall" class="msg-action-btn recall-btn" @click="handleRecall" title="撤回">✕</button>
+      <div v-if="messageActions.length" ref="actionBar" class="msg-actions" role="group" aria-label="消息操作" :style="actionPosition">
+        <button v-for="action in messageActions" :key="action.key || action.label" type="button"
+          class="msg-action-btn" :class="{ 'recall-btn': action.label === '撤回', 'is-saved': action.saved }"
+          :aria-label="action.label" :title="action.saved ? action.label + '，点击查看' : action.label" :disabled="action.disabled" @click.stop="action.run">
+          <component :is="action.icon" aria-hidden="true" />
+        </button>
       </div>
       <div class="msg-time">
         {{ formatTime(message.createTime) }}
@@ -90,15 +110,23 @@
           <span v-else-if="message.status === 'READ'" class="read-icon">✓✓</span>
           <button v-else-if="message.status === 'FAILED'" class="failed-icon" @click="useMessageStore().retryMessage(message)">发送失败 · 重试</button>
         </span>
+        <button v-if="messageActions.length" type="button" class="touch-actions" aria-label="消息操作"
+          @click.stop="openTouchActions">
+          <MoreFilled aria-hidden="true" />
+        </button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { safeHtml } from '@/utils/safeHtml'
-import { computed, toRef, ref } from 'vue'
-import { saveMessage } from '@/utils/personalChatState'
+import { computed, onUnmounted, toRef, ref, type Component } from 'vue'
+import { ChatLineRound, Star, StarFilled, Finished, SuccessFilled, Promotion, CircleCheck, Bell, RefreshLeft,
+  RefreshRight, VideoPause, MoreFilled } from '@element-plus/icons-vue'
+import { desktopAvailable, downloadAsset, fileSize, parseMessageMeta, safeHttpLink, startReminder, savedSettingsRoute, type Asset } from '@/utils/desktop'
+import { hasSavedMessage, saveMessage } from '@/utils/personalChatState'
 import request from '@/utils/request'
 import { formatMessageTime as formatTime } from '@/utils/messageTime'
 import { marked } from 'marked'
@@ -111,14 +139,79 @@ import type { Message } from '@/types'
 
 marked.setOptions({ breaks: true })
 
-const props = defineProps<{ message: Message; isMine: boolean }>()
-const emit = defineEmits<{ reply: [msg: Message] }>()
+const props = defineProps<{ message: Message; isMine: boolean; selection?: boolean; selected?: boolean }>()
+const emit = defineEmits<{ reply: [msg: Message]; toggle: []; forward: [] }>()
 
+const router = useRouter()
 const message = toRef(props, 'message')
 const conversationStore = useConversationStore()
 const messageStore = useMessageStore()
 const userStore = useUserStore()
 const groupStore = useGroupStore()
+
+const messageBody = ref<HTMLElement>()
+const messageBubble = ref<HTMLElement>()
+const actionBar = ref<HTMLElement>()
+const actionPosition = ref<{ left: string; top: string }>()
+
+function positionActions() {
+  const body = messageBody.value
+  const bubble = messageBubble.value
+  const bar = actionBar.value
+  const list = body?.closest('.messages')
+  if (!body || !bubble || !bar || !list) return
+
+  const frame = list.getBoundingClientRect()
+  const row = body.getBoundingClientRect()
+  const content = bubble.getBoundingClientRect()
+  const gap = 6
+  const width = bar.offsetWidth
+  const height = bar.offsetHeight
+  const sideRoom = props.isMine ? row.left - frame.left : frame.right - row.right
+  const fitsBeside = sideRoom >= width + gap * 2
+  const fitsAbove = row.top - frame.top >= height + gap * 2
+
+  let left = props.isMine ? row.right - width : row.left
+  let top = fitsAbove ? row.top - height - gap : row.bottom + gap
+  if (fitsBeside) {
+    left = props.isMine ? row.left - width - gap : row.right + gap
+    top = content.top + Math.max(0, (Math.min(content.height, 36) - height) / 2)
+  }
+  left = Math.max(frame.left + gap, Math.min(left, frame.right - width - gap))
+  top = Math.max(frame.top + gap, Math.min(top, frame.bottom - height - gap))
+  actionPosition.value = { left: `${left - row.left}px`, top: `${top - row.top}px` }
+}
+
+function openTouchActions(event: MouseEvent) {
+  (event.currentTarget as HTMLButtonElement).focus()
+  positionActions()
+}
+
+const messageMeta = computed(() => parseMessageMeta(props.message.meta))
+const managedAttachments = computed<Asset[]>(() => Array.isArray(messageMeta.value.managedAttachments) ? messageMeta.value.managedAttachments : [])
+const forwardedItems = computed<{ sender: string; time: string; text: string }[]>(() => Array.isArray(messageMeta.value.forwardItems) ? messageMeta.value.forwardItems : [])
+const transferable = computed(() => !props.message.recall && !['SENDING','FAILED'].includes(props.message.status)
+  && !forwardedItems.value.length && (managedAttachments.value.length > 0 || ['TEXT','AI'].includes(props.message.contentType)))
+const previewOpen = ref(false)
+const previewUrl = ref('')
+let previewVersion = 0
+function closePreview() { previewVersion++; if (previewUrl.value) URL.revokeObjectURL(previewUrl.value); previewUrl.value = '' }
+onUnmounted(closePreview)
+async function openAsset(asset: Asset, preview: boolean) {
+  const target = conversationStore.currentConversation?.id
+  if (!target) return
+  if (preview) closePreview()
+  const version = previewVersion
+  try {
+    const url = await downloadAsset(target, props.message.id, asset, preview)
+    if (url && version === previewVersion) { previewUrl.value = url; previewOpen.value = true }
+    else if (url) URL.revokeObjectURL(url)
+  } catch { /* 请求层提示 */ }
+}
+function remind() {
+  const target = conversationStore.currentConversation?.id
+  if (target) startReminder(target, props.message.id)
+}
 
 const regenerating = ref(false)
 const showForward = ref(false)
@@ -137,8 +230,18 @@ async function stopStream() {
 function saveCurrent(todo: boolean) {
   const id = conversationStore.currentConversation?.id
   if (!id) return
-  try { saveMessage(props.message, id, todo); ElMessage.success(todo ? '已加入待办' : '已收藏') }
-  catch { ElMessage.error('本机存储空间不足，未能保存') }
+  try {
+    const result = saveMessage(props.message, id, todo)
+    if (result === 'existing') {
+      void router.push(savedSettingsRoute)
+    } else if (result === 'saved') {
+      ElMessage.success(todo ? '已加入待办，可在「设置 → 收藏待办」查看' : '已收藏，可在「设置 → 收藏待办」查看')
+    } else {
+      ElMessage.warning('这条消息暂时无法保存')
+    }
+  } catch {
+    ElMessage.error('保存失败，请重试')
+  }
 }
 async function forwardMessage() {
   if (!forwardTarget.value || forwarding.value) return
@@ -225,6 +328,49 @@ const canRecall = computed(() => {
   }
   
   return false
+})
+
+interface MessageAction {
+  key?: string
+  saved?: boolean
+  label: string
+  icon: Component
+  run: () => void
+  disabled?: boolean
+}
+
+const messageActions = computed<MessageAction[]>(() => {
+  const current = message.value
+  const actions: MessageAction[] = []
+  if (!current.recall) {
+    actions.push({ label: '回复', icon: ChatLineRound, run: () => emit('reply', current) })
+  }
+  if (!current.recall && !['SENDING', 'FAILED'].includes(current.status)) {
+    const conversationId = conversationStore.currentConversation?.id
+    const favorite = conversationId !== undefined && hasSavedMessage(conversationId, current.id)
+    const todo = conversationId !== undefined && hasSavedMessage(conversationId, current.id, true)
+    actions.push(
+      { key: 'favorite', label: favorite ? '已收藏' : '收藏', icon: favorite ? StarFilled : Star, saved: favorite, run: () => saveCurrent(false) },
+      { key: 'todo', label: todo ? '已加入待办' : '待办', icon: todo ? SuccessFilled : Finished, saved: todo, run: () => saveCurrent(true) }
+    )
+    if (desktopAvailable.value) {
+      if (transferable.value) {
+        actions.push({ label: '转发', icon: Promotion, run: () => emit('forward') })
+        if (!props.selection) actions.push({ label: '多选', icon: CircleCheck, run: () => emit('toggle') })
+      }
+      actions.push({ label: '设提醒', icon: Bell, run: remind })
+    } else {
+      actions.push({ label: '转发', icon: Promotion, run: () => { showForward.value = true } })
+    }
+  }
+  if (current.contentType === 'AI' && current.status !== 'SENDING' && conversationStore.currentConversation?.type === 'SINGLE') {
+    actions.push({ label: '重新生成', icon: RefreshRight, run: regenerate, disabled: regenerating.value })
+  }
+  if (current.contentType === 'AI' && current.status === 'SENDING') {
+    actions.push({ label: '停止生成', icon: VideoPause, run: stopStream })
+  }
+  if (canRecall.value) actions.push({ label: '撤回', icon: RefreshLeft, run: handleRecall })
+  return actions
 })
 
 async function handleRecall() {
@@ -319,6 +465,13 @@ const avatarStyle = computed(() => {
 </script>
 
 <style scoped>
+.message-selection { align-self:flex-start; margin-top:9px; accent-color:var(--primary,#4f46e5) }
+.managed-asset { display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:5px 0; overflow-wrap:anywhere }
+.managed-preview { display:block; max-width:100%; max-height:65vh; margin:auto }
+.merged-forward summary { cursor:pointer; font-weight:600 }
+.merged-forward article { margin-top:7px; padding-top:7px; border-top:1px solid var(--border) }
+.merged-forward p { white-space:pre-wrap; overflow-wrap:anywhere }
+
 .message-row {
   display: flex;
   gap: 8px;
@@ -399,16 +552,94 @@ const avatarStyle = computed(() => {
 }
 .reply-arrow { color: var(--primary, #4F46E5); margin-right: 4px; }
 .msg-actions {
-  display: none; position: absolute; top: -16px;
-  right: 0; gap: 2px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  flex-wrap: nowrap;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--surface-1, #fff);
+  box-shadow: 0 4px 14px rgba(31, 41, 55, 0.12);
+  visibility: hidden;
+  pointer-events: none;
 }
-.message-row:hover .msg-actions { display: flex; }
-.msg-action-btn {
-  width: 20px; height: 20px; border: none; background: var(--surface-3, #F3F4F6);
-  border-radius: 4px; cursor: pointer; font-size: 12px;
-  color: var(--text-secondary, #6B7280); display: flex; align-items: center; justify-content: center;
+.message-row.outgoing .msg-actions {
+  left: auto;
+  right: 0;
 }
-.msg-action-btn:hover { background: var(--primary, #4F46E5); color: white; }
+.msg-actions::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  z-index: -1;
+}
+.message-row:focus-within .msg-actions {
+  visibility: visible;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .message-row:hover .msg-actions {
+    visibility: visible;
+    pointer-events: auto;
+  }
+}
+.msg-action-btn,
+.touch-actions {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 27px;
+  height: 27px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  cursor: pointer;
+}
+.msg-action-btn svg,
+.touch-actions svg {
+  width: 16px;
+  height: 16px;
+}
+.msg-action-btn.is-saved,
+.msg-action-btn:hover,
+.msg-action-btn:focus-visible,
+.touch-actions:hover,
+.touch-actions:focus-visible {
+  background: #eef2ff;
+  color: var(--primary, #4f46e5);
+}
+.msg-action-btn:focus-visible,
+.touch-actions:focus-visible {
+  outline: 2px solid var(--primary, #4f46e5);
+  outline-offset: -2px;
+}
+.msg-action-btn.recall-btn:hover,
+.msg-action-btn.recall-btn:focus-visible {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.msg-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.touch-actions {
+  display: none;
+  width: 24px;
+  height: 24px;
+}
+@media (hover: none) {
+  .touch-actions { display: grid; }
+}
+@media (max-width: 400px) {
+  .msg-action-btn { width: 23px; }
+}
 .msg-body { position: relative; }
 .msg-bubble {
   padding: 8px 12px;
@@ -528,6 +759,4 @@ const avatarStyle = computed(() => {
 .text-msg :deep(li) { margin-bottom: 2px; }
 .text-msg :deep(li:last-child) { margin-bottom: 0; }
 
-.message-row:focus-within .msg-actions { display: flex; }
-@media (hover: none) { .msg-actions { display: flex; } }
 </style>

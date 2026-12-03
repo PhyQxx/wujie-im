@@ -23,7 +23,7 @@ interface Change {
   initial?: boolean
   preview?: SavedMessage['message']
 }
-interface LocalState extends Snapshot { pending: Change[] }
+interface LocalState extends Snapshot { pending: Change[]; deletedHistory?: Record<number, number> }
 
 const accounts = reactive<Record<string, LocalState>>({})
 const unavailable = reactive<Record<string, boolean>>({})
@@ -148,9 +148,10 @@ export function syncPersonalChatState() {
       if (currentAccount() !== account) return
       const snapshot: Snapshot = response.data
       if (!snapshot?.preferences || !Array.isArray(snapshot.saved)) throw new Error('Invalid chat state response')
+      snapshot.saved = snapshot.saved.filter(item => Number(item.message.id) > (state.deletedHistory?.[item.conversationId] || 0))
       const pending = state.pending.filter(change => !sent.has(change.id))
       for (const change of pending) apply(snapshot, change)
-      accounts[account] = { ...snapshot, pending }
+      accounts[account] = { ...snapshot, pending, deletedHistory: state.deletedHistory }
       unavailable[account] = false
       persist(account)
       if (pending.length) schedule(account, 0)
@@ -172,13 +173,37 @@ export function saveConversationPreference(id: number, preferences: Preference) 
 }
 
 export const savedMessages = computed(() => stateFor(displayAccount.value).saved)
-export function saveMessage(message: Message, conversationId: number, todo = false) {
-  updatePersonalChatAccount()
-  if (typeof message.id !== 'number') return
-  if (savedMessages.value.some(item => item.key === `${conversationId}:${message.id}:${todo}`)) return
-  enqueue({ operation: 'SAVE', conversationId, messageId: message.id, todo,
-    preview: { id: message.id, content: message.content?.slice(0, 1000), createTime: message.createTime } })
+export function messageWasDeleted(conversationId: number, messageId: number) {
+  return messageId <= (stateFor(currentAccount()).deletedHistory?.[conversationId] || 0)
 }
+
+export function discardDeletedSavedMessages(conversationId: number, cutoff: number) {
+  const account = currentAccount()
+  if (!account || messageWasDeleted(conversationId, cutoff)) return
+  const state = stateFor(account)
+  state.deletedHistory ||= {}
+  state.deletedHistory[conversationId] = cutoff
+  state.saved = state.saved.filter(item => item.conversationId !== conversationId || Number(item.message.id) > cutoff)
+  state.pending = state.pending.filter(change => change.conversationId !== conversationId || !change.messageId || change.messageId > cutoff)
+  persist(account)
+}
+
+export function hasSavedMessage(conversationId: number, messageId: number | string, todo = false) {
+  const key = `${conversationId}:${Number(messageId)}:${todo}`
+  return savedMessages.value.some(item => item.key === key)
+}
+
+export function saveMessage(message: Omit<SavedMessage['message'], 'id'> & { id: number | string },
+                            conversationId: number, todo = false) {
+  updatePersonalChatAccount()
+  const messageId = Number(message.id)
+  if (!displayAccount.value || !Number.isSafeInteger(messageId) || messageWasDeleted(conversationId, messageId)) return 'unavailable'
+  if (hasSavedMessage(conversationId, messageId, todo)) return 'existing'
+  enqueue({ operation: 'SAVE', conversationId, messageId, todo,
+    preview: { id: messageId, content: message.content?.slice(0, 1000), createTime: message.createTime } })
+  return 'saved'
+}
+
 export function removeSavedMessage(key: string) {
   updatePersonalChatAccount()
   const item = savedMessages.value.find(entry => entry.key === key)

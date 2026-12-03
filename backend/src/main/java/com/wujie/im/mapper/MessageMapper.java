@@ -12,10 +12,11 @@ public interface MessageMapper extends BaseMapper<Message> {
                m.content_type, m.meta, m.status, m.recall, m.reply_id, m.create_time, m.update_time, m.deleted
         FROM message m JOIN conversation source ON source.id = m.conversation_id
         JOIN conversation target ON target.user_id = #{userId} AND target.deleted = 0 AND target.type = source.type
-        AND ((target.type = 'GROUP' AND source.type_id = target.type_id)
+        AND ((target.type = 'SELF' AND source.id = target.id)
+          OR (target.type = 'GROUP' AND source.type_id = target.type_id)
           OR (target.type = 'SINGLE' AND ((source.user_id = target.user_id AND source.type_id = target.type_id)
           OR (source.user_id = target.type_id AND source.type_id = target.user_id))))
-        WHERE m.deleted = 0 AND m.recall = 0
+        WHERE m.deleted = 0 AND m.recall = 0 AND m.id &gt; target.history_cleared_through
         AND (target.type != 'GROUP' OR EXISTS (SELECT 1 FROM group_member gm WHERE gm.group_id = target.type_id AND gm.user_id = #{userId} AND gm.deleted = 0))
         <if test="keyword != null and keyword != ''">AND m.content LIKE CONCAT('%', #{keyword}, '%')</if>
         <if test="senderId != null">AND m.sender_id = #{senderId}</if>
@@ -38,6 +39,7 @@ public interface MessageMapper extends BaseMapper<Message> {
             "JOIN conversation source ON source.id = m.conversation_id " +
             "JOIN conversation target ON target.id = #{conversationId} " +
             "WHERE m.deleted = 0 AND m.recall = 0 AND m.sender_id != target.user_id " +
+            "AND m.id > target.history_cleared_through " +
             "AND m.id > COALESCE((SELECT MAX(r.last_read_id) FROM message_read r " +
             "WHERE r.user_id = target.user_id AND r.conversation_id = target.id), 0) " +
             "AND source.type = target.type AND ((target.type = 'GROUP' AND source.type_id = target.type_id) " +
@@ -49,6 +51,7 @@ public interface MessageMapper extends BaseMapper<Message> {
             "JOIN conversation source ON source.id = m.conversation_id " +
             "JOIN conversation target ON target.id = #{conversationId} " +
             "WHERE m.deleted = 0 AND m.recall = 0 AND m.sender_id != target.user_id " +
+            "AND m.id > target.history_cleared_through " +
             "AND m.id > COALESCE((SELECT MAX(r.last_read_id) FROM message_read r " +
             "WHERE r.user_id = target.user_id AND r.conversation_id = target.id), 0) " +
             "AND source.type = target.type AND ((target.type = 'GROUP' AND source.type_id = target.type_id) " +

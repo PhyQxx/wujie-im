@@ -27,15 +27,19 @@ export interface Message {
   createTime: string
 }
 
+export type ConversationVisibility = 'OPEN' | 'CLOSED' | 'DELETED'
+
 export interface Conversation {
   id: number
-  type: 'SINGLE' | 'GROUP'
+  type: 'SINGLE' | 'GROUP' | 'SELF'
   typeId: number
   userId: number
   lastMessageId: number
   lastMessageContent?: string
   lastMessageTime?: string
   unreadCount: number
+  visibility?: ConversationVisibility
+  historyClearedThrough?: number
   firstUnreadId?: number
   targetUser?: User
   groupInfo?: GroupInfo
@@ -72,7 +76,7 @@ export interface FriendRequest {
   reason?: string
   status: 'PENDING' | 'AGREED' | 'REJECTED'
   createTime: string
-  fromUser?: User
+  fromUser?: User | null
 }
 
 export interface Robot {

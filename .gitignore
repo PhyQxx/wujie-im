@@ -1,5 +1,7 @@
 # Backend
 backend/target/
+backend/data/private-attachments/
+/data/private-attachments/
 backend/*.jar
 backend/.idea/
 backend/*.iml

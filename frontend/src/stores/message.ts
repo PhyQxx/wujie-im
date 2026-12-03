@@ -1,16 +1,18 @@
 import { defineStore } from 'pinia'
 import { ElMessage } from 'element-plus'
-import { ref, nextTick } from 'vue'
-import { conversationPreference } from '@/utils/personalChatState'
+import { ref, nextTick, watch } from 'vue'
+import { conversationPreference, messageWasDeleted, syncPersonalChatState } from '@/utils/personalChatState'
 import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
 import { playNotificationSound } from '@/utils/notificationSound'
 import type { Message } from '@/types'
 import request from '@/utils/request'
+import { desktopAvailable } from '@/utils/desktop'
 import { messageApi } from '@/api/message'
 import wsClient from '@/utils/websocket'
 import { useConversationStore } from './conversation'
 
 export const useMessageStore = defineStore('message', () => {
+  const conversationStore = useConversationStore()
   const messages = ref<Message[]>([])
   const loading = ref(false)
   const viewingHistory = ref(false)
@@ -43,8 +45,16 @@ export const useMessageStore = defineStore('message', () => {
         senderId: data.senderId, senderName: data.senderName, content: data.content, contentType: 'AI',
         status: 'SENDING', createTime: new Date().toISOString(), meta: JSON.stringify({ clientMsgId: data.streamId }) } as any)
     })
+    wsClient.on('conversation_visibility_changed', (data?: { conversationId: number; historyClearedThrough: number }) => {
+      if (data?.conversationId) {
+        conversationStore.rememberCutoff({ id: Number(data.conversationId), historyClearedThrough: Number(data.historyClearedThrough) })
+      }
+      void conversationStore.fetchConversations(true).catch(() => {})
+      void syncPersonalChatState()
+    })
     wsClient.on('message', (msg: any) => {
       if (!msg || !msg.conversationId) return
+      if (messageWasDeleted(Number(msg.conversationId), Number(msg.id))) return
 
       const conversationStore = useConversationStore()
       const currentUserId = Number(localStorage.getItem('userId'))
@@ -56,6 +66,8 @@ export const useMessageStore = defineStore('message', () => {
       }
 
       // 1. 始终更新会话列表预览
+      const exists = conversationStore.conversations.some(c => String(c.id) === String(msg.conversationId))
+      if (!exists) void conversationStore.fetchConversations().catch(() => {})
       conversationStore.updateLastMessage(Number(msg.conversationId), msg.content, msg.createTime)
 
       // 2. 如果是当前会话
@@ -89,7 +101,7 @@ export const useMessageStore = defineStore('message', () => {
           const viewport = document.querySelector('.messages')
           const visibleAtBottom = !document.hidden && !viewingHistory.value && viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 140
           if (Number(msg.senderId) !== Number(currentUserId) && visibleAtBottom) {
-            markAsRead(Number(msg.conversationId), Number(msg.id))
+            void markAsRead(Number(msg.conversationId), Number(msg.id)).catch(() => {})
           }
           
           nextTick(() => {
@@ -132,6 +144,7 @@ export const useMessageStore = defineStore('message', () => {
     })
 
     wsClient.on('mention', (data: any) => {
+      if (conversationPreference(Number(data.conversationId)).muted || !readUserPreferences().message) return
       ElMessage({
         message: `${data.senderName} 在群聊中 @ 了你`,
         type: 'warning',
@@ -161,17 +174,14 @@ export const useMessageStore = defineStore('message', () => {
   async function fetchMessages(conversationId: number, beforeId?: number) {
     const version = ++fetchVersion
     const isLoadMore = !!beforeId
-    if (isLoadMore) {
-      loadingMore.value = true
-    } else {
-      loading.value = true
-      hasMore.value = true
-    }
+    loadingMore.value = isLoadMore
+    loading.value = !isLoadMore
+    if (!isLoadMore) hasMore.value = true
     try {
       const res = await request.get('/conversation/' + conversationId + '/messages', {
         params: beforeId ? { beforeId } : {}
       })
-      if (version !== fetchVersion || Number(useConversationStore().currentConversation?.id) !== Number(conversationId)) return
+      if (version !== fetchVersion || conversationStore.currentConversation?.id !== conversationId) return false
       const newMessages: Message[] = res.data || []
       if (isLoadMore) {
         messages.value.unshift(...newMessages)
@@ -182,18 +192,19 @@ export const useMessageStore = defineStore('message', () => {
         messages.value = newMessages
         viewingHistory.value = false
       }
+      return true
     } finally {
-      if (isLoadMore) {
-        loadingMore.value = false
-      } else {
+      if (version === fetchVersion) {
         loading.value = false
+        loadingMore.value = false
       }
     }
   }
 
-  async function sendMessage(params: { conversationId: number; content: string; contentType: string; meta?: string; replyId?: number }) {
+  async function sendMessage(params: { conversationId: number; content: string; contentType: string; meta?: string; replyId?: number;
+    attachmentIds?: string[]; clientMsgId?: string; signal?: AbortSignal }) {
     const currentUserId = Number(localStorage.getItem('userId'))
-    const tempId = crypto.randomUUID?.() || `${Date.now()}-${Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')}`
+    const tempId = params.clientMsgId || crypto.randomUUID?.() || `${Date.now()}-${Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')}`
     
     // 自动开启机器人打字提示
     const conversationStore = useConversationStore()
@@ -218,18 +229,23 @@ export const useMessageStore = defineStore('message', () => {
       status: 'SENDING',
       createTime: new Date().toISOString()
     }
-    messages.value.push(tempMsg)
+    if (!params.attachmentIds?.length && conversationStore.currentConversation?.id === params.conversationId) messages.value.push(tempMsg)
 
     try {
-      const res = await request.post('/message/send', { 
-        ...params, 
+      const { signal, clientMsgId: _clientMsgId, ...body } = params
+      const res = await request.post('/message/send', {
+        ...body,
         meta: finalMeta,
-        senderId: currentUserId 
-      })
+        senderId: currentUserId
+      }, { signal, accountId: String(currentUserId) })
+      if (messageWasDeleted(params.conversationId, Number(res.data.id))) return res.data
       
       const idx = messages.value.findIndex(m => String(m.id) === tempId)
       if (idx > -1) {
         messages.value[idx] = { ...res.data, status: 'DELIVERED' }
+      } else if (params.attachmentIds?.length && conversationStore.currentConversation?.id === params.conversationId
+          && !messages.value.some(message => String(message.id) === String(res.data.id))) {
+        messages.value.push({ ...res.data, status: 'DELIVERED' })
       }
       return res.data
     } catch (e: any) {
@@ -240,15 +256,22 @@ export const useMessageStore = defineStore('message', () => {
     }
   }
 
-  async function focusMessage(conversationId: number, messageId: number) {
+  async function focusMessage(conversationId: number, messageId: string | number) {
     const version = ++fetchVersion
-    const response = await request.get(`/conversation/${conversationId}/messages`, { params: { beforeId: messageId + 1, limit: 50 } })
+    loading.value = false
+    loadingMore.value = false
+    const response = desktopAvailable.value
+      ? await request.get(`/desktop/context/${conversationId}/${messageId}`)
+      : await request.get(`/conversation/${conversationId}/messages`, { params: { beforeId: Number(messageId) + 1, limit: 50 } })
     if (version !== fetchVersion || Number(useConversationStore().currentConversation?.id) !== conversationId) return
     viewingHistory.value = true
-    messages.value = response.data || []
-    hasMore.value = messages.value.length === 50
+    messages.value = desktopAvailable.value ? response.data.messages : response.data || []
+    hasMore.value = desktopAvailable.value ? response.data.hasOlder : messages.value.length === 50
     await nextTick()
-    document.getElementById(`msg-${messageId}`)?.scrollIntoView({ block: 'center' })
+    const anchor = document.getElementById(`msg-${messageId}`)
+    anchor?.scrollIntoView({ block: 'center' })
+    anchor?.classList.add('jump-highlight')
+    setTimeout(() => anchor?.classList.remove('jump-highlight'), 2000)
   }
 
   async function retryMessage(message: Message) {
@@ -276,18 +299,24 @@ export const useMessageStore = defineStore('message', () => {
   }
 
   async function markAsRead(conversationId: number, messageId: number) {
-    await request.put('/message/read', { 
-      userId: Number(localStorage.getItem('userId')), 
-      conversationId, 
-      messageId 
-    })
+    const accountId = localStorage.getItem('userId')
+    if (!accountId || conversationStore.currentConversation?.id !== conversationId ||
+        !Number.isSafeInteger(messageId) || messageId <= 0) return
+    await request.put('/message/read', { conversationId, messageId }, { accountId })
   }
 
   function clear() {
+    fetchVersion++
     messages.value = []
+    loading.value = false
+    loadingMore.value = false
+    viewingHistory.value = false
+    isRobotTyping.value = false
     lastReadId.value = 0
     hasMore.value = true
   }
+
+  watch(() => conversationStore.currentConversation?.id, clear, { flush: 'sync' })
 
   return {
     messages, loading, viewingHistory, loadingMore, hasMore, lastReadId, isRobotTyping,

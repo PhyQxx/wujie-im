@@ -3,6 +3,7 @@ package com.wujie.im.controller;
 import com.wujie.im.common.Result;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wujie.im.entity.Conversation;
+import com.wujie.im.entity.Conversation.Visibility;
 import com.wujie.im.entity.GroupInfo;
 import com.wujie.im.entity.Message;
 import com.wujie.im.entity.User;
@@ -32,26 +33,18 @@ public class ConversationController {
     @Autowired
     private GroupInfoMapper groupInfoMapper;
 
+    public record VisibilityChange(Visibility visibility, long historyClearedThrough) {}
+
     @GetMapping("/list/{userId}")
-    public Result<List<Conversation>> getConversations(@PathVariable Long userId, jakarta.servlet.http.HttpServletRequest request) {
+    public Result<List<Conversation>> getConversations(@PathVariable Long userId,
+            @RequestParam(defaultValue = "false") boolean includeClosed, jakarta.servlet.http.HttpServletRequest request) {
         userId = currentUserId(request);
-        List<Conversation> list = conversationService.getConversations(userId);
+        List<Conversation> list = conversationService.getConversations(userId, includeClosed);
         // 填充目标用户/群组信息
         for (Conversation conv : list) {
             if ("SINGLE".equals(conv.getType())) {
-                User target = userMapper.selectById(conv.getTypeId());
-                if (target != null) {
-                    target.setPassword(null);
-                    preferences.maskPresence(target);
-                    UserProfile profile = userProfileMapper.selectOne(
-                            new LambdaQueryWrapper<UserProfile>().eq(UserProfile::getUserId, target.getId())
-                    );
-                    if (profile != null) {
-                        target.setNickname(profile.getNickname());
-                    }
-                }
-                conv.setTargetUser(target);
-            } else {
+                fillTargetUser(conv);
+            } else if ("GROUP".equals(conv.getType())) {
                 GroupInfo group = groupInfoMapper.selectById(conv.getTypeId());
                 conv.setGroupInfo(group);
             }
@@ -64,9 +57,12 @@ public class ConversationController {
                                                          jakarta.servlet.http.HttpServletRequest request) {
         // 身份以 token 为准
         Long userId = currentUserId(request);
-        return Result.success(conversationService.getOrCreateSingleConversation(
+        Conversation conv = conversationService.getOrCreateSingleConversation(
                 userId, toLong(params.get("otherUserId"))
-        ));
+        );
+        conv = reopen(conv);
+        fillTargetUser(conv);
+        return Result.success(conv);
     }
 
     @PostMapping("/group")
@@ -77,9 +73,36 @@ public class ConversationController {
         Conversation conv = conversationService.getOrCreateGroupConversation(
                 userId, toLong(params.get("groupId"))
         );
+        conv = reopen(conv);
         GroupInfo group = groupInfoMapper.selectById(conv.getTypeId());
         conv.setGroupInfo(group);
         return Result.success(conv);
+    }
+
+    @PutMapping("/{id}/visibility")
+    public Result<VisibilityChange> changeVisibility(@PathVariable Long id, @RequestParam Visibility visibility,
+                                                      jakarta.servlet.http.HttpServletRequest request) {
+        Conversation conversation = conversationService.changeVisibility(currentUserId(request), id, visibility);
+        conversationService.notifyVisibilityChanged(conversation);
+        return Result.success(new VisibilityChange(conversation.getVisibility(), conversation.historyCutoff()));
+    }
+
+    private void fillTargetUser(Conversation conversation) {
+        User target = userMapper.selectById(conversation.getTypeId());
+        if (target == null) return;
+        target.setPassword(null);
+        preferences.maskPresence(target);
+        UserProfile profile = userProfileMapper.selectOne(
+                new LambdaQueryWrapper<UserProfile>().eq(UserProfile::getUserId, target.getId()));
+        if (profile != null) target.setNickname(profile.getNickname());
+        conversation.setTargetUser(target);
+    }
+
+    private Conversation reopen(Conversation conversation) {
+        if (conversation.getVisibility() == null || conversation.getVisibility() == Visibility.OPEN) return conversation;
+        Conversation opened = conversationService.changeVisibility(conversation.getUserId(), conversation.getId(), Visibility.OPEN);
+        conversationService.notifyVisibilityChanged(opened);
+        return opened;
     }
 
     @GetMapping("/{id}/messages")
@@ -89,23 +112,7 @@ public class ConversationController {
             @RequestParam(defaultValue = "50") int limit, jakarta.servlet.http.HttpServletRequest request) {
         Conversation conv = conversationService.requireAccess(currentUserId(request), id);
         limit = Math.max(1, Math.min(limit, 100));
-        List<Message> messages;
-        if (conv != null && "SINGLE".equals(conv.getType())) {
-            // 单聊：双方共享 typeId 指向对方的会话，消息分布在各自的 conversationId 下
-            Long otherUserId = conv.getTypeId();
-            Conversation otherConv = conversationService.findSingleConversation(otherUserId, conv.getUserId());
-            if (otherConv != null) {
-                messages = messageService.getMessagesBetweenUsers(id, otherConv.getId(), beforeId, limit);
-            } else {
-                messages = messageService.getMessages(id, beforeId, limit);
-            }
-        } else if (conv != null && "GROUP".equals(conv.getType())) {
-            // 群聊：查询所有群成员会话中的消息
-            messages = messageService.getGroupMessages(conv.getTypeId(), beforeId, limit);
-        } else {
-            messages = messageService.getMessages(id, beforeId, limit);
-        }
-        return Result.success(messages);
+        return Result.success(messageService.getVisibleHistory(conv, beforeId, limit));
     }
 
     private Long toLong(Object val) {

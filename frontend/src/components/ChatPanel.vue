@@ -1,7 +1,12 @@
 <template>
-  <div class="chat-panel">
-    <SavedMessages ref="savedMessagesDialog" />
-    <MessageSearch ref="messageSearchDialog" />
+  <div class="chat-panel" @dragenter="desktopAvailable && currentConversation && drag($event)"
+    @dragover="desktopAvailable && currentConversation && drag($event)" @dragleave="desktopAvailable && currentConversation && drag($event)"
+    @drop="desktopAvailable && currentConversation && drag($event)">
+    <div v-if="dragging" class="drop-hint" role="status">拖到这里添加附件</div>
+    <DesktopForward v-if="desktopAvailable && currentConversation" v-model="showForward" :conversation-id="currentConversation.id"
+      :messages="selectedMessages" @sent="stopSelection" />
+    <DesktopSummary v-if="desktopAvailable && currentConversation?.type === 'GROUP'" v-model="showSummary"
+      :conversation-id="currentConversation.id" @edit="inputText = inputText ? inputText + '\n' + $event : $event" />
     <template v-if="currentConversation">
       <div class="chat-window-header">
         <div class="chat-target-avatar" :style="{ background: getAvatarBg(currentConversation) }">
@@ -9,18 +14,23 @@
         </div>
         <div class="chat-target-info">
           <div class="chat-target-name">{{ getConvName(currentConversation) }}</div>
-          <div v-if="currentConversation.type !== 'GROUP'" class="chat-target-status" :class="{ offline: !isOnline(currentConversation) }">
+          <div v-if="currentConversation.type === 'SINGLE'" class="chat-target-status" :class="{ offline: !isOnline(currentConversation) }">
             {{ isOnline(currentConversation) ? '在线' : '离线' }}
           </div>
+          <small v-else-if="currentConversation.type === 'SELF'">仅自己可见</small>
         </div>
         <div class="header-actions">
           <button v-if="currentConversation.firstUnreadId" class="header-btn" @click="jumpToMessage(currentConversation.firstUnreadId)" title="跳到首条未读">未读</button>
-          <button class="header-btn" @click="messageSearchDialog?.open()" title="搜索全部聊天">搜索</button>
-          <button class="header-btn" @click="savedMessagesDialog?.open()" title="收藏与待办">☆</button>
-          <button class="header-btn" :class="{ active: showSidebar }" @click="showSidebar = !showSidebar" title="侧边栏">
+          <button v-if="desktopAvailable" class="header-btn" @click="openDesktopSearch(currentConversation.id)" title="查找聊天内容">查找</button>
+          <button v-else class="header-btn" @click="openDesktopSearch()" title="搜索全部聊天">搜索</button>
+          <button v-if="desktopAvailable && currentConversation.type === 'GROUP'" class="header-btn" @click="showSummary = true">群聊小结</button>
+          <router-link class="header-btn" :to="savedSettingsRoute" title="收藏待办" aria-label="收藏待办">
+            <StarIcon aria-hidden="true" />
+          </router-link>
+          <button class="header-btn" :class="{ active: showSidebar }" @click="showSidebar = !showSidebar" :title="desktopAvailable ? '聊天资料' : '侧边栏'">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
           </button>
-          <button class="header-btn" @click="currentConversation.type === 'GROUP' ? $router.push(`/group/${currentConversation.typeId}`) : $router.push('/contacts')" :title="currentConversation.type === 'GROUP' ? '群聊信息' : '联系人'">
+          <button v-if="currentConversation.type !== 'SELF'" class="header-btn" @click="currentConversation.type === 'GROUP' ? $router.push(`/group/${currentConversation.typeId}`) : $router.push('/contacts')" :title="currentConversation.type === 'GROUP' ? '群聊信息' : '联系人'">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
           </button>
         </div>
@@ -44,6 +54,8 @@
               :id="'msg-' + msg.id"
               :message="msg"
               :is-mine="msg.senderId === currentUserId"
+              :selection="selecting" :selected="selectedMessages.some(row => row.id === msg.id)"
+              @toggle="toggleSelection(msg)" @forward="startForward(msg)"
               @reply="(m) => setReplyingTo(m)"
             />
             </template>
@@ -70,6 +82,11 @@
         <!-- 侧边栏：中心区域 -->
         <transition name="slide-right">
           <div v-if="showSidebar" class="chat-sidebar">
+            <div v-if="desktopAvailable" class="sidebar-header-tabs">
+              <strong>聊天资料</strong><button class="close-sidebar-icon" aria-label="关闭聊天资料" @click="showSidebar = false">✕</button>
+            </div>
+            <ChatAssets v-if="desktopAvailable" :conversation-id="currentConversation.id" @locate="locateAsset" />
+            <template v-else>
             <div class="sidebar-header-tabs">
               <div class="sidebar-tab" :class="{ active: activeSidebarTab === 'files' }" @click="activeSidebarTab = 'files'">文件</div>
               <div class="sidebar-tab" :class="{ active: activeSidebarTab === 'search' }" @click="activeSidebarTab = 'search'">搜索</div>
@@ -109,6 +126,7 @@
                 <div v-if="!searchKeyword" class="empty-sidebar">输入内容开始搜索</div>
               </div>
             </div>
+            </template>
           </div>
         </transition>
       </div>
@@ -119,6 +137,19 @@
           <span class="reply-label">回复 {{ replyingTo.senderId === currentUserId ? '自己' : '' }}</span>
           <span class="reply-content">{{ replyingTo.content }}</span>
           <button class="reply-close" @click="replyingTo = null">✕</button>
+        </div>
+        <div v-if="selecting" class="compose-selection">
+          <span>已选 {{ selectedMessages.length }} 条</span>
+          <el-button size="small" :disabled="!selectedMessages.length" @click="showForward = true">转发选中消息</el-button>
+          <el-button size="small" @click="stopSelection">退出多选</el-button>
+        </div>
+        <div v-if="queuedFiles.length" class="file-queue" aria-label="待发附件">
+          <el-button v-if="queueBusy" link @click="cancelUpload">取消上传</el-button>
+          <div v-for="entry in queuedFiles" :key="entry.id" class="queue-entry">
+            <img v-if="entry.url" :src="entry.url" alt="" />
+            <div><strong>{{ entry.file.name }}</strong><small role="status">{{ entry.error || (entry.progress ? entry.progress + '%' : fileSize(entry.file.size)) }}</small></div>
+            <el-button link :disabled="queueBusy" @click="removeFile(entry.id)">移除</el-button>
+          </div>
         </div>
         <!-- 待发送图片缩略图 -->
         <div v-if="pendingImages.length || uploading" class="pending-images">
@@ -141,15 +172,15 @@
               <span v-for="e in emojis" :key="e" class="emoji" @click="insertEmoji(e)">{{ e }}</span>
             </div>
           </el-popover>
-          <input ref="imageInput" type="file" accept="image/*" style="display:none" @change="handleImageChange" />
+          <input ref="imageInput" type="file" :multiple="desktopAvailable" accept="image/*" style="display:none" @change="handleImageChange" />
           <button class="input-action-btn" title="图片" @click="imageInput?.click()">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
           </button>
-          <input ref="fileInput" type="file" style="display:none" @change="handleFileChange" />
+          <input ref="fileInput" type="file" :multiple="desktopAvailable" style="display:none" @change="handleFileChange" />
           <button class="input-action-btn" title="文件" @click="fileInput?.click()">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg>
           </button>
-          <button v-if="currentConversation?.type === 'GROUP'" class="input-action-btn at-all-btn" title="@全体成员" @click="insertAtAll">
+          <button v-if="canAtAll" class="input-action-btn at-all-btn" title="@全体成员" @click="insertAtAll">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
           </button>
         </div>
@@ -193,11 +224,11 @@
             <!-- 默认占位：未编辑且无内容时 -->
             <div v-if="!inputText && !isEditing" class="md-placeholder" style="height: 40px">输入消息，支持 Markdown...</div>
           </div>
-          <button class="send-btn" @click="sendMessage" :disabled="!inputText.trim() && !pendingImages.length && !uploading">
-            <span v-if="uploading" class="uploading-spinner">⏳</span>
+          <button class="send-btn" @click="sendMessage" :disabled="uploading || queueBusy || (!inputText.trim() && !pendingImages.length && !queuedFiles.length)">
+            <span v-if="uploading || queueBusy" role="status">发送中</span>
             <template v-else>
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
-              发送
+              {{ queuedFiles.length ? (queuedFiles.some(item => item.error) ? '重试发送' : '确认发送') : '发送' }}
             </template>
           </button>
         </div>
@@ -212,8 +243,13 @@
 </template>
 
 <script setup lang="ts">
-import SavedMessages from './SavedMessages.vue'
-import MessageSearch from './MessageSearch.vue'
+import { Star as StarIcon } from '@element-plus/icons-vue'
+import ChatAssets from './ChatAssets.vue'
+import DesktopForward from './DesktopForward.vue'
+import DesktopSummary from './DesktopSummary.vue'
+import { useRoute } from 'vue-router'
+import { desktopAvailable, openDesktopSearch, fileSize, savedSettingsRoute } from '@/utils/desktop'
+import { useAttachmentQueue } from '@/utils/attachmentQueue'
 import request from '@/utils/request'
 import { safeHtml } from '@/utils/safeHtml'
 import { MAX_DRAFT_LENGTH, conversationPreference, saveConversationPreference } from '@/utils/personalChatState'
@@ -226,16 +262,15 @@ import { messageApi } from '@/api/message'
 import { marked } from 'marked'
 import { formatMessageTime as formatTime } from '@/utils/messageTime'
 import MessageBubble from '@/components/MessageBubble.vue'
-import type { Conversation } from '@/types'
+import type { Conversation, Message } from '@/types'
 
+const route = useRoute()
 const conversationStore = useConversationStore()
 const messageStore = useMessageStore()
 const groupStore = useGroupStore()
 
 const inputText = ref('')
 const unseenMessages = ref(0)
-const savedMessagesDialog = ref<InstanceType<typeof SavedMessages>>()
-const messageSearchDialog = ref<InstanceType<typeof MessageSearch>>()
 const messageListRef = ref<HTMLElement>()
 const imageInput = ref<HTMLInputElement>()
 const fileInput = ref<HTMLInputElement>()
@@ -267,8 +302,8 @@ const filteredMembers = computed(() => {
     isAll: true
   }
 
-  const members = groupStore.members
-  if (!mentionSearch.value) return [allOption, ...members]
+  const members = groupStore.members.map(member => ({ ...member, isAll: false }))
+  if (!mentionSearch.value) return canAtAll.value ? [allOption, ...members] : members
 
   const search = mentionSearch.value.toLowerCase()
   const filtered = members.filter(m =>
@@ -276,7 +311,7 @@ const filteredMembers = computed(() => {
     || m.user?.nickname?.toLowerCase().includes(search)
   )
 
-  if ('全体成员'.includes(search)) {
+  if (canAtAll.value && '全体成员'.includes(search)) {
     return [allOption, ...filtered]
   }
   return filtered
@@ -298,6 +333,27 @@ const hasMore = computed(() => messageStore.hasMore)
 const emojis = ['😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃','😉','😌','😍','🥰','😘','😗','😙','😚','😋','😛','😜','🤪','😝','🤑','🤗','🤭','🤫','🤔','🤐','🤨','😐','😑','😶','😏','😒','🙄','😬','🤥','😌','😔','😪','🤤','😴','😷','🤒','🤕','🤢','🤮','🤧','🥵','🥶','🥴','😵','🤯','🤠','🥳','😎','🤓','🧐','😕','😟','🙁','😮','😯','😲','😳','🥺','😦','😧','😨','😰','😥','😢','😭','😱','😖','😣','😞','😓','😩','😫','🥱','😤','😡','😠','🤬','😈','👿','💀','☠️','💩','🤡','👹','👺','👻','👽','👾','🤖']
 
 const currentConversation = computed(() => conversationStore.currentConversation)
+const canAtAll = computed(() => currentConversation.value?.type === 'GROUP' && (!desktopAvailable.value ||
+  groupStore.members.some(member => String(member.userId) === localStorage.getItem('userId') && ['OWNER','ADMIN'].includes(member.role))))
+const { items: queuedFiles, busy: queueBusy, dragging, add: addFiles, remove: removeFile, drag, send: sendFiles, cancel: cancelUpload } =
+  useAttachmentQueue(computed(() => currentConversation.value?.id))
+const selecting = ref(false)
+const selectedMessages = ref<Message[]>([])
+const showForward = ref(false)
+const showSummary = ref(false)
+function toggleSelection(message: Message) {
+  if (selectedMessages.value.some(row => row.id === message.id)) {
+    selectedMessages.value = selectedMessages.value.filter(row => row.id !== message.id)
+  } else if (selectedMessages.value.length < 30) {
+    selecting.value = true
+    selectedMessages.value.push(message)
+  } else ElMessage.warning('最多选择 30 条消息')
+}
+function stopSelection() { selecting.value = false; selectedMessages.value = []; showForward.value = false }
+function startForward(message: Message) { selectedMessages.value = [message]; showForward.value = true }
+async function locateAsset(id: string) {
+  if (currentConversation.value) await messageStore.focusMessage(currentConversation.value.id, id)
+}
 const activeDraft = computed(() => currentConversation.value ? conversationPreference(currentConversation.value.id).draft || '' : '')
 let restoringDraft = false
 watch([() => currentConversation.value?.id, activeDraft], ([, draft]) => {
@@ -350,43 +406,46 @@ function downloadFile(url: string) {
 
 
 // 切换会话时加载历史消息
-watch(currentConversation, (conv) => {
+watch(() => currentConversation.value?.id, () => {
+  const conv = currentConversation.value
   if (conv) {
     // 切换会话时清空回复状态
     replyingTo.value = null
+    atAllActive.value = false
+    atUserIds.value = []
     pendingImages.value = []
+    stopSelection()
+    showSummary.value = false
 
     userHasScrolledUp.value = false // 重置滚动状态
     if (conv.type === 'GROUP') {
-      groupStore.fetchMembers(conv.typeId)
+      void groupStore.fetchMembers(conv.typeId).catch(() => {})
     }
-    messageStore.fetchMessages(conv.id).then(() => {
+    if (route.query.message && String(route.query.conversation) === String(conv.id)) return
+    void messageStore.fetchMessages(conv.id).then(async loaded => {
+      if (!loaded) return
+      await nextTick()
+      if (currentConversation.value?.id !== conv.id || route.query.message) return
+      void scrollToBottom()
+      // 自动聚焦输入框
+      isEditing.value = true
       nextTick(() => {
-        scrollToBottom()
-        // 自动聚焦输入框
-        isEditing.value = true
-        nextTick(() => textareaRef.value?.focus())
-        // 记录初始滚动高度
-        if (messageListRef.value) {
-          (messageListRef.value as any).__oldScrollHeight = messageListRef.value.scrollHeight
-        }
+        if (currentConversation.value?.id === conv.id) textareaRef.value?.focus()
       })
-      // 标记已读：用当前会话最后一条消息的 ID 通知后端
-      const msgs = messageStore.messages
-      if (msgs.length > 0) {
-        const lastMsg = msgs[msgs.length - 1]
-        messageStore.markAsRead(conv.id, lastMsg.id)
+      // 记录初始滚动高度
+      if (messageListRef.value) {
+        (messageListRef.value as any).__oldScrollHeight = messageListRef.value.scrollHeight
       }
-    })
+    }).catch(() => {})
   }
-}, { immediate: true })
+}, { immediate: true, flush: 'sync' })
 
 // 监听消息变化，自动滚动到底部
 // - 新消息来自别人且用户在底部时，自动滚动
 // - 新消息来自自己时，自动滚动（发送后立即可见）
 // - 仅当用户主动向上滑超过100px查看历史时才停止自动滚动
-watch(() => messages.value.at(-1)?.id, () => {
-  const last = messages.value.at(-1)
+watch(() => messages.value[messages.value.length - 1]?.id, () => {
+  const last = messages.value[messages.value.length - 1]
   if (!last) return
   if (messageStore.viewingHistory || userHasScrolledUp.value) {
     if (last.senderId !== currentUserId.value && last.status !== 'SENDING') unseenMessages.value++
@@ -418,7 +477,7 @@ function doSearch() {
 
 function highlightKeyword(text: string, keyword: string) {
   if (!keyword || !text) return text
-  const reg = new RegExp(`(${keyword})`, 'gi')
+  const reg = new RegExp(`(${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
   return text.replace(reg, '<span class="highlight">$1</span>')
 }
 
@@ -436,6 +495,7 @@ async function jumpToMessage(msgId: number) {
 }
 
 function getConvName(conv: Conversation) {
+  if (conv.type === 'SELF') return '传给自己'
   if (conv.type === 'GROUP') return conv.groupInfo?.name || '群组'
   return conv.targetUser?.nickname || conv.targetUser?.username || '用户'
 }
@@ -459,13 +519,13 @@ function getAvatarBgFromUser(user: any) {
 }
 
 async function sendMessage() {
-  if ((!inputText.value.trim() && !pendingImages.value.length) || !currentConversation.value) return
+  if (queueBusy.value || uploading.value || (!inputText.value.trim() && !pendingImages.value.length && !queuedFiles.value.length) || !currentConversation.value) return
   const conversationId = currentConversation.value.id
   const accountId = localStorage.getItem('userId')
 
   // 构建元数据
   const metaObj: any = {}
-  if (atAllActive.value) metaObj.atAll = true
+  if (atAllActive.value && canAtAll.value && inputText.value.includes("@全体成员")) metaObj.atAll = true
   if (atUserIds.value.length > 0) {
     // 过滤掉已经在文本中被删掉的@
     const activeAtIds = atUserIds.value.filter(id => {
@@ -478,6 +538,29 @@ async function sendMessage() {
   }
 
   const meta = Object.keys(metaObj).length > 0 ? JSON.stringify(metaObj) : null
+
+  if (desktopAvailable.value && queuedFiles.value.length) {
+    const text = inputText.value
+    const name = queuedFiles.value.map(row => row.file.name).join('、').slice(0, 450)
+    const reply = replyingTo.value?.id
+    try {
+      await sendFiles(conversationId, async (ids, clientMsgId, signal) => {
+        await messageStore.sendMessage({ conversationId, content: text.trim() || name, contentType: text.trim() ? 'TEXT' : 'FILE',
+          meta: meta || undefined, replyId: reply, attachmentIds: ids, clientMsgId, signal })
+        if (localStorage.getItem('userId') === accountId && conversationPreference(conversationId).draft === text) {
+          saveConversationPreference(conversationId, { draft: '' })
+        }
+        if (currentConversation.value?.id === conversationId) {
+          atAllActive.value = false
+          atUserIds.value = []
+          if (replyingTo.value?.id === reply) replyingTo.value = null
+          await nextTick()
+          void scrollToBottom()
+        }
+      })
+    } catch { /* 保留队列以便重试 */ }
+    return
+  }
 
   atAllActive.value = false
   atUserIds.value = []
@@ -521,6 +604,11 @@ async function sendMessage() {
 }
 
 async function handlePaste(e: ClipboardEvent) {
+  if (desktopAvailable.value) {
+    const files = Array.from(e.clipboardData?.items || []).filter(item => item.kind === 'file').map(item => item.getAsFile()).filter((file): file is File => !!file)
+    if (files.length) { e.preventDefault(); addFiles(files) }
+    return
+  }
   const items = e.clipboardData?.items
   if (!items) return
   for (const item of items) {
@@ -548,6 +636,12 @@ async function handlePaste(e: ClipboardEvent) {
 }
 
 async function handleImageChange(e: Event) {
+  if (desktopAvailable.value) {
+    const input = e.target as HTMLInputElement
+    addFiles(Array.from(input.files || []), true)
+    input.value = ''
+    return
+  }
   const file = (e.target as HTMLInputElement).files?.[0]
   if (!file) return
   uploading.value = true
@@ -567,6 +661,12 @@ async function handleImageChange(e: Event) {
 }
 
 async function handleFileChange(e: Event) {
+  if (desktopAvailable.value) {
+    const input = e.target as HTMLInputElement
+    addFiles(Array.from(input.files || []), false)
+    input.value = ''
+    return
+  }
   const file = (e.target as HTMLInputElement).files?.[0]
   if (!file || !currentConversation.value) return
   uploading.value = true
@@ -675,6 +775,7 @@ function onEditorInput(e: Event) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return
   if (showMentionList.value) {
     if (e.key === 'ArrowUp') {
       e.preventDefault()
@@ -733,17 +834,22 @@ function insertMention(member: any) {
 }
 
 async function scrollToBottom() {
+  const conv = currentConversation.value
+  if (!conv) return
   unseenMessages.value = 0
-  if (messageStore.viewingHistory && currentConversation.value) {
-    await messageStore.fetchMessages(currentConversation.value.id)
-    await nextTick()
+  if (messageStore.viewingHistory) {
+    try {
+      if (!await messageStore.fetchMessages(conv.id)) return
+      await nextTick()
+    } catch { return }
   }
+  if (currentConversation.value?.id !== conv.id || messageStore.viewingHistory) return
   if (messageListRef.value) {
     isProgrammaticScroll.value = true
     messageListRef.value.scrollTop = messageListRef.value.scrollHeight
-    const last = messages.value.at(-1)
-    if (!document.hidden && last && typeof last.id === 'number' && currentConversation.value) {
-      void messageStore.markAsRead(currentConversation.value.id, last.id)
+    const last = messages.value[messages.value.length - 1]
+    if (!document.hidden && last && conv.type !== 'SELF') {
+      void messageStore.markAsRead(conv.id, Number(last.id)).catch(() => {})
     }
     // 滚动完成后清除标志，允许正常检测用户滚动
     setTimeout(() => { isProgrammaticScroll.value = false }, 100)
@@ -751,27 +857,29 @@ async function scrollToBottom() {
 }
 
 function onMessageScroll() {
-  if (!messageListRef.value || isProgrammaticScroll.value) return
+  const conversationId = currentConversation.value?.id
+  if (!conversationId || !messageListRef.value || isProgrammaticScroll.value) return
   const el = messageListRef.value
   const distToBottom = el.scrollHeight - el.scrollTop - el.clientHeight
   // 用户滚动到距离底部超过100px，认为是主动向上滑动
   userHasScrolledUp.value = distToBottom > 100
 
   // 滚动到顶部且有更多消息时，加载更多
-  if (el.scrollTop < 100 && !loadingMore.value && hasMore.value && messages.value.length > 0) {
+  if (el.scrollTop < 100 && !messageStore.loading && !loadingMore.value && hasMore.value && messages.value.length > 0) {
     const oldestMsg = messages.value[0]
     if (oldestMsg) {
-      messageStore.fetchMessages(currentConversation.value!.id, oldestMsg.id).then(() => {
+      void messageStore.fetchMessages(conversationId, oldestMsg.id).then(loaded => {
+        if (!loaded) return
         nextTick(() => {
           // 恢复滚动位置（保持用户看到的相对位置不变）
-          if (messageListRef.value) {
+          if (messageListRef.value && currentConversation.value?.id === conversationId) {
             const newHeight = messageListRef.value.scrollHeight
             const oldHeight = (messageListRef.value as any).__oldScrollHeight || newHeight
             messageListRef.value.scrollTop = newHeight - oldHeight
             ;(messageListRef.value as any).__oldScrollHeight = newHeight
           }
         })
-      })
+      }).catch(() => {})
     }
   }
 }
@@ -780,6 +888,17 @@ defineExpose({ scrollToBottom, setReplyingTo })
 </script>
 
 <style scoped>
+.chat-panel { position:relative }
+.drop-hint { position:absolute; z-index:8; inset:0; display:grid; place-items:center; font-size:20px; pointer-events:none; background:#eef2fff0; color:#312e81; border:2px dashed #6366f1 }
+.file-queue { max-height:160px; overflow:auto; display:flex; flex-wrap:wrap; gap:8px }
+.queue-entry { display:flex; gap:8px; align-items:center; max-width:100%; padding:6px 8px; border:1px solid var(--border); border-radius:8px }
+.queue-entry img { width:40px; height:40px; object-fit:cover; border-radius:5px }
+.queue-entry strong { overflow-wrap:anywhere }
+.queue-entry small { display:block; color:var(--text-secondary) }
+.compose-selection { display:flex; gap:8px; align-items:center; margin-bottom:8px }
+.sidebar-header-tabs strong { padding:12px }
+@media (max-width:768px) { .chat-sidebar { position:absolute; right:0; top:54px; bottom:0; z-index:5; width:min(92%,340px); background:var(--surface-1,#fff) } }
+
 .chat-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--surface-1, #fff); }
 .chat-window-header {
   height: 56px; padding: 0 16px; border-bottom: 1px solid var(--border, #E5E7EB);

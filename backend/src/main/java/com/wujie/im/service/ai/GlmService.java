@@ -25,9 +25,7 @@ public class GlmService {
 
     public String chat(AiConfig config, List<String> history, String userMessage, java.util.function.LongConsumer tokens) {
         String targetUrl = (config.getApiUrl() != null && !config.getApiUrl().isBlank()) ? config.getApiUrl() : apiUrl;
-        if (targetUrl != null && !targetUrl.contains("/chat/completions") && targetUrl.endsWith("/v4")) {
-            targetUrl += "/chat/completions";
-        }
+        targetUrl = chatCompletionUrl(targetUrl);
         log.info("[GLM Request] targetUrl: {}, model: {}", targetUrl, config.getModel());
         try {
             URL url = new URL(targetUrl);
@@ -94,6 +92,13 @@ public class GlmService {
             if (e instanceof com.wujie.im.exception.BusinessException business) throw business;
             throw new com.wujie.im.exception.BusinessException(502, "模型服务连接异常或超时，请检查配置后重试");
         }
+    }
+
+    static String chatCompletionUrl(String url) {
+        if (url == null) return null;
+        if (url.endsWith("/v4")) return url + "/chat/completions";
+        if (url.endsWith("/v4/")) return url + "chat/completions";
+        return url;
     }
 
     private String parseGlmResponse(String resp, java.util.function.LongConsumer tokens) {

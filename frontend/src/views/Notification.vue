@@ -11,6 +11,7 @@
         :key="n.id"
         class="notification-item"
         :class="{ unread: !n.isRead }"
+        tabindex="0" role="button" @keydown.enter.prevent="handleClick(n)"
         @click="handleClick(n)"
       >
         <div class="notif-icon">
@@ -37,6 +38,8 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import request from '@/utils/request'
+import { navigateMessage } from '@/utils/desktop'
 import { useNotificationStore } from '@/stores/notification'
 import type { Notification } from '@/types'
 
@@ -58,9 +61,13 @@ function formatTime(time: string) {
   return d.toLocaleDateString()
 }
 
-function handleClick(n: Notification) {
+async function handleClick(n: Notification) {
   if (!n.isRead) {
-    notificationStore.markRead(n.id)
+    await notificationStore.markRead(n.id)
+  }
+  if (n.type === 'MESSAGE_REMINDER' && n.sourceId) {
+    const response = await request.get('/desktop/reminders/' + n.sourceId)
+    await navigateMessage(router, response.data.conversationId, response.data.messageId)
   }
   if (n.type === 'FRIEND_REQUEST' || n.type === 'GROUP_JOIN') {
     router.push('/contacts')

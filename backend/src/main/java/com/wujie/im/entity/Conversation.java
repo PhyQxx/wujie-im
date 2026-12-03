@@ -9,6 +9,8 @@ import com.wujie.im.entity.User;
 @Data
 @TableName("conversation")
 public class Conversation {
+    public enum Visibility { OPEN, CLOSED, DELETED }
+
     @TableId(type = IdType.AUTO)
     private Long id;
     @TableField("type")
@@ -25,6 +27,12 @@ public class Conversation {
     private LocalDateTime lastMessageTime;
     @TableField("unread_count")
     private Integer unreadCount;
+    private Visibility visibility;
+    private Long historyClearedThrough;
+
+    public long historyCutoff() {
+        return historyClearedThrough == null ? 0 : historyClearedThrough;
+    }
     @TableField(exist = false)
     private Long firstUnreadId;
     @TableField(fill = FieldFill.INSERT)

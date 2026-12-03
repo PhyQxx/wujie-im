@@ -60,7 +60,11 @@ request.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 // 响应拦截器：处理响应加密
 request.interceptors.response.use(
-  (response: AxiosResponse) => {
+  async (response: AxiosResponse) => {
+    if (response.config.responseType === 'blob' && response.data instanceof Blob) {
+      if (response.data.type !== 'application/json') return response.data
+      response.data = JSON.parse(await response.data.text())
+    }
     const res = response.data
     const url = response.config.url || ''
 
@@ -119,6 +123,9 @@ const api = {
 
   put: <T = any>(url: string, data?: any, config?: AxiosRequestConfig) =>
     request.put<T>(url, data, config),
+
+  patch: <T = any>(url: string, data?: any, config?: AxiosRequestConfig) =>
+    request.patch<T>(url, data, config),
 
   delete: <T = any>(url: string, config?: AxiosRequestConfig) =>
     request.delete<T>(url, config)
