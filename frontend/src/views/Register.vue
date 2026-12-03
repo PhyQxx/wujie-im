@@ -87,9 +87,9 @@
             </div>
 
             <el-form-item>
-              <button type="submit" class="btn-primary" :loading="loading">
+              <button type="submit" class="btn-primary" :disabled="loading">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
-                立即注册
+                {{ loading ? '注册中…' : '立即注册' }}
               </button>
             </el-form-item>
           </el-form>
@@ -172,17 +172,18 @@ const rules = {
 }
 
 async function handleRegister() {
+  if (loading.value) return
   if (!form.value.agreeTerms) {
     ElMessage.warning('请阅读并同意用户协议和隐私政策')
     return
   }
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
   loading.value = true
   try {
+    const valid = await formRef.value?.validate().catch(() => false)
+    if (!valid) return
     await userStore.register(form.value.username, form.value.password, form.value.email, form.value.nickname, form.value.userType)
-    ElMessage.success('注册成功，请登录')
-    router.push('/login')
+    ElMessage.success('注册成功')
+    await router.replace('/')
   } catch (_e) {
     // handled by interceptor
   } finally {

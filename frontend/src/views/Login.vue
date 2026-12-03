@@ -59,7 +59,7 @@
 
             <div class="form-options">
               <el-checkbox v-model="form.remember">记住我</el-checkbox>
-              <a href="#" class="forgot-link">忘记密码？</a>
+              <button type="button" class="forgot-link" @click="showPasswordReset = true">忘记密码？</button>
             </div>
 
             <el-form-item>
@@ -86,6 +86,7 @@
         </div>
       </div>
     </div>
+    <PasswordResetDialog v-model="showPasswordReset" @reset="useResetAccount" />
   </div>
 </template>
 
@@ -94,11 +95,13 @@ import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
+import PasswordResetDialog from '@/components/PasswordResetDialog.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
 const formRef = ref()
 const loading = ref(false)
+const showPasswordReset = ref(false)
 
 const form = ref({ username: '', password: '', remember: false })
 const route = useRoute()
@@ -106,6 +109,11 @@ const ssoError = ref('')
 const rules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+}
+
+function useResetAccount(username: string) {
+  form.value.username = username
+  form.value.password = ''
 }
 
 async function handleLogin() {
@@ -296,7 +304,7 @@ function loginWithPnkx() {
   margin-bottom: 20px;
   font-size: 13px;
 }
-.forgot-link { color: #4F46E5; text-decoration: none; font-weight: 500; }
+.forgot-link { border: 0; background: transparent; color: #4F46E5; font: inherit; font-weight: 500; cursor: pointer; padding: 0; }
 .forgot-link:hover { text-decoration: underline; }
 .btn-primary {
   width: 100%;

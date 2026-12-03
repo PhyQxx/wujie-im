@@ -70,7 +70,13 @@
           <label>确认新密码</label>
           <input type="password" v-model="pwdForm.confirmPwd" placeholder="请确认新密码" />
         </div>
-        <button class="btn-primary" @click="changePwd">修改密码</button>
+        <div class="password-actions">
+          <button class="btn-primary" @click="changePwd">修改密码</button>
+          <el-button v-if="passwordResetAccount" link type="primary" @click="showPasswordReset = true">忘记密码？</el-button>
+        </div>
+        <p v-if="userStore.currentUser?.ssoId" class="setting-desc">请通过 pnkx 账号找回密码。</p>
+        <p v-else-if="userStore.currentUser && !passwordResetAccount" class="setting-desc">当前账号未绑定邮箱，无法通过验证码重置密码。</p>
+        <PasswordResetDialog v-if="passwordResetAccount" v-model="showPasswordReset" :account="passwordResetAccount" @reset="clearPasswordForm" />
       </div>
 
       <!-- 消息通知 -->
@@ -181,6 +187,7 @@
 import { computed, ref, onMounted, watch } from 'vue'
 import { Brush, Shop, Star as StarIcon } from '@element-plus/icons-vue'
 import SavedMessages from '@/components/SavedMessages.vue'
+import PasswordResetDialog from '@/components/PasswordResetDialog.vue'
 import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
@@ -196,6 +203,11 @@ const settingsContent = ref<HTMLElement>()
 
 const profileForm = ref({ nickname: '', signature: '', phone: '' })
 const pwdForm = ref({ oldPwd: '', newPwd: '', confirmPwd: '' })
+const showPasswordReset = ref(false)
+const passwordResetAccount = computed(() => {
+  const user = userStore.currentUser
+  return user?.email?.trim() && !user.ssoId ? user : undefined
+})
 const cachedPreferences = readUserPreferences()
 const notifySettings = ref({ message: cachedPreferences.message, sound: cachedPreferences.sound, desktop: cachedPreferences.desktop })
 const privacySettings = ref({ showOnline: cachedPreferences.showOnline, allowPm: cachedPreferences.allowPm })
@@ -274,6 +286,10 @@ async function changePwd() {
   }
   await request.put('/user/password', { oldPassword: pwdForm.value.oldPwd, newPassword: pwdForm.value.newPwd })
   ElMessage.success('密码已修改')
+  clearPasswordForm()
+}
+
+function clearPasswordForm() {
   pwdForm.value = { oldPwd: '', newPwd: '', confirmPwd: '' }
 }
 
@@ -284,6 +300,11 @@ function logout() {
 </script>
 
 <style scoped>
+.password-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 .settings-page {
   display: flex;
   flex: 1;

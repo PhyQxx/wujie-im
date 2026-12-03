@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -24,6 +25,7 @@ public class AuthService {
     private JwtUtil jwtUtil;
     private BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
+    @Transactional
     public Map<String, String> register(String username, String password, String phone, String email, String nickname, String userType) {
         User exist = userMapper.selectOne(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, username)
@@ -47,9 +49,7 @@ public class AuthService {
         profile.setNickname(nickname != null ? nickname : username);
         userProfileMapper.insert(profile);
 
-        Map<String, String> result = new HashMap<>();
-        result.put("userId", String.valueOf(user.getId()));
-        return result;
+        return issueSession(user);
     }
 
     /**
@@ -89,15 +89,7 @@ public class AuthService {
         if (user.getStatus() != 1) {
             throw new RuntimeException("账号已被禁用");
         }
-        String accessToken = jwtUtil.generateAccessToken(user.getId(), user.getUsername());
-        String refreshToken = jwtUtil.generateRefreshToken(user.getId(), user.getUsername());
-        Map<String, String> result = new HashMap<>();
-        result.put("accessToken", accessToken);
-        result.put("refreshToken", refreshToken);
-        result.put("userId", String.valueOf(user.getId()));
-        result.put("username", user.getUsername());
-        result.put("role", user.getRole() != null ? user.getRole() : "USER");
-        return result;
+        return issueSession(user);
     }
 
     public Map<String, String> login(String username, String password) {
@@ -116,12 +108,13 @@ public class AuthService {
         if (user.getStatus() != 1) {
             throw new RuntimeException("账号已被禁用");
         }
-        String accessToken = jwtUtil.generateAccessToken(user.getId(), user.getUsername());
-        String refreshToken = jwtUtil.generateRefreshToken(user.getId(), user.getUsername());
+        return issueSession(user);
+    }
 
+    private Map<String, String> issueSession(User user) {
         Map<String, String> result = new HashMap<>();
-        result.put("accessToken", accessToken);
-        result.put("refreshToken", refreshToken);
+        result.put("accessToken", jwtUtil.generateAccessToken(user.getId(), user.getUsername()));
+        result.put("refreshToken", jwtUtil.generateRefreshToken(user.getId(), user.getUsername()));
         result.put("userId", String.valueOf(user.getId()));
         result.put("username", user.getUsername());
         result.put("role", user.getRole() != null ? user.getRole() : "USER");

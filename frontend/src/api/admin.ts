@@ -1,5 +1,19 @@
 import request from '@/utils/request'
 
+export type SmtpSecurity = 'STARTTLS' | 'SSL' | 'NONE'
+export type SmtpSettings = {
+  host: string
+  port: number | undefined
+  security: SmtpSecurity
+  auth: boolean
+  username: string
+  from: string
+}
+export type SmtpSettingsView = SmtpSettings & {
+  passwordConfigured: boolean
+  source: 'ADMIN' | 'UNCONFIGURED'
+}
+
 export const adminApi = {
   // 统计数据
   stats: () => request.get('/admin/stats'),
@@ -55,5 +69,10 @@ export const adminApi = {
   // 系统配置
   systemConfigs: () => request.get('/admin/system-configs'),
   updateSystemConfig: (key: string, value: string) =>
-    request.put(`/admin/system-config/${key}`, { value })
+    request.put(`/admin/system-config/${key}`, { value }),
+  smtpSettings: () => request.get('/admin/smtp'),
+  saveSmtpSettings: (settings: SmtpSettings & { password?: string }) => request.put('/admin/smtp', settings),
+  testSmtpConnection: (settings: SmtpSettings & { password?: string }) =>
+    request.post('/admin/smtp/test', settings, { timeout: 30000 }),
+  clearSmtpSettings: () => request.delete('/admin/smtp')
 }

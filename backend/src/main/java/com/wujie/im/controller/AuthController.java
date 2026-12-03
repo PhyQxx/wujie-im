@@ -1,7 +1,9 @@
 package com.wujie.im.controller;
 
 import com.wujie.im.common.Result;
+import com.wujie.im.common.RateLimit;
 import com.wujie.im.service.AuthService;
+import com.wujie.im.service.PasswordResetService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import java.util.Map;
@@ -11,6 +13,8 @@ import java.util.Map;
 public class AuthController {
     @Autowired
     private AuthService authService;
+    @Autowired
+    private PasswordResetService passwordResetService;
 
     @PostMapping("/register")
     public Result<Map<String, String>> register(@RequestBody Map<String, String> params) {
@@ -44,6 +48,21 @@ public class AuthController {
         } catch (RuntimeException e) {
             return Result.error(401, e.getMessage());
         }
+    }
+
+    @RateLimit(permits = 5)
+    @PostMapping("/password-reset/code")
+    public Result<Void> sendPasswordResetCode(@RequestBody Map<String, String> params) {
+        passwordResetService.sendCode(params.get("username"), params.get("email"));
+        return Result.success();
+    }
+
+    @RateLimit(permits = 20)
+    @PostMapping("/password-reset")
+    public Result<Void> resetPassword(@RequestBody Map<String, String> params) {
+        passwordResetService.resetPassword(params.get("username"), params.get("email"),
+                params.get("code"), params.get("newPassword"));
+        return Result.success();
     }
 
     @GetMapping("/debug-verify")

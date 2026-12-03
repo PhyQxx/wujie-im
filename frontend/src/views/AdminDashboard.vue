@@ -338,30 +338,33 @@
           <AdminAudit v-if="activeTab === 'audit'" />
 
           <!-- 系统配置 -->
-          <div v-if="activeTab === 'system'" class="admin-list">
-            <div class="admin-list-toolbar admin-list-toolbar-end">
-              <el-button :loading="listLoading.system" @click="loadSystemConfigs">刷新</el-button>
+          <div v-if="activeTab === 'system'" class="admin-list-stack">
+            <AdminSmtpSettings />
+            <div class="admin-list">
+              <div class="admin-list-toolbar admin-list-toolbar-end">
+                <el-button :loading="listLoading.system" @click="loadSystemConfigs">刷新</el-button>
+              </div>
+              <el-table class="admin-list-table" :data="systemConfigs" row-key="id" stripe scrollbar-always-on v-loading="listLoading.system" empty-text="暂无配置">
+                <el-table-column prop="configKey" label="配置项" min-width="180" show-overflow-tooltip />
+                <el-table-column prop="description" label="说明" min-width="160" />
+                <el-table-column label="配置值" width="250">
+                  <template #default="{ row: cfg }">
+                    <el-switch
+                      v-if="cfg.configValue === 'true' || cfg.configValue === 'false'"
+                      :model-value="cfg.configValue === 'true'"
+                      :aria-label="cfg.configKey"
+                      @change="(v: boolean) => updateSystemConfig(cfg.configKey, String(v))"
+                      active-text="开启" inactive-text="关闭"
+                    />
+                    <el-input v-else v-model="cfg.configValue" :aria-label="cfg.configKey">
+                      <template #append>
+                        <el-button @click="updateSystemConfig(cfg.configKey, cfg.configValue)">保存</el-button>
+                      </template>
+                    </el-input>
+                  </template>
+                </el-table-column>
+              </el-table>
             </div>
-            <el-table class="admin-list-table" :data="systemConfigs" row-key="id" stripe scrollbar-always-on v-loading="listLoading.system" empty-text="暂无配置">
-              <el-table-column prop="configKey" label="配置项" min-width="180" show-overflow-tooltip />
-              <el-table-column prop="description" label="说明" min-width="160" />
-              <el-table-column label="配置值" width="250">
-                <template #default="{ row: cfg }">
-                  <el-switch
-                    v-if="cfg.configValue === 'true' || cfg.configValue === 'false'"
-                    :model-value="cfg.configValue === 'true'"
-                    :aria-label="cfg.configKey"
-                    @change="(v: boolean) => updateSystemConfig(cfg.configKey, String(v))"
-                    active-text="开启" inactive-text="关闭"
-                  />
-                  <el-input v-else v-model="cfg.configValue" :aria-label="cfg.configKey">
-                    <template #append>
-                      <el-button @click="updateSystemConfig(cfg.configKey, cfg.configValue)">保存</el-button>
-                    </template>
-                  </el-input>
-                </template>
-              </el-table-column>
-            </el-table>
           </div>
 
           <!-- 公告管理 -->
@@ -427,6 +430,7 @@ import { useStickerStore } from '@/stores/sticker'
 import AdminAudit from '@/components/AdminAudit.vue'
 import AiUsage from '@/components/AiUsage.vue'
 import AdminAiConfig from '@/components/AdminAiConfig.vue'
+import AdminSmtpSettings from '@/components/AdminSmtpSettings.vue'
 import { ref, computed, onMounted, onUnmounted, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { TabPaneName } from 'element-plus'

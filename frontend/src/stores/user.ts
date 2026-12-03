@@ -2,28 +2,36 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { User } from '@/types'
 import request from '@/utils/request'
+import { authApi } from '@/api/auth'
 import { updatePersonalChatAccount } from '@/utils/personalChatState'
 
 export const useUserStore = defineStore('user', () => {
   const currentUser = ref<User | null>(null)
   const token = ref<string>(localStorage.getItem('accessToken') || '')
 
-  async function login(username: string, password: string) {
-    const res = await request.post('/auth/login', { username, password })
-    token.value = res.data.accessToken
-    localStorage.setItem('accessToken', res.data.accessToken)
-    localStorage.setItem('refreshToken', res.data.refreshToken)
-    localStorage.setItem('userId', String(res.data.userId))
+  function startSession(session: { accessToken: string; refreshToken: string; userId: string; role?: string }) {
+    currentUser.value = null
+    token.value = session.accessToken
+    localStorage.setItem('accessToken', session.accessToken)
+    localStorage.setItem('refreshToken', session.refreshToken)
+    localStorage.setItem('userId', String(session.userId))
     updatePersonalChatAccount()
-    const role = res.data.role || 'USER'
+    const role = session.role || 'USER'
     localStorage.setItem('userRole', role)
     localStorage.setItem('isAdmin', role === 'ADMIN' ? 'true' : 'false')
+  }
+
+  async function login(username: string, password: string) {
+    const res = await authApi.login(username, password)
+    startSession(res.data)
     await fetchCurrentUser()
     return res
   }
 
   async function register(username: string, password: string, email?: string, nickname?: string, userType?: string) {
-    return await request.post('/auth/register', { username, password, email, nickname, userType })
+    const res = await authApi.register({ username, password, email, nickname, userType })
+    startSession(res.data)
+    return res
   }
 
   async function fetchCurrentUser() {
