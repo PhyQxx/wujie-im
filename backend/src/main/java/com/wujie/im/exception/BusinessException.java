@@ -5,15 +5,20 @@ import lombok.Getter;
 @Getter
 public class BusinessException extends RuntimeException {
     private final int code;
+    private final String reason;
 
     public BusinessException(String message) {
-        super(message);
-        this.code = 500;
+        this(500, message);
     }
 
     public BusinessException(int code, String message) {
+        this(code, message, null);
+    }
+
+    public BusinessException(int code, String message, String reason) {
         super(message);
         this.code = code;
+        this.reason = reason;
     }
 
     public static BusinessException forbidden(String message) {

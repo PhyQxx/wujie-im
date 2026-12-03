@@ -49,6 +49,12 @@ jwt:
   refresh-token-validity: ${JWT_REFRESH_TOKEN_VALIDITY:604800000}
 
 wujie:
+  growth:
+    enabled: ${GROWTH_ENABLED:${DB_MIGRATIONS_ENABLED:false}}
+    frontend-uri: ${GROWTH_FRONTEND_URI:${sso.frontend-uri}}
+    verification-key: ${GROWTH_VERIFICATION_KEY:${jwt.secret}}
+    sms-url: ${GROWTH_SMS_URL:}
+    sms-token: ${GROWTH_SMS_TOKEN:}
   stickers:
     enabled: ${STICKERS_ENABLED:${DB_MIGRATIONS_ENABLED:false}}
     submissions: ${STICKER_SUBMISSIONS_ENABLED:true}

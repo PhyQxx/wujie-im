@@ -1,48 +1,55 @@
 package com.wujie.im.service.ai;
 
 import com.wujie.im.entity.AiConfig;
-import lombok.extern.slf4j.Slf4j;
+import com.wujie.im.exception.BusinessException;
+import com.wujie.im.service.growth.AiCreditRequests.Kind;
+import com.wujie.im.service.growth.AiCreditRequests.State;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import java.time.LocalDate;
-import java.util.List;
 
-@Slf4j
+import java.util.List;
+import java.util.function.LongConsumer;
+
 @Service
 public class AiService {
-    @Autowired
-    private MiniMaxService miniMaxService;
-    @Autowired
-    private GlmService glmService;
-    @Autowired
-    private DeepSeekService deepSeekService;
-    @Autowired
-    private CustomAiService customAiService;
-    @Autowired private AiUsageService usage;
+    @Autowired private MiniMaxService miniMaxService;
+    @Autowired private GlmService glmService;
+    @Autowired private DeepSeekService deepSeekService;
+    @Autowired private CustomAiService customAiService;
+    @Autowired private AiCallBilling billing;
+
     public String chatForUser(Long userId, AiConfig config, List<String> history, String input) {
-        LocalDate usageDate = usage.reserve(userId);
-        long started=System.currentTimeMillis();boolean success=false;long[] tokens={0};
-        try { String result=chat(config,history,input,value -> tokens[0]=value);success=result!=null&&!result.isBlank();return result; }
-        finally { try { usage.finish(userId,usageDate,success,tokens[0],System.currentTimeMillis()-started); } catch(Exception ignored) {} }
+        return chatForUser(userId, config, history, input, AiCallBilling.Context.forClient(Kind.CONFIG_TEST, null, null, "config")).text();
     }
 
-    public String chat(AiConfig config, List<String> history, String userMessage) {
-        return chat(config, history, userMessage, tokens -> {});
-    }
-
-    private String chat(AiConfig config, List<String> history, String userMessage, java.util.function.LongConsumer tokens) {
-        String provider = config.getProvider();
-        switch (provider) {
-            case "MINIMAX":
-                return miniMaxService.chat(config, history, userMessage, tokens);
-            case "GLM":
-                return glmService.chat(config, history, userMessage, tokens);
-            case "DEEPSEEK":
-                return deepSeekService.chat(config, history, userMessage, tokens);
-            case "CUSTOM":
-                return customAiService.chat(config, history, userMessage, tokens);
-            default:
-                throw new RuntimeException("不支持的AI提供商: " + provider);
+    public AiCallBilling.Response chatForUser(long userId, AiConfig config, List<String> history, String input,
+                                              AiCallBilling.Context context) {
+        var call = billing.start(userId, context, input);
+        var replay = call.replay();
+        if (replay != null) return replay;
+        long[] tokens = {0};
+        State state = State.FAILED;
+        String reply = null;
+        try {
+            reply = chat(config, history, input, value -> tokens[0] = value, call::dispatch);
+            if (reply == null || reply.isBlank()) throw new BusinessException(502, "模型未返回内容");
+            state = State.COMPLETED;
+            return call.response(reply, true);
+        } catch (BusinessException e) {
+            if ("AI_PROVIDER_TIMEOUT".equals(e.getReason())) state = State.TIMED_OUT;
+            throw e;
+        } finally {
+            call.finish(state, reply, tokens[0]);
         }
+    }
+
+    private String chat(AiConfig config, List<String> history, String input, LongConsumer tokens, Runnable beforeSend) {
+        return switch (config.getProvider()) {
+            case "MINIMAX" -> miniMaxService.chat(config, history, input, tokens, beforeSend);
+            case "GLM" -> glmService.chat(config, history, input, tokens, beforeSend);
+            case "DEEPSEEK" -> deepSeekService.chat(config, history, input, tokens, beforeSend);
+            case "CUSTOM" -> customAiService.chat(config, history, input, tokens, beforeSend);
+            default -> throw BusinessException.badRequest("不支持的 AI 提供商");
+        };
     }
 }

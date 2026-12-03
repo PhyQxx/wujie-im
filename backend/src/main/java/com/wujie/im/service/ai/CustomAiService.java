@@ -24,6 +24,11 @@ public class CustomAiService {
     }
 
     public String chat(AiConfig config, List<String> history, String userMessage, java.util.function.LongConsumer tokens) {
+        return chat(config, history, userMessage, tokens, () -> {});
+    }
+
+    public String chat(AiConfig config, List<String> history, String userMessage, java.util.function.LongConsumer tokens,
+                       Runnable beforeSend) {
         try {
             String targetUrl = config.getApiUrl();
             if (targetUrl == null || targetUrl.isBlank()) {
@@ -83,6 +88,8 @@ public class CustomAiService {
             body.put("messages", messages);
 
             String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(body);
+            conn.setInstanceFollowRedirects(false);
+            beforeSend.run();
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(json.getBytes(StandardCharsets.UTF_8));
             }
@@ -103,6 +110,9 @@ public class CustomAiService {
         } catch (Exception e) {
             log.error("Custom AI service error", e);
             if (e instanceof com.wujie.im.exception.BusinessException business) throw business;
+            if (e instanceof java.net.SocketTimeoutException) {
+                throw new com.wujie.im.exception.BusinessException(502, "模型服务连接超时", "AI_PROVIDER_TIMEOUT");
+            }
             throw new com.wujie.im.exception.BusinessException(502, "模型服务连接异常或超时，请检查配置后重试");
         }
     }

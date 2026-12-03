@@ -14,6 +14,7 @@ export const adminSections = [
     icon: User,
     tabs: [
       { name: 'users', label: '用户管理' },
+      { name: 'registrations', label: '注册与邀请' },
       { name: 'groups', label: '群组管理' }
     ]
   },

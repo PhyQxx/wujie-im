@@ -22,7 +22,7 @@ class MigrationTest {
   dbTemplate.update("INSERT INTO message(id,content_type,content,meta) VALUES(1,'FILE',?,?)",
           "https://example.invalid/test", "{\"filename\":\"旧附件.pdf\",\"size\":128}");
   var flyway=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load();
-  assertEquals(3,flyway.migrate().migrationsExecuted);
+  assertEquals(5,flyway.migrate().migrationsExecuted);
   assertEquals(0,dbTemplate.queryForObject("SELECT COUNT(*) FROM sticker_pack",Integer.class));
   assertEquals(0,flyway.migrate().migrationsExecuted);
   var attachments=new DesktopAttachmentService(dbTemplate,new ObjectMapper(),null,null,"unused", 1024);

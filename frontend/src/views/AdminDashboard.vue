@@ -101,6 +101,7 @@
             <div class="admin-list-toolbar">
               <el-input v-model="userSearch" class="admin-list-search" aria-label="搜索用户" placeholder="搜索用户名或手机号" :prefix-icon="Search" clearable @change="loadUsers" />
               <div class="admin-list-controls">
+                <el-button v-if="growthEnabled" @click="switchTab('registrations')">注册与邀请记录</el-button>
                 <el-button type="danger" plain :disabled="!selectedUserIds.length" @click="batchDeleteUsers">批量删除 ({{ selectedUserIds.length }})</el-button>
                 <el-button type="primary" @click="openCreateUserDialog">创建用户</el-button>
               </div>
@@ -335,6 +336,7 @@
           <StickerModeration v-if="activeTab === 'stickers'" />
           <AdminAiConfig v-if="activeTab === 'ai'" :configs="aiConfigs" :loading="listLoading.ai" @refresh="loadAiConfigs" />
           <AiUsage v-if="activeTab === 'ai-usage'" />
+          <AdminRegistrations v-if="activeTab === 'registrations'" />
           <AdminAudit v-if="activeTab === 'audit'" />
 
           <!-- 系统配置 -->
@@ -429,6 +431,8 @@ import StickerModeration from '@/views/StickerModeration.vue'
 import { useStickerStore } from '@/stores/sticker'
 import AdminAudit from '@/components/AdminAudit.vue'
 import AiUsage from '@/components/AiUsage.vue'
+import AdminRegistrations from '@/components/AdminRegistrations.vue'
+import { growthApi } from '@/api/growth'
 import AdminAiConfig from '@/components/AdminAiConfig.vue'
 import AdminSmtpSettings from '@/components/AdminSmtpSettings.vue'
 import { ref, computed, onMounted, onUnmounted, reactive, watch } from 'vue'
@@ -458,11 +462,15 @@ const listLoading = reactive({
 })
 
 // 从路由 meta 读取当前 tab
+const growthEnabled = ref(false)
+onMounted(async () => {
+  try { growthEnabled.value = (await growthApi.available()).data === true } catch { /* 保留已有管理页面 */ }
+})
 const activeTab = computed(() => (route.meta.adminTab as string) || 'stats')
 const adminSection = computed(() => getAdminSection(activeTab.value) ?? adminSections[0])
 const visibleTabs = computed(() => adminSection.value.tabs.filter(tab => tab.name === 'stickers'
   ? activeTab.value === 'stickers' || stickers.canManageStickers
-  : isAdmin
+  : isAdmin && (tab.name !== 'registrations' || growthEnabled.value)
 ))
 
 function switchTab(tab: TabPaneName) {

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { ref, nextTick, watch } from 'vue'
 import { conversationPreference, messageWasDeleted, syncPersonalChatState } from '@/utils/personalChatState'
 import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
@@ -35,6 +35,14 @@ export const useMessageStore = defineStore('message', () => {
         const id = conversations.currentConversation?.id
         if (id) await fetchMessages(id)
       } catch { /* request layer displays errors; retry on next connection */ }
+    })
+    wsClient.on('ai_credit_required', () => {
+      void ElMessageBox.confirm('AI 额度已用完，可以签到或完成任务获取额度。', 'AI 额度', {
+        confirmButtonText: '查看额度', cancelButtonText: '关闭'
+      }).then(async () => {
+        const { default: router } = await import('@/router')
+        await router.push({ name: 'Settings', query: { section: 'ai-credits' } })
+      }).catch(() => {})
     })
     wsClient.on('ai_delta', (data: any) => {
       if (Number(useConversationStore().currentConversation?.id) !== Number(data.conversationId)) return

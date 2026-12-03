@@ -176,7 +176,18 @@ MIT
 
 通知与隐私偏好也保存在 Redis，管理接口操作日志保留最近 1000 条。生产环境应启用 Redis 持久化与备份。
 
-AI 私聊支持 SSE 流式显示和停止生成。AI 每日请求额度默认 200 次（包含私聊、群聊和配置测试），可通过 `wujie.ai.daily-request-limit` 或后台额度入口调整；额度与当日指标保存在 Redis。Token 仅统计模型返回的 usage，不等同于供应商账单。群聊当前仍使用完整回复。
+AI 私聊支持 SSE 流式显示和停止生成。启用邀请与 AI 余额功能后，注册、签到、任务与邀请奖励进入同一个 MySQL 余额，AI 请求按次扣减。Redis 继续保存每天的用量指标。功能关闭时继续使用部署中的每日上限设置，默认 200 次。群聊使用完整回复。
+
+### 邀请注册、任务与 AI 余额
+
+产品规则、数据和接口见 [详细设计](docs/invite-and-ai-credit-design.md)。用户在「设置 → AI 额度」签到和领取任务奖励，在「设置 → 邀请好友」获取注册链接。后台通过「用户与群组 → 注册与邀请」查归因，通过「机器人与 AI → AI 用量与额度」查流水、调整额度、配置奖励及处理失败事件。
+
+- 先应用 Flyway V6 及 V7，再统一切换所有实例。 `GROWTH_ENABLED` 默认随 `DB_MIGRATIONS_ENABLED` 启用，也可显式指定。V7 检查普通账号的活跃用户名唯一性。已有重名时核对迁移错误给出的账号和排序规则，再处理重名。
+- `GROWTH_FRONTEND_URI` 设置为用户可访问的前端基址，默认沿用 `SSO_FRONTEND_URI`。反向代理需支持前端注册路由及现有 pnkx 回调路径，并覆盖来自外网的转发 IP 头。
+- 邮箱验证码使用管理后台「系统配置」中的 SMTP 设置。验证通道只展示已配置项。
+- 手机验证码使用 `GROWTH_SMS_URL` 指定部署方的 HTTPS 短信网关，并用 `GROWTH_SMS_TOKEN` 发送 Bearer Token。网关接收 JSON 字段 `phone`（E.164）、`code`（六位数字字符串）和 `purpose=INVITE_ACTIVATION`，接受发送时返回 2xx。短信模板及供应商由网关配置。
+- 生产环境给 `GROWTH_VERIFICATION_KEY` 设置独立高熵密钥并备份。所有实例使用同一个稳定值，以便历史验证身份继续可去重。切换异常时保留余额账本，先停止相关入口的写入并排查，再恢复同一模式。
+- 额度和邀请事务专项可用临时 `wujie_growth_test` 数据库运行 `GrowthTransactionsTest`。设置 `WUJIE_GROWTH_TEST_MYSQL_URL` 为临时库 JDBC 地址。
 
 ### 本地验收
 

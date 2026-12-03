@@ -94,6 +94,8 @@
           </div>
         </template>
       </div>
+      <router-link v-if="creditRequired && !message.recall" class="credit-link"
+        :to="{ name: 'Settings', query: { section: 'ai-credits' } }">签到或做任务获取额度</router-link>
       <!-- 回复引用内容 -->
       <div v-if="message.replyId" class="reply-quote">
         <span class="reply-arrow">↳</span> {{ message.replyContent || '引用消息不存在' }}
@@ -124,6 +126,7 @@
 </template>
 
 <script setup lang="ts">
+import { actionId } from '@/api/growth'
 import StickerChatMessage from './sticker/StickerChatMessage.vue'
 import { useRouter } from 'vue-router'
 import { safeHtml } from '@/utils/safeHtml'
@@ -227,7 +230,7 @@ const forwarding = ref(false)
 async function regenerate() {
   if(regenerating.value)return
   regenerating.value=true;messageStore.isRobotTyping=true
-  try { await request.post(`/robot/regenerate/${conversationStore.currentConversation?.id}`) }
+  try { await request.post(`/robot/regenerate/${conversationStore.currentConversation?.id}`, undefined, { headers: { "Idempotency-Key": actionId() } }) }
   catch { messageStore.isRobotTyping=false }
   finally { regenerating.value=false }
 }
@@ -267,6 +270,7 @@ async function forwardMessage() {
 
 const showSenderName = computed(() => !props.isMine && props.message.senderName)
 const senderName = computed(() => props.message.senderName || '用户')
+const creditRequired = computed(() => props.message.contentType === 'AI' && messageMeta.value?.aiErrorReason === 'AI_CREDIT_INSUFFICIENT')
 const isAiMessage = computed(() => props.message.contentType === 'AI')
 
 const isForwarded = computed(() => {
@@ -473,6 +477,7 @@ const avatarStyle = computed(() => {
 </script>
 
 <style scoped>
+.credit-link { display: inline-block; padding: 3px 0; color: var(--primary, #4f46e5); font-size: 13px; }
 .message-selection { align-self:flex-start; margin-top:9px; accent-color:var(--primary,#4f46e5) }
 .managed-asset { display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:5px 0; overflow-wrap:anywhere }
 .managed-preview { display:block; max-width:100%; max-height:65vh; margin:auto }

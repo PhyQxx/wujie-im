@@ -18,9 +18,10 @@ import java.util.stream.Collectors;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
-    public Result<Void> handleBusinessException(BusinessException e) {
+    public Result<?> handleBusinessException(BusinessException e) {
         log.warn("Business exception: code={}, message={}", e.getCode(), e.getMessage());
-        return Result.error(e.getCode(), e.getMessage());
+        return e.getReason() == null ? Result.error(e.getCode(), e.getMessage())
+                : new Result<>(e.getCode(), e.getMessage(), java.util.Map.of("reason", e.getReason()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

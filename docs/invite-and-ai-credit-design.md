@@ -42,11 +42,11 @@
 
 ### 3.1 链接和注册
 
-1. 邀请码由服务端生成至少 128 位随机值，以 URL 安全格式编码。正常账号首次主动生成专属链接，之后保有一个当前码，链接长期有效，直到重置或账号停用。生成和重置在同一账号行锁内执行。使用配置的前端基址生成链接。公开预览仅返回可用状态和邀请人昵称。
+1. 邀请码由服务端生成至少 128 位随机值，以 URL 安全格式编码。正常账号首次主动生成专属链接，之后保有一个当前码，链接长期有效，重置后旧码失效，账号停用期间暂停使用。生成和重置在同一账号行锁内执行。使用配置的前端基址生成链接。公开预览仅返回可用状态和邀请人昵称。
 2. 服务端以**首次建号请求提交的有效邀请码**确定归因。重新打开链接或修改客户端参数只影响尚未提交的注册表单。已有账号凭密码或 pnkx 登录时，沿用原账号的注册来源。
 3. 本地注册请求携带可选 `inviteCode`。无值代表明确走普通注册；有值时在创建事务内重新检查邀请码版本和邀请人状态，失效返回 `INVITE_INVALID`。有效邀请记录、用户、用户资料、新人赠送及其流水一起提交，成功响应沿用当前会话字段。
 4. pnkx 授权开始时校验邀请并保存到服务端 OIDC `state` 上下文，使用短期、一次性且绑定发起浏览器的状态。回调原子消费 `state`，用可信 `sub` 查账号。已有账号按原流程登录，首次建号调用共享创建流程；链接中途失效时提示重新发起注册或统一登录。浏览器回调参数中传递的邀请人 ID 仅作为普通输入丢弃，邀请人由服务端查码得出。
-5. SSO 建号并发使用现有 `sso_id` 唯一索引。重复键时回滚创建事务，再查现有账号并按登录继续。普通注册沿用活跃用户名唯一语义，新增仅对未逻辑删除的账号生成用户名值的可空列，并建立唯一索引。迁移前以部署库实际排序规则扫描未删除账号的同名记录。发现存量冲突时报告待处理账号，由部署方处理后再应用约束。
+5. SSO 建号并发使用现有 `sso_id` 唯一索引。重复键时回滚创建事务，再查现有账号并按登录继续。普通注册沿用活跃用户名唯一语义，新增仅对未逻辑删除的非机器人账号生成用户名值的可空列，并建立唯一索引。迁移前以部署库实际排序规则扫描未删除账号的同名记录。发现存量冲突时报告待处理账号，由部署方处理后再应用约束。
 
 已归因记录继续引用注册时使用的邀请码版本。重置链接、停用或删号只影响分享能力、新注册和待结算资格。涉及删除的后台列表使用已删除标记和历史账号 ID，历史流水按现有审计权限可查。
 
@@ -125,6 +125,7 @@
 | `ai_credit_account` | `user_id`、`balance` | PK `user_id`；`balance >= 0`，不存在的账户按零处理，首次变动时幂等创建 |
 | `ai_credit_ledger` | `id`、`user_id`、`type`、`biz_key`、`delta`、`balance_after`、`policy_id`、`actor_user_id`、`reason` | PK `id`；唯一 `(type, biz_key)`；索引 `(user_id, id)`、`(type, created_at, id)`；流水按写入顺序只追加 |
 | `ai_credit_request` | `id`、`user_id`、`kind`、`request_key`、`input_digest`、`source_message_id`、`reply_message_id`、`state`、`reason`、`reserved_at`、`dispatching_at`、`finished_at` | PK `id`；唯一 `(user_id, kind, request_key)`；索引 `(state, updated_at)`；回复消息 ID 用于核对有效对话 |
+| `ai_credit_review` | `request_id`、`operator_id`、`sent`、`reason`、`created_at` | PK `request_id`，记录结果未知请求的人工核对结论 |
 | `reward_checkin` | `user_id`、`sign_date`、`week_start`、`policy_id`、`ledger_id` | PK `(user_id, sign_date)`；索引 `(user_id, week_start)`，`ledger_id` 唯一 |
 | `reward_task_progress` | `user_id`、`task_key`、`period_start`、`policy_id`、`progress`、`claimed_at`、`ledger_id` | PK `(user_id, task_key, period_start)`；可空 `ledger_id` 唯一；任务目标和金额由 `policy_id` 确定 |
 | `reward_valid_ai_chat` | `ai_request_id`、`user_id`、`source_message_id`、`reply_message_id`、`completed_at` | PK `ai_request_id`；源消息 ID、回复消息 ID 各自唯一；索引 `(user_id, completed_at, ai_request_id)` |
@@ -172,6 +173,9 @@ JSON 沿用 `Result<T>` 的 `code`、`msg`、`data`。业务错误可在 `data.r
 | `POST /api/admin/ai-credits/users/{userId}/adjustments` | 请求 `requestId`、`delta`、`reason`；返回 `ledgerId` 和余额，减后余额须大于等于零 |
 | `GET /api/admin/reward-policies` | 当前、待生效版本和可分页历史 |
 | `PUT /api/admin/reward-policies/{scope}` | 请求 `expectedVersion`、`values`、`reason`；返回 `versionId` 和 `effectiveAt` |
+| `GET /api/admin/growth/recovery` | 返回结果未知的 AI 请求与待人工重试的事件 |
+| `POST /api/admin/growth/ai-requests/{id}/reconcile` | 请求 `sent`、`reason`。确认未发送时原子退回额度，保留依据 |
+| `POST /api/admin/growth/events/{id}/retry` | 重新排队已失败事件，沿用原有业务键 |
 
 `activation` 返回当前账号的 `status`、`verificationCompleted`、`firstAiCompleted` 和 `availableVerificationChannels`。同一验证入口只允许请求者操作自己的邀请记录。所有 `/api/admin/**` 继续要求有效管理员身份，额度和邀请写操作还应验证账号当前为启用状态。后台对来源和邀请人查询按索引分页并批量获取资料。
 
@@ -193,7 +197,7 @@ JSON 沿用 `Result<T>` 的 `code`、`msg`、`data`。业务错误可在 `data.r
 
 | 阶段 | 改动落点 | 可验收结果 |
 | --- | --- | --- |
-| 1. 迁移和账本 | 按下一可用 Flyway 版本新增表、约束和默认配置；当前仓库编号到 V5。接入 `AuthService`、`AiService`、`StreamingAiService` | 新人只发一次，余额原子扣减和失败恢复可核对 |
+| 1. 迁移和账本 | 按下一可用 Flyway 版本新增表、约束和默认配置；余额与奖励表为 V6，活跃用户名唯一约束为 V7。接入 `AuthService`、`AiService`、`StreamingAiService` | 新人只发一次，余额原子扣减和失败恢复可核对 |
 | 2. 签到任务和后台 | 新增用户额度及奖励配置 API；改 `Settings.vue`、现有后台 `AiUsage.vue` 和 `AdminDashboard.vue`；接入 `MessageService`、`RobotMessageHandler`、`RobotController` | 签到到账、日周任务可领，配置按时间生效，管理员可审计 |
 | 3. 邀请和验证 | 扩展 `AuthController`、`SsoAuthController`、`SsoOidcService`、`Register.vue` 及 `user` store；接入邮件、短信和结算任务 | 本地与 pnkx 都能归因，验证和首次对话齐备后按原周发奖 |
 | 4. 切换 | 在隔离库执行迁移、全链路回归和并发测试，完成 SMTP、短信及生产基址检查后部署 | 所有实例同时进入余额模式，后台与用户端显示同一套规则 |

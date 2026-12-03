@@ -71,6 +71,12 @@ public class AiUsageService {
         return date;
     }
 
+    public LocalDate recordRequest(long userId) {
+        LocalDate date = LocalDate.now(USAGE_ZONE);
+        add(new UsageKey(date, userId).prefix() + "requests", 1);
+        return date;
+    }
+
     public void finish(long userId, LocalDate date, boolean success, long tokens, long millis) {
         String prefix = new UsageKey(date, userId).prefix();
         add(prefix + (success ? "success" : "failures"), 1);

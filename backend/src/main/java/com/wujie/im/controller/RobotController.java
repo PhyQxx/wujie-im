@@ -25,6 +25,7 @@ public class RobotController {
     @Autowired private com.wujie.im.service.RobotMessageHandler robotMessages;
     @Autowired
     private com.wujie.im.service.ai.StreamingAiService streamingAiService;
+    @Autowired private com.wujie.im.service.growth.GrowthSettings growth;
 
     @PostMapping("/regenerate/{conversationId}")
     public Result<Void> regenerate(@PathVariable Long conversationId, jakarta.servlet.http.HttpServletRequest request) {
@@ -37,7 +38,13 @@ public class RobotController {
         for (int i=history.size()-1;i>=0;i--) {
             var message=history.get(i);
             if (userId.equals(message.getSenderId())) {
-                robotMessages.handlePrivateChat(conversation.getTypeId(),userId,message.getContent());
+                if (growth != null && growth.enabled()) {
+                    var context = com.wujie.im.service.ai.AiCallBilling.Context.forClient(
+                            com.wujie.im.service.growth.AiCreditRequests.Kind.REGENERATE,
+                            request.getHeader("Idempotency-Key"), message.getId(), conversationId.toString());
+                    messages.enqueueRobotReply("REGENERATE", message.getId(), conversation.getTypeId(), 0, true,
+                            userId + ":" + context.key());
+                } else robotMessages.handlePrivateChat(conversation.getTypeId(),userId,message.getContent());
                 return Result.success();
             }
         }
@@ -146,7 +153,9 @@ public class RobotController {
             if (config == null) return Result.error("机器人未配置AI");
             @SuppressWarnings("unchecked")
             List<String> history = (List<String>) params.getOrDefault("history", new ArrayList<>());
-            reply = aiService.chatForUser(currentUserId(request), config, history, content);
+            reply = aiService.chatForUser(currentUserId(request), config, history, content,
+                    com.wujie.im.service.ai.AiCallBilling.Context.forClient(com.wujie.im.service.growth.AiCreditRequests.Kind.CONFIG_TEST,
+                            request.getHeader("Idempotency-Key"), null, "robot:" + robotId)).text();
         }
 
         Map<String, String> result = new HashMap<>();

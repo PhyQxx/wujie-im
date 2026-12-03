@@ -28,8 +28,8 @@ export const useUserStore = defineStore('user', () => {
     return res
   }
 
-  async function register(username: string, password: string, email?: string, nickname?: string, userType?: string) {
-    const res = await authApi.register({ username, password, email, nickname, userType })
+  async function register(username: string, password: string, email?: string, nickname?: string, userType?: string, inviteCode?: string) {
+    const res = await authApi.register({ username, password, email, nickname, userType, inviteCode })
     startSession(res.data)
     return res
   }

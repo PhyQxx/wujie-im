@@ -48,30 +48,39 @@ public class SsoOidcService {
                 && clientSecret != null && !clientSecret.isBlank();
     }
 
-    public String buildAuthorizeUrl(String redirectUri) {
-        String state = java.util.UUID.randomUUID().toString().replace("-", "");
-        redisTemplate.opsForValue().set(STATE_KEY + state, "1", STATE_TTL);
-        return UriComponentsBuilder.fromHttpUrl(issuer + "/oauth2/authorize")
+    public record Authorization(String url, String state, String binding) {}
+    public record State(String inviteCode) {}
+
+    private static final org.springframework.data.redis.core.script.DefaultRedisScript<String> CONSUME =
+            new org.springframework.data.redis.core.script.DefaultRedisScript<>("""
+                    local value=redis.call('GET',KEYS[1])
+                    if not value or string.sub(value,1,33)~=ARGV[1]..':' then return nil end
+                    redis.call('DEL',KEYS[1])
+                    return string.sub(value,34)
+                    """, String.class);
+
+    public Authorization begin(String redirectUri, String inviteCode) {
+        String state = nonce();
+        String binding = nonce();
+        redisTemplate.opsForValue().set(STATE_KEY + state, binding + ":" + (inviteCode == null ? "" : inviteCode), STATE_TTL);
+        String url = UriComponentsBuilder.fromHttpUrl(issuer + "/oauth2/authorize")
                 .queryParam("response_type", "code")
                 .queryParam("client_id", clientId)
                 .queryParam("redirect_uri", redirectUri)
                 .queryParam("scope", "openid profile")
                 .queryParam("state", state)
-                .encode()
-                .build().toUriString();
+                .encode().build().toUriString();
+        return new Authorization(url, state, binding);
     }
 
-    public boolean consumeState(String state) {
-        if (state == null || state.isBlank()) {
-            return false;
-        }
-        String key = STATE_KEY + state;
-        if (redisTemplate.opsForValue().get(key) == null) {
-            return false;
-        }
-        redisTemplate.delete(key);
-        return true;
+    public State consumeState(String state, String binding) {
+        if (!validNonce(state) || !validNonce(binding)) return null;
+        String invite = redisTemplate.execute(CONSUME, List.of(STATE_KEY + state), binding);
+        return invite == null ? null : new State(invite.isEmpty() ? null : invite);
     }
+
+    private static String nonce() { return java.util.UUID.randomUUID().toString().replace("-", ""); }
+    public static boolean validNonce(String value) { return value != null && value.matches("[0-9a-f]{32}"); }
 
     /**
      * 授权码换 userinfo（服务端 Basic 认证 → access token → userinfo）

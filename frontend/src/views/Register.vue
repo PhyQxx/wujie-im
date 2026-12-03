@@ -20,6 +20,13 @@
           <h2>创建账号 🚀</h2>
           <p>填写以下信息完成注册</p>
 
+          <el-alert v-if="inviter" :title="`${inviter} 邀请你加入无界 IM`" type="info" :closable="false" show-icon />
+          <div v-if="invalidInvite" style="margin-bottom: 12px">
+            <el-alert title="邀请链接已失效" type="warning" :closable="false" show-icon />
+            <el-button link type="primary" @click="continueDirect">继续普通注册</el-button>
+          </div>
+          <el-button v-if="ssoEnabled" :disabled="checkingInvite || invalidInvite" @click="startSso"
+            style="margin: 8px 0 12px">使用 pnkx 账号继续</el-button>
           <el-form ref="formRef" :model="form" :rules="rules" @submit.prevent="handleRegister">
             <div class="form-row">
               <el-form-item prop="username" class="form-group">
@@ -87,7 +94,7 @@
             </div>
 
             <el-form-item>
-              <button type="submit" class="btn-primary" :disabled="loading">
+              <button type="submit" class="btn-primary" :disabled="loading || checkingInvite || invalidInvite">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
                 {{ loading ? '注册中…' : '立即注册' }}
               </button>
@@ -104,12 +111,50 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { growthApi } from '@/api/growth'
 import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
+const route = useRoute()
+const invite = computed(() => typeof route.query.invite === 'string' ? route.query.invite : '')
+const inviter = ref('')
+const invalidInvite = ref(false)
+const checkingInvite = ref(false)
+const ssoEnabled = ref(false)
+
+watch(invite, async value => {
+  inviter.value = ''
+  invalidInvite.value = false
+  checkingInvite.value = !!value
+  if (!value) return
+  try {
+    const { data } = await growthApi.preview(value)
+    if (invite.value !== value) return
+    inviter.value = data.inviterNickname || ''
+    invalidInvite.value = data.status !== 'VALID'
+  } catch {
+    if (invite.value === value) invalidInvite.value = true
+  } finally { if (invite.value === value) checkingInvite.value = false }
+}, { immediate: true })
+
+onMounted(async () => {
+  try { ssoEnabled.value = (await growthApi.ssoAvailable()).data === true } catch { /* 保留本地注册 */ }
+})
+
+async function continueDirect() {
+  const query = { ...route.query }
+  delete query.invite
+  await router.replace({ name: 'Register', query })
+}
+
+function startSso() {
+  if (invalidInvite.value || checkingInvite.value) return
+  const suffix = invite.value ? '?inviteCode=' + encodeURIComponent(invite.value) : ''
+  window.location.href = '/api/auth/sso/login' + suffix
+}
 const userStore = useUserStore()
 const formRef = ref()
 const loading = ref(false)
@@ -172,7 +217,7 @@ const rules = {
 }
 
 async function handleRegister() {
-  if (loading.value) return
+  if (loading.value || checkingInvite.value || invalidInvite.value) return
   if (!form.value.agreeTerms) {
     ElMessage.warning('请阅读并同意用户协议和隐私政策')
     return
@@ -181,11 +226,11 @@ async function handleRegister() {
   try {
     const valid = await formRef.value?.validate().catch(() => false)
     if (!valid) return
-    await userStore.register(form.value.username, form.value.password, form.value.email, form.value.nickname, form.value.userType)
+    await userStore.register(form.value.username, form.value.password, form.value.email, form.value.nickname, form.value.userType, invite.value || undefined)
     ElMessage.success('注册成功')
     await router.replace('/')
-  } catch (_e) {
-    // handled by interceptor
+  } catch (error: any) {
+    if (error?.data?.reason === 'INVITE_INVALID') invalidInvite.value = true
   } finally {
     loading.value = false
   }

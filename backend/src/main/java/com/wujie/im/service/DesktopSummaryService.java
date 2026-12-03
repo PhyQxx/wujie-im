@@ -66,6 +66,10 @@ public class DesktopSummaryService {
     }
 
     public Summary summarize(long user, long id, int hours, int limit, long anchor) {
+        return summarize(user, id, hours, limit, anchor, null);
+    }
+
+    public Summary summarize(long user, long id, int hours, int limit, long anchor, String requestId) {
         Conversation c = requireGroup(user, id);
         AiConfig config = configured();
         if (config == null || !enabled(c)) throw BusinessException.forbidden("该群未开启小结");
@@ -83,7 +87,9 @@ public class DesktopSummaryService {
             包含 points、decisions、open 三个数组。每项为 {"text":"中文短句","citations":["消息id"]}。
             仅使用给定 ID，事实不足时留空。
             """);
-        String response = ai.chatForUser(user, config, List.of(), items.toString());
+        String response = ai.chatForUser(user, config, List.of(), items.toString(),
+                com.wujie.im.service.ai.AiCallBilling.Context.forClient(com.wujie.im.service.growth.AiCreditRequests.Kind.SUMMARY,
+                        requestId, null, id + ":" + hours + ":" + limit + ":" + anchor)).text();
         if (requireGroup(user, id).historyCutoff() != c.historyCutoff()) {
             throw BusinessException.forbidden("聊天记录已删除");
         }

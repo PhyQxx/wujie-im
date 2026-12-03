@@ -24,6 +24,11 @@ public class GlmService {
     }
 
     public String chat(AiConfig config, List<String> history, String userMessage, java.util.function.LongConsumer tokens) {
+        return chat(config, history, userMessage, tokens, () -> {});
+    }
+
+    public String chat(AiConfig config, List<String> history, String userMessage, java.util.function.LongConsumer tokens,
+                       Runnable beforeSend) {
         String targetUrl = (config.getApiUrl() != null && !config.getApiUrl().isBlank()) ? config.getApiUrl() : apiUrl;
         targetUrl = chatCompletionUrl(targetUrl);
         log.info("[GLM Request] targetUrl: {}, model: {}", targetUrl, config.getModel());
@@ -70,6 +75,8 @@ public class GlmService {
             body.put("messages", messages);
 
             String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(body);
+            conn.setInstanceFollowRedirects(false);
+            beforeSend.run();
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(json.getBytes(StandardCharsets.UTF_8));
             }
@@ -90,6 +97,9 @@ public class GlmService {
         } catch (Exception e) {
             log.error("GLM API error", e);
             if (e instanceof com.wujie.im.exception.BusinessException business) throw business;
+            if (e instanceof java.net.SocketTimeoutException) {
+                throw new com.wujie.im.exception.BusinessException(502, "模型服务连接超时", "AI_PROVIDER_TIMEOUT");
+            }
             throw new com.wujie.im.exception.BusinessException(502, "模型服务连接异常或超时，请检查配置后重试");
         }
     }

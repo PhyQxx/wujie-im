@@ -79,6 +79,7 @@ public class DesktopWorkflowController {
 
     @PostMapping("/summary/{id}")
     public Result<DesktopSummaryService.Summary> summary(@PathVariable long id, @RequestBody SummaryInput body, HttpServletRequest request) {
-        return Result.success(summaries.summarize(DesktopController.user(request), id, body.hours(), body.limit(), body.anchor()));
+        return Result.success(summaries.summarize(DesktopController.user(request), id, body.hours(), body.limit(), body.anchor(),
+                request.getHeader("Idempotency-Key")));
     }
 }

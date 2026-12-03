@@ -55,6 +55,8 @@ public class AdminController {
     @Autowired
     private org.redisson.api.RedissonClient redissonClient;
     
+    @Autowired private com.wujie.im.service.growth.GrowthSettings growth;
+
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
     @GetMapping("/ai-usage")
@@ -73,11 +75,13 @@ public class AdminController {
 
     @GetMapping("/ai-quota/{userId}")
     public Result<Long> getAiQuota(@PathVariable Long userId) {
+        if (growth != null && growth.enabled()) return Result.error(409, "请使用 AI 余额调整");
         return Result.success(aiUsage.limit(userId));
     }
 
     @PutMapping("/ai-quota/{userId}")
     public Result<Void> aiQuota(@PathVariable Long userId, @RequestBody java.util.Map<String,Long> body) {
+        if (growth != null && growth.enabled()) return Result.error(409, "请使用 AI 余额调整");
         if(body.get("limit")==null) return Result.error("请填写额度");
         aiUsage.setLimit(userId,body.get("limit"));return Result.success();
     }
@@ -383,7 +387,9 @@ public class AdminController {
                 || config.getApiKey() == null || config.getApiKey().isBlank()) {
             return Result.error("请填写提供商、模型和 API Key");
         }
-        return Result.success(aiService.chatForUser((Long)request.getAttribute("userId"), config, List.of(), "请简短回复：连接正常"));
+        return Result.success(aiService.chatForUser((Long)request.getAttribute("userId"), config, List.of(), "请简短回复：连接正常",
+                com.wujie.im.service.ai.AiCallBilling.Context.forClient(com.wujie.im.service.growth.AiCreditRequests.Kind.CONFIG_TEST,
+                        request.getHeader("Idempotency-Key"), null, "admin:" + config.getProvider() + ":" + config.getApiUrl() + ":" + config.getModel())).text());
     }
 
     @PostMapping("/ai-config")

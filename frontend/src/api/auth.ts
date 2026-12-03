@@ -4,7 +4,7 @@ export const authApi = {
   login: (username: string, password: string) =>
     request.post('/auth/login', { username, password }),
 
-  register: (data: { username: string; password: string; phone?: string; email?: string; nickname?: string; userType?: string }) =>
+  register: (data: { username: string; password: string; phone?: string; email?: string; nickname?: string; userType?: string; inviteCode?: string }) =>
     request.post('/auth/register', data),
 
   sendPasswordResetCode: (username: string, email: string) =>

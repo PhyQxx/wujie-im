@@ -55,6 +55,9 @@
         <button class="btn-primary" @click="saveProfile">保存</button>
       </div>
 
+      <AiCreditsPanel v-else-if="activeSetting === 'ai-credits'" :key="userStore.token" />
+      <InvitationsPanel v-else-if="activeSetting === 'invitations'" :key="userStore.token" />
+
       <!-- 账号安全 -->
       <div v-else-if="activeSetting === 'security'" class="settings-panel">
         <h3 class="panel-title">账号安全</h3>
@@ -184,6 +187,9 @@
 </template>
 
 <script setup lang="ts">
+import AiCreditsPanel from '@/components/AiCreditsPanel.vue'
+import InvitationsPanel from '@/components/InvitationsPanel.vue'
+import { growthApi } from '@/api/growth'
 import { computed, ref, onMounted, watch } from 'vue'
 import { Brush, Shop, Star as StarIcon } from '@element-plus/icons-vue'
 import SavedMessages from '@/components/SavedMessages.vue'
@@ -232,12 +238,18 @@ watch([notifySettings, privacySettings], () => {
 }, { deep: true })
 const githubInfo = ref<{ stargazers_count: number; forks_count: number; open_issues_count: number } | null>(null)
 
+const growthEnabled = ref(false)
+onMounted(async () => {
+  try { growthEnabled.value = (await growthApi.available()).data === true } catch { /* 保留已有设置 */ }
+})
+
 const settingsItems = computed(() => [
   { key: 'profile', label: '个人资料', icon: '👤' },
   { key: 'security', label: '账号安全', icon: '🔒' },
   { key: 'notification', label: '消息通知', icon: '🔔' },
   { key: 'privacy', label: '隐私设置', icon: '🛡️' },
   { key: 'saved', label: '收藏待办' },
+  ...(growthEnabled.value ? [{ key: 'ai-credits', label: 'AI 额度', icon: '✦' }, { key: 'invitations', label: '邀请好友', icon: '↗' }] : []),
   ...(stickers.availability?.enabled ? [{ key: 'sticker-market', label: '表情商城' }] : []),
   ...(stickers.availability?.enabled && stickers.availability.submissions ? [{ key: 'sticker-studio', label: '创作台' }] : []),
   { key: 'about', label: '关于無界', icon: 'ℹ️' },

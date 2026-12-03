@@ -1,3 +1,4 @@
+import { actionId } from '@/api/growth'
 import request from '@/utils/request'
 
 export type SmtpSecurity = 'STARTTLS' | 'SSL' | 'NONE'
@@ -62,7 +63,7 @@ export const adminApi = {
   // AI配置
   aiConfigs: (robotId?: number) =>
     request.get('/admin/ai-config', { params: robotId ? { robotId } : {} }),
-  testAiConfig: (config: any) => request.post('/admin/ai-config/test', config, { timeout: 90000 }),
+  testAiConfig: (config: any) => request.post('/admin/ai-config/test', config, { timeout: 90000, headers: { 'Idempotency-Key': actionId() } }),
   saveAiConfig: (config: any) => request.post('/admin/ai-config', config),
   deleteAiConfig: (id: number) => request.delete(`/admin/ai-config/${id}`),
 

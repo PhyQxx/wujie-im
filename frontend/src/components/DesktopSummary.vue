@@ -25,6 +25,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import { actionId } from '@/api/growth'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import request from '@/utils/request'
@@ -66,7 +67,7 @@ async function generate() {
   generating.value = true
   try {
     const response = await request.post('/desktop/summary/' + props.conversationId,
-      { hours: hours.value, limit: limit.value, anchor: preview.value?.anchor }, { timeout: 90000 })
+      { hours: hours.value, limit: limit.value, anchor: preview.value?.anchor }, { timeout: 90000, headers: { 'Idempotency-Key': actionId() } })
     if (version === requestVersion) result.value = response.data
   } catch { /* 请求层提示 */ }
   finally { if (version === requestVersion) generating.value = false }

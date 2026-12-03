@@ -1,6 +1,9 @@
 <template>
   <div class="admin-list-stack">
-    <section class="admin-list" aria-labelledby="quota-heading">
+    <AdminCredits v-if="growth" />
+    <AdminRewardPolicies v-if="growth" />
+    <AdminGrowthRecovery v-if="growth" />
+    <section v-else-if="growth === false" class="admin-list" aria-labelledby="quota-heading">
       <div class="admin-list-toolbar">
         <h3 id="quota-heading">额度设置</h3>
         <p class="admin-list-description">未单独设置的用户使用系统默认额度。</p>
@@ -76,13 +79,17 @@
         <el-table-column prop="failures" label="失败" min-width="70" align="right" />
         <el-table-column prop="tokens" label="Token" min-width="90" align="right" />
         <el-table-column prop="millis" label="总耗时（毫秒）" min-width="128" align="right" />
-        <el-table-column v-if="appliedReport?.groupBy !== 'day'" prop="limit" label="当前每日额度" min-width="108" align="right" />
+        <el-table-column v-if="growth === false && appliedReport?.groupBy !== 'day'" prop="limit" label="当前每日额度" min-width="108" align="right" />
       </el-table>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
+import AdminCredits from './AdminCredits.vue'
+import AdminGrowthRecovery from './AdminGrowthRecovery.vue'
+import AdminRewardPolicies from './AdminRewardPolicies.vue'
+import { growthApi } from '@/api/growth'
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import dayjs from 'dayjs'
@@ -111,6 +118,11 @@ interface UsageQuery {
 }
 
 dayjs.extend(utc)
+const growth = ref<boolean>()
+onMounted(async () => {
+  try { growth.value = (await growthApi.available()).data === true } catch { growth.value = false }
+})
+
 const dateFormat = 'YYYY-MM-DD'
 const retentionDays = 90
 const todayInBeijing = () => dayjs().utcOffset(480)

@@ -36,6 +36,7 @@ const router = createRouter({
         { path: '/admin', redirect: '/admin/stats' },
         { path: '/admin/stats', name: 'AdminStats', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'stats', requiresAdmin: true } },
         { path: '/admin/operations', name: 'AdminOperations', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'operations', requiresAdmin: true } },
+        { path: '/admin/registrations', name: 'AdminRegistrations', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'registrations', requiresAdmin: true } },
         { path: '/admin/users', name: 'AdminUsers', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'users', requiresAdmin: true } },
         { path: '/admin/content', name: 'AdminContent', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'content', requiresAdmin: true } },
         { path: '/admin/groups', name: 'AdminGroups', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'groups', requiresAdmin: true } },

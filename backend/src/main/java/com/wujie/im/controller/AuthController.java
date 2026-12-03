@@ -16,20 +16,12 @@ public class AuthController {
     @Autowired
     private PasswordResetService passwordResetService;
 
+    @RateLimit(permits = 10)
     @PostMapping("/register")
     public Result<Map<String, String>> register(@RequestBody Map<String, String> params) {
-        try {
-            return Result.success("注册成功", authService.register(
-                    params.get("username"),
-                    params.get("password"),
-                    params.get("phone"),
-                    params.get("email"),
-                    params.get("nickname"),
-                    params.get("userType")
-            ));
-        } catch (RuntimeException e) {
-            return Result.error(400, e.getMessage());
-        }
+        return Result.success("注册成功", authService.register(
+                params.get("username"), params.get("password"), params.get("phone"), params.get("email"),
+                params.get("nickname"), params.get("userType"), params.get("inviteCode")));
     }
 
     @PostMapping("/login")

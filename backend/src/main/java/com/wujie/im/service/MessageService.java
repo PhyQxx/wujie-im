@@ -55,6 +55,9 @@ public class MessageService {
     @Autowired private StickerMessages stickers;
     @Autowired @org.springframework.context.annotation.Lazy private DesktopWorkflowService desktopWorkflow;
 
+    @Autowired private com.wujie.im.service.growth.GrowthSettings growthSettings;
+    @Autowired private com.wujie.im.service.growth.GrowthOutbox growthOutbox;
+
     @Transactional
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType) {
         return sendMessage(senderId, conversationId, content, contentType, null, null);
@@ -143,6 +146,7 @@ public class MessageService {
             if (!"SELF".equals(target.getType())) markAsRead(senderId, conversationId, msg.getId());
 
             // 处理推送 (通过事件解耦)
+            if (growthEnabled()) enqueueRobotReplies(conv, msg, senderId);
             eventPublisher.publishEvent(new MessageSentEvent(this, msg, conv, senderId));
         }
 
@@ -169,6 +173,34 @@ public class MessageService {
     @Async
     public void pushMessageToConversationAsync(Conversation conv, Message msg, Long excludeUserId) {
         pushMessageToConversation(conv, msg, excludeUserId);
+    }
+
+    private boolean growthEnabled() { return growthSettings != null && growthSettings.enabled(); }
+
+    private void enqueueRobotReplies(Conversation conversation, Message message, long sender) {
+        if (hasStickerContent(message) || "AI".equals(message.getContentType())) return;
+        if ("SINGLE".equals(conversation.getType())) {
+            var recipient = userMapper.selectById(conversation.getTypeId());
+            if (recipient != null && "ROBOT".equals(recipient.getRole())) {
+                enqueueRobotReply("PRIVATE_CHAT", message.getId(), recipient.getId(), 0, true,
+                        message.getId() + ":" + recipient.getId());
+            }
+        } else if ("GROUP".equals(conversation.getType())) {
+            var members = groupMemberMapper.selectList(new LambdaQueryWrapper<GroupMember>().eq(GroupMember::getGroupId, conversation.getTypeId()));
+            for (var member : members) {
+                if (member.getUserId() == sender) continue;
+                var account = userMapper.selectById(member.getUserId());
+                if (account != null && "ROBOT".equals(account.getRole())) {
+                    enqueueRobotReply("GROUP_CHAT", message.getId(), account.getId(), conversation.getTypeId(),
+                            isUserMentioned(message, account.getId()), message.getId() + ":" + account.getId());
+                }
+            }
+        }
+    }
+
+    public void enqueueRobotReply(String kind, long source, long robot, long group, boolean mentioned, String requestKey) {
+        growthOutbox.add("AI_MESSAGE_REQUESTED", kind + ":" + requestKey,
+                Map.of("kind", kind, "source", source, "robot", robot, "group", group, "mentioned", mentioned, "requestKey", requestKey));
     }
 
     private boolean hasStickerContent(Message message) {
@@ -205,7 +237,7 @@ public class MessageService {
 
                 // 检测是否为机器人
                 User otherUser = userMapper.selectById(otherUserId);
-                if (otherUser != null && "ROBOT".equals(otherUser.getRole()) && !hasStickerContent(msg)) {
+                if (!growthEnabled() && otherUser != null && "ROBOT".equals(otherUser.getRole()) && !hasStickerContent(msg)) {
                     robotMessageHandler.handlePrivateChat(otherUserId, excludeUserId, msg.getContent());
                 }
             }
@@ -226,7 +258,8 @@ public class MessageService {
                 }
             }
 
-            // 检测机器人自动回复
+            // 余额模式通过消息事务中的待办启动机器人。
+            if (growthEnabled()) return;
             for (GroupMember m : members) {
                 if (m.getUserId().equals(excludeUserId)) continue;
                 User memberUser = userMapper.selectById(m.getUserId());

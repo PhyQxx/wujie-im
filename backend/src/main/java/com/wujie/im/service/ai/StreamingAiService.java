@@ -9,7 +9,8 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
+import com.wujie.im.service.growth.AiCreditRequests.Kind;
+import com.wujie.im.service.growth.AiCreditRequests.State;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -19,6 +20,7 @@ import java.util.function.Consumer;
 public class StreamingAiService {
     @org.springframework.beans.factory.annotation.Autowired
     private AiUsageService usage;
+    @org.springframework.beans.factory.annotation.Autowired private AiCallBilling billing;
     @org.springframework.beans.factory.annotation.Value("${wujie.im.ai.glm.api-url}")
     private String glmUrl;
     @org.springframework.beans.factory.annotation.Value("${wujie.im.ai.deepseek.api-url}")
@@ -39,6 +41,11 @@ public class StreamingAiService {
     }
 
     public String chat(Long userId, String id, AiConfig config, List<String> history, String input, Consumer<String> delta) {
+        return chat(userId, id, config, history, input, delta, AiCallBilling.Context.forClient(Kind.PRIVATE_CHAT, id, null, "private")).text();
+    }
+
+    public AiCallBilling.Response chat(Long userId, String id, AiConfig config, List<String> history, String input,
+                                      Consumer<String> delta, AiCallBilling.Context context) {
         String url = config.getApiUrl();
         if (url == null || url.isBlank()) url = switch (config.getProvider()) {
             case "GLM" -> glmUrl;
@@ -51,10 +58,14 @@ public class StreamingAiService {
         } else if ("CUSTOM".equals(config.getProvider()) && !url.contains("/chat/completions")) {
             url += (url.endsWith("/") ? "" : "/") + "chat/completions";
         }
-        LocalDate usageDate = usage.reserve(userId);
-        long started = System.currentTimeMillis();
+        var call = (billing == null ? new AiCallBilling(null, usage) : billing).start(userId, context, input);
+        var replay = call.replay();
+        if (replay != null) return replay;
         long tokens = 0;
-        boolean success = false;
+        State state = State.FAILED;
+        String reply = null;
+        boolean finished = false;
+        boolean interrupted = false;
         StringBuilder answer = new StringBuilder();
         HttpURLConnection connection = null;
         try {
@@ -77,7 +88,17 @@ public class StreamingAiService {
             body.put("model", config.getModel()); body.put("messages", messages); body.put("stream", true);
             if (config.getTemperature() != null) body.put("temperature", config.getTemperature());
             if (config.getMaxTokens() != null) body.put("max_tokens", config.getMaxTokens());
-            try (OutputStream output = connection.getOutputStream()) { output.write(json.writeValueAsBytes(body)); }
+            byte[] payload = json.writeValueAsBytes(body);
+            connection.setInstanceFollowRedirects(false);
+            if (!stopped.contains(id)) {
+                call.dispatch();
+                try (OutputStream output = connection.getOutputStream()) { output.write(payload); }
+            }
+            if (stopped.contains(id)) {
+                state = State.STOPPED;
+                reply = "（已停止生成）";
+                return call.response(reply, false);
+            }
             int status = connection.getResponseCode();
             if (status != HttpURLConnection.HTTP_OK) {
                 log.warn("模型流式请求失败: status={}, configId={}, provider={}, model={}, host={}, path={}",
@@ -89,26 +110,44 @@ public class StreamingAiService {
                 while (!stopped.contains(id) && (line = reader.readLine()) != null) {
                     if (!line.startsWith("data:")) continue;
                     String value = line.substring(5).trim();
-                    if (value.equals("[DONE]")) break;
+                    if (value.equals("[DONE]")) { finished = true; break; }
                     if (value.isBlank()) continue;
                     var node = json.readTree(value);
                     if (node.has("usage")) tokens = node.path("usage").path("total_tokens").asLong(tokens);
                     if (node.has("error")) throw new BusinessException(502, "模型流式响应失败");
-                    String chunk = node.path("choices").path(0).path("delta").path("content").asText("");
+                    var choice = node.path("choices").path(0);
+                    String finishReason = choice.path("finish_reason").asText("");
+                    if ("stop".equals(finishReason)) finished = true;
+                    else if (!finishReason.isEmpty()) interrupted = true;
+                    String chunk = choice.path("delta").path("content").asText("");
                     if (!chunk.isEmpty()) { answer.append(chunk); delta.accept(chunk); }
                 }
             }
-            if (answer.isEmpty() && !stopped.contains(id)) throw new BusinessException(502, "模型未返回内容");
-            success = true;
-            return answer + (stopped.contains(id) ? "\n（已停止生成）" : "");
+            if (stopped.contains(id)) {
+                state = State.STOPPED;
+                reply = answer + "\n（已停止生成）";
+            } else {
+                if ((!finished && !interrupted) || answer.toString().isBlank()) {
+                    throw new BusinessException(502, "模型未返回完整内容");
+                }
+                state = interrupted ? State.FAILED : State.COMPLETED;
+                reply = answer + (interrupted ? "\n（模型提前结束）" : "");
+            }
+            return call.response(reply, state == State.COMPLETED);
         } catch (Exception e) {
-            if (stopped.contains(id)) return answer + "\n（已停止生成）";
+            if (stopped.contains(id)) {
+                state = State.STOPPED;
+                reply = answer + "\n（已停止生成）";
+                return call.response(reply, false);
+            }
             if (e instanceof BusinessException business) throw business;
+            if (e instanceof java.net.SocketTimeoutException) state = State.TIMED_OUT;
             throw new BusinessException(502, "模型连接失败或超时");
         } finally {
-            active.remove(id); stopped.remove(id);
-            try { usage.finish(userId, usageDate, success, tokens, System.currentTimeMillis()-started); } catch (Exception ignored) { /* Do not lose a generated answer when metrics storage fails. */ }
+            active.remove(id);
+            stopped.remove(id);
             if (connection != null) connection.disconnect();
+            call.finish(state, reply, tokens);
         }
     }
 }
