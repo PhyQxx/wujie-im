@@ -9,7 +9,7 @@
         <p>还没有人发言，来说点什么吧</p>
       </div>
       <MessageBubble v-for="msg in messages" :key="msg.id" :message="msg" :is-mine="Number(msg.senderId) === myUserId"
-        stream="DISCUSSION" :can-react="true" @react="emoji => toggleReaction(msg, emoji)" />
+        stream="DISCUSSION" :can-moderate="canModerate" :can-react="true" @react="emoji => toggleReaction(msg, emoji)" />
     </div>
     <div class="discussion-composer">
       <el-input v-model="draft" type="textarea" :autosize="{ minRows: 1, maxRows: 5 }" maxlength="2000" resize="none"
@@ -30,6 +30,7 @@ const channelStore = useChannelStore()
 const channel = computed(() => channelStore.currentChannel)
 const messages = computed(() => channel.value ? channelStore.discussionMessages[channel.value.id] || [] : [])
 const myUserId = Number(localStorage.getItem('userId'))
+const canModerate = computed(() => channel.value?.role === 'OWNER' || channel.value?.role === 'ADMIN')
 
 const PAGE_SIZE = 30
 const initialLoading = ref(false)

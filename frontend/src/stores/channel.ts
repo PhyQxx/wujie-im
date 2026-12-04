@@ -33,6 +33,7 @@ export const useChannelStore = defineStore('channel', () => {
     })
     wsClient.on('message_edit', (data: any) => onEdited(data))
     wsClient.on('reaction_update', (data: any) => onReactionUpdate(data))
+    wsClient.on('message_recalled', (data: any) => onRecalled(data))
     wsClient.on('channel_update', (data: any) => onChannelUpdate(data))
     wsClient.on('channel_member_update', (data: any) => onMemberUpdate(data))
   }
@@ -189,6 +190,15 @@ export const useChannelStore = defineStore('channel', () => {
     }
   }
 
+  function onRecalled(data: any) {
+    const ch = channels.value.find(c => Number(c.id) === Number(data.channelId))
+    if (!ch) return
+    for (const bucket of [broadcastMessages.value, discussionMessages.value]) {
+      const list = bucket[ch.id]
+      if (list) bucket[ch.id] = list.filter(m => Number(m.id) !== Number(data.messageId))
+    }
+  }
+
   function onChannelUpdate(data: any) {
     const ch = channels.value.find(c => c.id === Number(data.channelId))
     if (!ch) return
@@ -240,7 +250,7 @@ export const useChannelStore = defineStore('channel', () => {
     initWsListener, fetchChannels, searchSquare, joinChannel, joinByInviteCode, fetchInviteInfo, createChannel,
     fetchMembers, updateChannel, updateAnnouncement, leaveChannel, removeMember, setAdmin, transferOwnership,
     dissolveChannel, regenerateInviteCode, addRobot, fetchJoinRequests, handleJoinRequest,
-    setCurrent, onBroadcastMessage, onDiscussionMessage, onEdited, onReactionUpdate, onChannelUpdate,
+    setCurrent, onBroadcastMessage, onDiscussionMessage, onEdited, onReactionUpdate, onRecalled, onChannelUpdate,
     onMemberUpdate, clearUnread, clearDiscussionUnread, clearMessages, toggleReaction, editBroadcastMessage,
     refreshMemberCount
   }

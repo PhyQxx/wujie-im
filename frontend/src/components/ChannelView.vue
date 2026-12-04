@@ -81,7 +81,7 @@ watchEffect(() => {
 function fillSenderName(m: Message) {
   if (m.senderName) return
   const member = channelStore.members.find(row => row.userId === m.senderId)
-  if (member) m.senderName = member.user?.nickname || member.user?.username || '用户'
+  if (member) m.senderName = member.nickname || member.username || '用户'
 }
 </script>
 

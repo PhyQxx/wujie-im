@@ -64,6 +64,7 @@ export interface ChannelMember {
   id: number
   userId: number
   role: ChannelRole
+  userRole?: string
   muted?: number
   mutedUntil?: string
   joinTime?: string

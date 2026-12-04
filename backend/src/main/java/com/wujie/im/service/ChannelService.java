@@ -188,6 +188,7 @@ public class ChannelService {
                 .eq(ChannelJoinRequest::getStatus, Constants.REQUEST_PENDING)) > 0;
         return switch (decideJoinAction(channel.getType(), channel.getNeedAudit(), already, hasPending)) {
             case "ALREADY" -> "ALREADY";
+            case "PENDING" -> "PENDING";
             case "JOIN" -> {
                 joinDirect(channelId, userId);
                 yield "JOINED";
@@ -352,9 +353,7 @@ public class ChannelService {
         if (Constants.ROLE_OWNER.equals(member.getRole())) {
             throw BusinessException.forbidden("频道主无法退出，请先转让或解散频道");
         }
-        channelMemberMapper.delete(new LambdaQueryWrapper<ChannelMember>()
-                .eq(ChannelMember::getChannelId, channelId)
-                .eq(ChannelMember::getUserId, userId));
+        channelMemberMapper.deletePhysically(channelId, userId);
         hideConversation(userId, channelId);
         notifyMemberChange(channelId, "LEAVE", userId);
     }
@@ -364,9 +363,7 @@ public class ChannelService {
         ChannelMember operator = getMemberRole(channelId, operatorId);
         if (!canBroadcast(operator)) throw BusinessException.forbidden("无权操作该频道");
         requireHigherRole(operator, getMemberRole(channelId, targetUserId));
-        channelMemberMapper.delete(new LambdaQueryWrapper<ChannelMember>()
-                .eq(ChannelMember::getChannelId, channelId)
-                .eq(ChannelMember::getUserId, targetUserId));
+        channelMemberMapper.deletePhysically(channelId, targetUserId);
         hideConversation(targetUserId, channelId);
         notifyMemberChange(channelId, "REMOVED", targetUserId);
     }

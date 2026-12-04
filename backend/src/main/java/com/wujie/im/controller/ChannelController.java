@@ -205,6 +205,7 @@ public class ChannelController {
             var user = userService.getUserById(member.getUserId());
             if (user == null) continue;
             member.setUsername(user.getUsername());
+            member.setUserRole(user.getRole());
             var profile = userProfileMapper.selectOne(
                     new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.wujie.im.entity.UserProfile>()
                             .eq(com.wujie.im.entity.UserProfile::getUserId, user.getId()));

@@ -23,4 +23,6 @@ public class ChannelMember {
     private String nickname;
     @TableField(exist = false)
     private String avatar;
+    @TableField(exist = false)
+    private String userRole; // user 表角色，机器人成员为 ROBOT
 }

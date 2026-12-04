@@ -60,7 +60,7 @@
       <h4>频道机器人（{{ robots.length }}）</h4>
       <div v-for="robot in robots" :key="robot.userId" class="robot-row">
         <div class="member-avatar robot-avatar">🤖</div>
-        <div class="robot-name">{{ robot.user?.nickname || robot.user?.username || `机器人${robot.userId}` }}</div>
+        <div class="robot-name">{{ robot.nickname || robot.username || `机器人${robot.userId}` }}</div>
         <el-button size="small" @click="removeRobot(robot)">移除</el-button>
       </div>
       <div class="section-actions">
@@ -129,7 +129,7 @@ onMounted(() => { void robotStore.fetchRobots().catch(() => {}) })
 
 function loadRobots() {
   if (!channel.value) return
-  robots.value = channelStore.members.filter(m => m.user?.role === 'ROBOT')
+  robots.value = channelStore.members.filter(m => m.userRole === 'ROBOT')
 }
 
 watch(() => channelStore.members, loadRobots, { deep: true })

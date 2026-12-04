@@ -185,7 +185,7 @@ import type { Message } from '@/types'
 marked.setOptions({ breaks: true })
 
 const props = defineProps<{ message: Message; isMine: boolean; selection?: boolean; selected?: boolean;
-  stream?: 'BROADCAST' | 'DISCUSSION' | null; canReact?: boolean; canEdit?: boolean }>()
+  stream?: 'BROADCAST' | 'DISCUSSION' | null; canReact?: boolean; canEdit?: boolean; canModerate?: boolean }>()
 const emit = defineEmits<{ reply: [msg: Message]; toggle: []; forward: []; react: [emoji: string]; edit: [content: string] }>()
 
 const router = useRouter()
@@ -399,7 +399,10 @@ const canRecall = computed(() => {
     const currentMember = groupStore.members.find(m => m.userId === userStore.currentUser?.id)
     return currentMember?.role === 'OWNER' || currentMember?.role === 'ADMIN'
   }
-  
+
+  // 频道广播/讨论流：频道主或管理员可撤回他人消息（不限 2 分钟）
+  if (props.stream) return props.canModerate === true
+
   return false
 })
 

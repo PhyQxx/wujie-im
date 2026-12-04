@@ -675,9 +675,14 @@ public class MessageService {
                     }
                 }
             } else if (Constants.CONV_CHANNEL.equals(conv.getType())) {
+                String channelRecallJson = JSONUtil.toJsonStr(Map.of(
+                        "type", "message_recalled",
+                        "data", Map.of("messageId", messageId, "conversationId", msg.getConversationId(),
+                                "channelId", conv.getTypeId())
+                ));
                 for (com.wujie.im.entity.ChannelMember m : channelService.getMembers(conv.getTypeId())) {
                     if (!m.getUserId().equals(userId)) {
-                        wsHandler.sendToUser(m.getUserId(), pushJson);
+                        wsHandler.sendToUser(m.getUserId(), channelRecallJson);
                     }
                 }
             }

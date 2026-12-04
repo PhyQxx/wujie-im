@@ -15,7 +15,7 @@
             <el-tag v-else-if="member.role === 'ADMIN'" size="small" type="success">管理员</el-tag>
             <el-tag v-if="isRobot(member)" size="small" type="info">机器人</el-tag>
           </div>
-          <div class="member-sub">{{ member.user?.username || '—' }}</div>
+          <div class="member-sub">{{ member.username || '—' }}</div>
         </div>
         <div v-if="memberActions(member).length" class="member-actions">
           <el-dropdown trigger="click" @command="cmd => runAction(member, cmd)">
@@ -71,17 +71,17 @@ async function refresh() {
 }
 
 function isRobot(member: ChannelMember) {
-  return member.user?.role === 'ROBOT'
+  return member.userRole === 'ROBOT'
 }
 
 function displayName(member: ChannelMember) {
-  return member.user?.nickname || member.user?.username || `用户${member.userId}`
+  return member.nickname || member.username || `用户${member.userId}`
 }
 
 function avatarBg(member: ChannelMember) {
   if (isRobot(member)) return 'linear-gradient(135deg, #10B981, #059669)'
   const colors = ['#DBEAFE', '#D1FAE5', '#FCE7F3', '#FEF3C7', '#FEE2E2', '#F3E8FF']
-  return colors[(member.user?.username || String(member.userId)).charCodeAt(0) % colors.length]
+  return colors[(member.username || String(member.userId)).charCodeAt(0) % colors.length]
 }
 
 interface MemberAction { command: string; label: string }
