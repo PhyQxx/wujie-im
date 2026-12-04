@@ -26,6 +26,48 @@ export interface Message {
   replyId?: number
   replyContent?: string
   createTime: string
+  stream?: MessageStream
+  reactions?: ReactionAgg[]
+  readCount?: number
+  edited?: number
+  editedAt?: string
+}
+
+export type MessageStream = 'DEFAULT' | 'BROADCAST' | 'DISCUSSION'
+
+export interface ReactionAgg {
+  emoji: string
+  count: number
+  userIds: number[]
+}
+
+export type ChannelRole = 'OWNER' | 'ADMIN' | 'MEMBER'
+
+export interface ChannelSummary {
+  id: number
+  name: string
+  description?: string
+  avatar?: string
+  type: 'PUBLIC' | 'PRIVATE'
+  needAudit?: number
+  announcement?: string
+  ownerId: number
+  inviteCode?: string
+  conversationId?: number
+  role: ChannelRole
+  memberCount: number
+  unreadCount: number
+  discussionUnread: number
+}
+
+export interface ChannelMember {
+  id: number
+  userId: number
+  role: ChannelRole
+  muted?: number
+  mutedUntil?: string
+  joinTime?: string
+  user?: User
 }
 
 export type ConversationVisibility = 'OPEN' | 'CLOSED' | 'DELETED'

@@ -65,6 +65,8 @@ export const useMessageStore = defineStore('message', () => {
     })
     wsClient.on('message', (msg: any) => {
       if (!msg || !msg.conversationId) return
+      // 频道广播/讨论流由 channelStore 接管，不进普通会话流
+      if (msg.stream === 'BROADCAST' || msg.stream === 'DISCUSSION') return
       if (messageWasDeleted(Number(msg.conversationId), Number(msg.id))) return
 
       const conversationStore = useConversationStore()
