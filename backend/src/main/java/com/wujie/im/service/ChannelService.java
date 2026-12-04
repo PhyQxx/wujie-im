@@ -40,6 +40,15 @@ public class ChannelService {
     private WsHandler wsHandler;
     @Autowired
     private com.wujie.im.mapper.RobotMapper robotMapper;
+    @Autowired
+    private com.wujie.im.mapper.UserMapper userMapper;
+    @Autowired
+    @Lazy
+    private MessageService messageService;
+
+    static String joinSystemMessage(Long userId, String username) {
+        return (username == null || username.isBlank() ? "用户" + userId : username) + " 加入了频道";
+    }
 
     public static boolean canBroadcast(ChannelMember member) {
         return member != null && (Constants.ROLE_OWNER.equals(member.getRole()) || Constants.ROLE_ADMIN.equals(member.getRole()));
@@ -164,6 +173,9 @@ public class ChannelService {
         channelMemberMapper.insert(member);
         getOrCreateChannelConversation(userId, channelId);
         notifyMemberChange(channelId, "JOIN", userId);
+        User joiner = userMapper.selectById(userId);
+        messageService.sendChannelSystemBroadcast(channelId,
+                joinSystemMessage(userId, joiner != null ? joiner.getUsername() : null));
     }
 
     @Transactional

@@ -93,6 +93,12 @@ public class MessageService {
     @Transactional
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
                                String metaStr, Long replyId, List<Long> attachmentIds, Long stickerItemId, String stream) {
+        return sendMessage(senderId, conversationId, content, contentType, metaStr, replyId, attachmentIds, stickerItemId, stream, false);
+    }
+
+    @Transactional
+    Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
+                        String metaStr, Long replyId, List<Long> attachmentIds, Long stickerItemId, String stream, boolean systemBroadcast) {
         if ("STICKER".equals(contentType) != (stickerItemId != null) || stickerItemId != null && !attachmentIds.isEmpty()) {
             throw BusinessException.badRequest("贴纸消息参数无效");
         }
@@ -101,7 +107,7 @@ public class MessageService {
                 .eq(Conversation::getId, conversationId).eq(Conversation::getUserId, senderId).last("FOR UPDATE"));
         Conversation target = conversationService.requireAccess(senderId, conversationId);
         String effStream = resolveStream(target.getType(), stream);
-        if (Constants.CONV_CHANNEL.equals(target.getType()) && Constants.STREAM_BROADCAST.equals(effStream)) {
+        if (!systemBroadcast && Constants.CONV_CHANNEL.equals(target.getType()) && Constants.STREAM_BROADCAST.equals(effStream)) {
             channelService.requireChannelAdmin(target.getTypeId(), senderId);
             if (isBroadcastForbiddenReply(effStream, replyId)) {
                 throw com.wujie.im.exception.BusinessException.badRequest("广播消息不支持引用回复");
@@ -112,7 +118,7 @@ public class MessageService {
             Message existing = messageMapper.findClientMessage(conversationId, senderId, clientMsgId);
             if (existing != null) return existing;
         }
-        if (contentType != null && !Set.of("TEXT", "IMAGE", "FILE", "MIXED", "CODE", "AI", "STICKER").contains(contentType)) {
+        if (contentType != null && !Set.of("TEXT", "IMAGE", "FILE", "MIXED", "CODE", "AI", "STICKER", "SYSTEM").contains(contentType)) {
             throw com.wujie.im.exception.BusinessException.badRequest("不支持的消息类型");
         }
         if (stickerItemId == null && (content == null || content.isBlank())) throw com.wujie.im.exception.BusinessException.badRequest("消息不能为空");
@@ -214,6 +220,16 @@ public class MessageService {
                             isUserMentioned(message, account.getId()), message.getId() + ":" + account.getId());
                 }
             }
+        } else if (Constants.CONV_CHANNEL.equals(conversation.getType())) {
+            var members = channelService.getMembers(conversation.getTypeId());
+            for (var member : members) {
+                if (member.getUserId() == sender) continue;
+                var account = userMapper.selectById(member.getUserId());
+                if (account != null && "ROBOT".equals(account.getRole())) {
+                    enqueueRobotReply("CHANNEL_DISCUSSION", message.getId(), account.getId(), conversation.getTypeId(),
+                            isUserMentioned(message, account.getId()), message.getId() + ":" + account.getId());
+                }
+            }
         }
     }
 
@@ -234,6 +250,14 @@ public class MessageService {
 
     static boolean isBroadcastForbiddenReply(String stream, Long replyId) {
         return Constants.STREAM_BROADCAST.equals(stream) && replyId != null;
+    }
+
+    /** 频道系统广播：以频道主身份落库并推送，绕过「仅 ADMIN 可广播」校验，仅供频道成员变动等系统事件使用。 */
+    public Message sendChannelSystemBroadcast(Long channelId, String content) {
+        var channel = channelService.requireChannel(channelId);
+        var ownerConv = channelService.getOrCreateChannelConversation(channel.getOwnerId(), channelId);
+        return sendMessage(channel.getOwnerId(), ownerConv.getId(), content, "SYSTEM", null, null, List.of(), null,
+                Constants.STREAM_BROADCAST, true);
     }
 
     @Transactional
@@ -342,6 +366,15 @@ public class MessageService {
                     receiveMessage(memberConv, pushMsg);
                 } else {
                     pushVisibleMessage(memberConv, pushMsg);
+                }
+            }
+            if (growthEnabled()) return;
+            for (com.wujie.im.entity.ChannelMember m : channelService.getMembers(conv.getTypeId())) {
+                if (m.getUserId().equals(excludeUserId)) continue;
+                User memberUser = userMapper.selectById(m.getUserId());
+                if (memberUser != null && "ROBOT".equals(memberUser.getRole()) && !hasStickerContent(msg)) {
+                    boolean isMentioned = isUserMentioned(msg, m.getUserId());
+                    robotMessageHandler.handleChannelDiscussion(m.getUserId(), conv.getTypeId(), excludeUserId, msg.getContent(), isMentioned);
                 }
             }
         }

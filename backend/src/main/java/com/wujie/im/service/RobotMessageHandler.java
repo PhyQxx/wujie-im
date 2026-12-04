@@ -30,6 +30,13 @@ public class RobotMessageHandler {
     @Autowired private ConversationService conversationService;
     @Autowired private MessageMapper messageMapper;
     @Autowired private RobotReplyWriter writer;
+    @Autowired private ChannelService channelService;
+
+    static boolean shouldRespond(String responseMode, boolean mentioned) {
+        if ("DELAYED".equals(responseMode)) return false;
+        if ("MENTION".equals(responseMode)) return mentioned;
+        return true;
+    }
 
     @Async
     public void handlePrivateChat(Long robot, Long sender, String content) {
@@ -43,6 +50,12 @@ public class RobotMessageHandler {
         groupReply(robot, group, sender, content, mentioned, context);
     }
 
+    @Async
+    public void handleChannelDiscussion(Long robot, Long channelId, Long sender, String content, boolean mentioned) {
+        var context = AiCallBilling.Context.forClient(Kind.CHANNEL_DISCUSSION, null, null, robot + ":" + channelId);
+        channelReply(robot, channelId, sender, content, mentioned, context);
+    }
+
     public void process(Kind kind, long source, long robot, long group, boolean mentioned, String key) {
         Message message = messageMapper.selectById(source);
         if (message == null || Integer.valueOf(1).equals(message.getRecall())) return;
@@ -50,6 +63,7 @@ public class RobotMessageHandler {
         try {
             conversationService.requireAccess(sender, message.getConversationId());
             if (kind == Kind.GROUP_CHAT) conversationService.requireGroupMember(robot, group);
+            if (kind == Kind.CHANNEL_DISCUSSION) channelService.requireChannelMember(group, robot);
         } catch (BusinessException e) {
             if (e.getCode() == 403 || e.getCode() == 404) return;
             throw e;
@@ -57,6 +71,8 @@ public class RobotMessageHandler {
         var context = new AiCallBilling.Context(kind, key, source, robot + ":" + group + ":" + source);
         if (kind == Kind.GROUP_CHAT) {
             groupReply(robot, group, sender, message.getContent(), mentioned, context);
+        } else if (kind == Kind.CHANNEL_DISCUSSION) {
+            channelReply(robot, group, sender, message.getContent(), mentioned, context);
         } else {
             boolean newQuestion = kind == Kind.PRIVATE_CHAT &&
                     List.of("TEXT", "CODE").contains(message.getContentType()) && !forwarded(message.getMeta());
@@ -97,7 +113,7 @@ public class RobotMessageHandler {
     private void groupReply(long robotId, long group, long sender, String input, boolean mentioned, AiCallBilling.Context context) {
         Robot robot = robotService.getRobotByVirtualUserId(robotId);
         if (robot == null || !"ACTIVE".equals(robot.getStatus())) return;
-        if ("DELAYED".equals(robot.getResponseMode()) || "MENTION".equals(robot.getResponseMode()) && !mentioned) return;
+        if (!shouldRespond(robot.getResponseMode(), mentioned)) return;
         var conversation = conversationService.getOrCreateGroupConversation(robotId, group);
         String rule = robotService.matchRule(robot.getId(), input);
         var config = rule == null ? robotService.getAiConfig(robot.getId()) : null;
@@ -106,6 +122,29 @@ public class RobotMessageHandler {
         else if (config == null) return;
         else {
             List<String> history = messageService.getMessages(conversation.getId(), null, 10).stream()
+                    .filter(msg -> context.sourceMessage() == null || msg.getId() < context.sourceMessage())
+                    .map(msg -> (Objects.equals(robotId, msg.getSenderId()) ? "assistant:" : "user:") + msg.getContent()).toList();
+            result = invoke(() -> aiService.chatForUser(sender, config, history, input, context));
+        }
+        if (result != null && "AI_CREDIT_INSUFFICIENT".equals(result.reason())) {
+            wsHandler.sendToUser(sender, "ai_credit_required", Map.of("reason", result.reason()));
+            return;
+        }
+        save(robotId, conversation.getId(), sender, streamId(sender, context), context.sourceMessage(), false, result);
+    }
+
+    private void channelReply(long robotId, long channelId, long sender, String input, boolean mentioned, AiCallBilling.Context context) {
+        Robot robot = robotService.getRobotByVirtualUserId(robotId);
+        if (robot == null || !"ACTIVE".equals(robot.getStatus())) return;
+        if (!shouldRespond(robot.getResponseMode(), mentioned)) return;
+        var conversation = channelService.getOrCreateChannelConversation(robotId, channelId);
+        String rule = robotService.matchRule(robot.getId(), input);
+        var config = rule == null ? robotService.getAiConfig(robot.getId()) : null;
+        Outcome result;
+        if (rule != null) result = outcome(rule);
+        else if (config == null) return;
+        else {
+            List<String> history = messageService.getVisibleHistory(conversation, null, 10, com.wujie.im.common.Constants.STREAM_DISCUSSION).stream()
                     .filter(msg -> context.sourceMessage() == null || msg.getId() < context.sourceMessage())
                     .map(msg -> (Objects.equals(robotId, msg.getSenderId()) ? "assistant:" : "user:") + msg.getContent()).toList();
             result = invoke(() -> aiService.chatForUser(sender, config, history, input, context));

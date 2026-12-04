@@ -14,7 +14,7 @@ import static com.wujie.im.service.growth.CreditLedger.Type.*;
 @Service
 @RequiredArgsConstructor
 public class AiCreditRequests {
-    public enum Kind { PRIVATE_CHAT, GROUP_CHAT, REGENERATE, SUMMARY, CONFIG_TEST }
+    public enum Kind { PRIVATE_CHAT, GROUP_CHAT, CHANNEL_DISCUSSION, REGENERATE, SUMMARY, CONFIG_TEST }
     public record Request(long id, long user, State state, boolean created, String reply) {}
     public enum State { RESERVED, DISPATCHING, COMPLETED, STOPPED, FAILED, TIMED_OUT, REFUNDED, DISPATCH_UNKNOWN, DISPATCH_CONFIRMED }
     private record Existing(long id, byte[] input, State state, String reply) {}
