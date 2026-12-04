@@ -47,6 +47,9 @@ const router = createRouter({
         { path: '/admin/audit', name: 'AdminAudit', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'audit', requiresAdmin: true } },
         { path: '/admin/announcements', name: 'AdminAnnouncements', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'announcements', requiresAdmin: true } },
         // 其他
+        { path: '/channels', name: 'Channels', component: () => import('@/views/Channels.vue') },
+        { path: '/channel/square', name: 'ChannelSquare', component: () => import('@/views/ChannelSquare.vue') },
+        { path: '/channel/join/:code', name: 'JoinChannel', component: () => import('@/views/JoinChannel.vue') },
         { path: '/group/:id', name: 'GroupDetail', component: () => import('@/views/GroupDetail.vue') },
         { path: '/join/group/:token', name: 'JoinGroupByToken', component: () => import('@/views/JoinGroup.vue') },
         { path: '/robot/:id/config', name: 'RobotConfig', component: () => import('@/views/RobotConfig.vue') }

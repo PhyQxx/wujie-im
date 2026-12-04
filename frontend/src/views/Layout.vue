@@ -26,6 +26,13 @@
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
             <span>消息</span>
           </router-link>
+          <!-- 频道 -->
+          <router-link to="/channels" class="nav-item" :class="{ active: isActive('/channels') || isActive('/channel/') }"
+            aria-label="频道" title="频道" :aria-description="channelStore.totalBroadcastUnread ? channelStore.totalBroadcastUnread + ' 条广播未读' : undefined">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="m3 11 18-5v12L3 14v-3z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M11.6 16.8a3 3 0 1 1-5.8-1.6"></path></svg>
+            <span>频道</span>
+            <el-badge v-if="channelUnreadBadge" :value="channelUnreadBadge" :max="UNREAD_DISPLAY_MAX" class="nav-badge" aria-hidden="true" />
+          </router-link>
           <!-- 联系人 -->
           <router-link to="/contacts" class="nav-item" :class="{ active: isActive('/contacts') }">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
@@ -114,6 +121,7 @@ import { useConversationStore } from '@/stores/conversation'
 import { useMessageStore } from '@/stores/message'
 import { useNotificationStore } from '@/stores/notification'
 import { useAnnouncementStore } from '@/stores/announcement'
+import { useChannelStore } from '@/stores/channel'
 import wsClient from '@/utils/websocket'
 import { BASE_TITLE, UNREAD_DISPLAY_MAX, formatUnreadTitle } from '@/utils/tabTitle'
 import { onUnreadChanged } from '@/utils/crossTabUnread'
@@ -125,6 +133,9 @@ const conversationStore = useConversationStore()
 const stickers = useStickerStore()
 const refreshStickerAccess = () => { void stickers.check().catch(() => {}) }
 const announcementStore = useAnnouncementStore()
+const channelStore = useChannelStore()
+const channelUnreadBadge = computed(() =>
+  Math.min(channelStore.totalBroadcastUnread + channelStore.totalDiscussionUnread, UNREAD_DISPLAY_MAX))
 const notificationStore = useNotificationStore()
 const unreadInboxCount = computed(() => announcementStore.unreadList.length + notificationStore.unreadCount)
 const totalUnread = computed(() =>
@@ -135,6 +146,7 @@ const refreshNotifications = () => { void notificationStore.fetchNotifications()
 // 标签页长时间在后台或断网期间收不到 WebSocket 推送，回到前台/恢复网络时全量补偿未读
 const resyncUnread = () => {
   void conversationStore.fetchConversations(true).catch(() => {})
+  void channelStore.fetchChannels().catch(() => {})
   refreshNotifications()
   void announcementStore.fetchUnread().catch(() => {})
 }
@@ -185,6 +197,8 @@ onMounted(async () => {
   window.addEventListener('keydown', searchShortcut)
   window.addEventListener('focus', refreshStickerAccess)
   refreshStickerAccess()
+  channelStore.initWsListener()
+  void channelStore.fetchChannels().catch(() => {})
   wsClient.on('message_reminder', handleReminder)
   wsClient.on('notification', refreshNotifications)
   window.addEventListener('focus', refreshNotifications)

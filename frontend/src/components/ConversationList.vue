@@ -115,7 +115,9 @@ function menuVisibilityChanged(id: number, visible: boolean) {
 }
 
 const filteredConversations = computed(() => {
-  let list = conversationStore.conversations.filter(c => (c.visibility === 'CLOSED') === (props.filter === 'closed'))
+  let list = conversationStore.conversations
+    .filter(c => c.type !== 'CHANNEL')
+    .filter(c => (c.visibility === 'CLOSED') === (props.filter === 'closed'))
 
   // Filter by tab
   if (props.filter === 'unread') {

@@ -74,7 +74,7 @@ export type ConversationVisibility = 'OPEN' | 'CLOSED' | 'DELETED'
 
 export interface Conversation {
   id: number
-  type: 'SINGLE' | 'GROUP' | 'SELF'
+  type: 'SINGLE' | 'GROUP' | 'SELF' | 'CHANNEL'
   typeId: number
   userId: number
   lastMessageId: number
