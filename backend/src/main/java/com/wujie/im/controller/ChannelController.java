@@ -24,6 +24,8 @@ public class ChannelController {
     private ChannelService channelService;
     @Autowired
     private UserService userService;
+    @Autowired
+    private com.wujie.im.mapper.UserProfileMapper userProfileMapper;
 
     @PostMapping
     public Result<Channel> create(@RequestBody Map<String, Object> params, HttpServletRequest request) {
@@ -119,6 +121,99 @@ public class ChannelController {
                                           HttpServletRequest request) {
         channelService.handleJoinRequest(requestId, currentUserId(request), action);
         return Result.success();
+    }
+
+    @GetMapping("/{id}/members")
+    public Result<List<ChannelMember>> members(@PathVariable Long id, HttpServletRequest request) {
+        channelService.requireChannelMember(id, currentUserId(request));
+        return Result.success(fillMemberInfo(channelService.getMembers(id)));
+    }
+
+    @PutMapping("/{id}")
+    public Result<Void> updateProfile(@PathVariable Long id,
+                                      @RequestBody Map<String, Object> params,
+                                      HttpServletRequest request) {
+        Integer needAudit = params.get("needAudit") != null ? Integer.valueOf(params.get("needAudit").toString()) : null;
+        channelService.updateProfile(id,
+                (String) params.get("name"),
+                (String) params.get("description"),
+                (String) params.get("avatar"),
+                needAudit,
+                currentUserId(request));
+        return Result.success();
+    }
+
+    @PutMapping("/{id}/announcement")
+    public Result<Void> updateAnnouncement(@PathVariable Long id,
+                                           @RequestBody Map<String, Object> params,
+                                           HttpServletRequest request) {
+        channelService.updateAnnouncement(id, (String) params.get("announcement"), currentUserId(request));
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/leave")
+    public Result<Void> leave(@PathVariable Long id, HttpServletRequest request) {
+        channelService.leave(id, currentUserId(request));
+        return Result.success();
+    }
+
+    @DeleteMapping("/{id}/member/{userId}")
+    public Result<Void> removeMember(@PathVariable Long id, @PathVariable Long userId, HttpServletRequest request) {
+        channelService.removeMember(id, userId, currentUserId(request));
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/admin")
+    public Result<Void> setAdmin(@PathVariable Long id,
+                                 @RequestBody Map<String, Object> params,
+                                 HttpServletRequest request) {
+        channelService.setAdmin(id, Long.valueOf(params.get("userId").toString()),
+                Boolean.TRUE.equals(params.get("isAdmin")) || Integer.valueOf(1).equals(params.get("isAdmin")),
+                currentUserId(request));
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/transfer")
+    public Result<Void> transfer(@PathVariable Long id,
+                                 @RequestBody Map<String, Object> params,
+                                 HttpServletRequest request) {
+        channelService.transferOwnership(id, Long.valueOf(params.get("newOwnerId").toString()), currentUserId(request));
+        return Result.success();
+    }
+
+    @DeleteMapping("/{id}")
+    public Result<Void> dissolve(@PathVariable Long id, HttpServletRequest request) {
+        channelService.dissolve(id, currentUserId(request));
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/invite/regenerate")
+    public Result<String> regenerateInvite(@PathVariable Long id, HttpServletRequest request) {
+        return Result.success(channelService.regenerateInviteCode(id, currentUserId(request)));
+    }
+
+    @PostMapping("/{id}/robot")
+    public Result<Void> addRobot(@PathVariable Long id,
+                                 @RequestBody Map<String, Object> params,
+                                 HttpServletRequest request) {
+        channelService.addRobot(id, Long.valueOf(params.get("robotId").toString()), currentUserId(request));
+        return Result.success();
+    }
+
+    private List<ChannelMember> fillMemberInfo(List<ChannelMember> members) {
+        for (ChannelMember member : members) {
+            var user = userService.getUserById(member.getUserId());
+            if (user == null) continue;
+            member.setUsername(user.getUsername());
+            var profile = userProfileMapper.selectOne(
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.wujie.im.entity.UserProfile>()
+                            .eq(com.wujie.im.entity.UserProfile::getUserId, user.getId()));
+            if (profile != null) {
+                member.setNickname(profile.getNickname());
+                member.setAvatar(profile.getAvatar());
+            }
+        }
+        return members;
     }
 
     private Long currentUserId(HttpServletRequest request) {

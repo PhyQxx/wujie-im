@@ -38,6 +38,8 @@ public class ChannelService {
     @Autowired
     @Lazy
     private WsHandler wsHandler;
+    @Autowired
+    private com.wujie.im.mapper.RobotMapper robotMapper;
 
     public static boolean canBroadcast(ChannelMember member) {
         return member != null && (Constants.ROLE_OWNER.equals(member.getRole()) || Constants.ROLE_ADMIN.equals(member.getRole()));
@@ -95,7 +97,13 @@ public class ChannelService {
 
     public Conversation getOrCreateChannelConversation(Long userId, Long channelId) {
         Conversation existing = getChannelConversation(userId, channelId);
-        if (existing != null) return existing;
+        if (existing != null) {
+            if (existing.getVisibility() != Conversation.Visibility.OPEN) {
+                existing.setVisibility(Conversation.Visibility.OPEN);
+                conversationMapper.updateById(existing);
+            }
+            return existing;
+        }
         Conversation conv = new Conversation();
         conv.setType(Constants.CONV_CHANNEL);
         conv.setTypeId(channelId);
@@ -278,5 +286,136 @@ public class ChannelService {
                     "userId", targetUserId,
                     "memberCount", memberCount));
         }
+    }
+
+    private void notifyChannelUpdate(Channel channel) {
+        Map<String, Object> payload = Map.of(
+                "channelId", channel.getId(),
+                "name", channel.getName() == null ? "" : channel.getName(),
+                "description", channel.getDescription() == null ? "" : channel.getDescription(),
+                "avatar", channel.getAvatar() == null ? "" : channel.getAvatar(),
+                "announcement", channel.getAnnouncement() == null ? "" : channel.getAnnouncement(),
+                "needAudit", channel.getNeedAudit() == null ? 0 : channel.getNeedAudit());
+        for (ChannelMember m : getMembers(channel.getId())) {
+            wsHandler.sendToUser(m.getUserId(), "channel_update", payload);
+        }
+    }
+
+    private void hideConversation(Long userId, Long channelId) {
+        Conversation conv = getChannelConversation(userId, channelId);
+        if (conv != null && conv.getVisibility() != Conversation.Visibility.DELETED) {
+            conv.setVisibility(Conversation.Visibility.DELETED);
+            conversationMapper.updateById(conv);
+        }
+    }
+
+    @Transactional
+    public void updateProfile(Long channelId, String name, String description, String avatar,
+                              Integer needAudit, Long operatorId) {
+        requireChannelOwner(channelId, operatorId);
+        Channel channel = requireChannel(channelId);
+        if (name != null && !name.isBlank()) channel.setName(name);
+        if (description != null) channel.setDescription(description);
+        if (avatar != null) channel.setAvatar(avatar);
+        if (needAudit != null) channel.setNeedAudit(needAudit);
+        channelMapper.updateById(channel);
+        notifyChannelUpdate(channel);
+    }
+
+    @Transactional
+    public void updateAnnouncement(Long channelId, String announcement, Long operatorId) {
+        requireChannelAdmin(channelId, operatorId);
+        Channel channel = requireChannel(channelId);
+        channel.setAnnouncement(announcement);
+        channelMapper.updateById(channel);
+        notifyChannelUpdate(channel);
+    }
+
+    @Transactional
+    public void leave(Long channelId, Long userId) {
+        ChannelMember member = getMemberRole(channelId, userId);
+        if (member == null) return;
+        if (Constants.ROLE_OWNER.equals(member.getRole())) {
+            throw BusinessException.forbidden("频道主无法退出，请先转让或解散频道");
+        }
+        channelMemberMapper.delete(new LambdaQueryWrapper<ChannelMember>()
+                .eq(ChannelMember::getChannelId, channelId)
+                .eq(ChannelMember::getUserId, userId));
+        hideConversation(userId, channelId);
+        notifyMemberChange(channelId, "LEAVE", userId);
+    }
+
+    @Transactional
+    public void removeMember(Long channelId, Long targetUserId, Long operatorId) {
+        ChannelMember operator = getMemberRole(channelId, operatorId);
+        if (!canBroadcast(operator)) throw BusinessException.forbidden("无权操作该频道");
+        requireHigherRole(operator, getMemberRole(channelId, targetUserId));
+        channelMemberMapper.delete(new LambdaQueryWrapper<ChannelMember>()
+                .eq(ChannelMember::getChannelId, channelId)
+                .eq(ChannelMember::getUserId, targetUserId));
+        hideConversation(targetUserId, channelId);
+        notifyMemberChange(channelId, "REMOVED", targetUserId);
+    }
+
+    @Transactional
+    public void setAdmin(Long channelId, Long targetUserId, boolean isAdmin, Long operatorId) {
+        requireChannelOwner(channelId, operatorId);
+        ChannelMember target = getMemberRole(channelId, targetUserId);
+        if (target == null) throw BusinessException.badRequest("成员不在频道中");
+        target.setRole(isAdmin ? Constants.ROLE_ADMIN : Constants.ROLE_MEMBER);
+        channelMemberMapper.updateById(target);
+        notifyMemberChange(channelId, "ROLE", targetUserId);
+    }
+
+    @Transactional
+    public void transferOwnership(Long channelId, Long newOwnerId, Long operatorId) {
+        requireChannelOwner(channelId, operatorId);
+        ChannelMember newOwner = getMemberRole(channelId, newOwnerId);
+        if (newOwner == null) throw BusinessException.badRequest("新频道主不在频道中");
+        ChannelMember oldOwner = getMemberRole(channelId, operatorId);
+        oldOwner.setRole(Constants.ROLE_MEMBER);
+        newOwner.setRole(Constants.ROLE_OWNER);
+        channelMemberMapper.updateById(oldOwner);
+        channelMemberMapper.updateById(newOwner);
+        Channel channel = requireChannel(channelId);
+        channel.setOwnerId(newOwnerId);
+        channelMapper.updateById(channel);
+        notifyMemberChange(channelId, "TRANSFERRED", newOwnerId);
+    }
+
+    @Transactional
+    public void dissolve(Long channelId, Long operatorId) {
+        requireChannelOwner(channelId, operatorId);
+        List<ChannelMember> members = getMembers(channelId);
+        for (ChannelMember m : members) {
+            wsHandler.sendToUser(m.getUserId(), "channel_member_update", Map.of(
+                    "channelId", channelId,
+                    "action", "DISSOLVED",
+                    "userId", operatorId,
+                    "memberCount", 0));
+        }
+        channelMemberMapper.delete(new LambdaQueryWrapper<ChannelMember>()
+                .eq(ChannelMember::getChannelId, channelId));
+        channelJoinRequestMapper.delete(new LambdaQueryWrapper<ChannelJoinRequest>()
+                .eq(ChannelJoinRequest::getChannelId, channelId));
+        for (ChannelMember m : members) hideConversation(m.getUserId(), channelId);
+        channelMapper.deleteById(channelId);
+    }
+
+    @Transactional
+    public String regenerateInviteCode(Long channelId, Long operatorId) {
+        requireChannelOwner(channelId, operatorId);
+        Channel channel = requireChannel(channelId);
+        channel.setInviteCode(generateInviteCode());
+        channelMapper.updateById(channel);
+        return channel.getInviteCode();
+    }
+
+    @Transactional
+    public void addRobot(Long channelId, Long robotId, Long operatorId) {
+        requireChannelOwner(channelId, operatorId);
+        Robot robot = robotMapper.selectById(robotId);
+        if (robot == null || robot.getVirtualUserId() == null) throw BusinessException.badRequest("机器人不存在");
+        joinDirect(channelId, robot.getVirtualUserId());
     }
 }
