@@ -1,10 +1,116 @@
 <template>
-  <div class="page-placeholder">频道功能加载中…</div>
+  <div class="channel-page">
+    <div class="channel-sidebar">
+      <ChannelList @select="selectChannel" @create="showCreate = true" />
+    </div>
+    <div class="channel-main">
+      <ChannelView v-if="channelStore.currentChannel"
+        @manage-members="showMembers = true" @manage-settings="showSettings = true" />
+      <div v-else class="channel-empty">
+        <div class="channel-empty-icon">📢</div>
+        <p>选择一个频道，或创建自己的频道</p>
+        <el-button type="primary" @click="showCreate = true">新建频道</el-button>
+      </div>
+    </div>
+
+    <el-dialog v-model="showCreate" title="新建频道" width="440px">
+      <el-form label-width="80px">
+        <el-form-item label="频道名称">
+          <el-input v-model="createForm.name" maxlength="30" placeholder="频道名称" />
+        </el-form-item>
+        <el-form-item label="频道简介">
+          <el-input v-model="createForm.description" type="textarea" :rows="2" maxlength="200"
+            placeholder="一句话介绍这个频道（可选）" />
+        </el-form-item>
+        <el-form-item label="可见性">
+          <el-radio-group v-model="createForm.type">
+            <el-radio value="PUBLIC">公开（可被搜索）</el-radio>
+            <el-radio value="PRIVATE">私密（仅邀请加入）</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="createForm.type === 'PUBLIC'" label="加入审批">
+          <el-switch v-model="auditOn" />
+          <span class="audit-hint">{{ auditOn ? '新成员需管理员审批' : '任何人可直接加入' }}</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showCreate = false">取消</el-button>
+        <el-button type="primary" :loading="creating" @click="createChannel">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="showMembers" title="频道成员" width="420px">
+      <div class="members-placeholder">成员管理即将上线</div>
+    </el-dialog>
+    <el-dialog v-model="showSettings" title="频道设置" width="460px">
+      <div class="members-placeholder">频道设置即将上线</div>
+    </el-dialog>
+  </div>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useChannelStore } from '@/stores/channel'
+import ChannelList from '@/components/ChannelList.vue'
+import ChannelView from '@/components/ChannelView.vue'
+import type { ChannelSummary } from '@/types'
+
+const channelStore = useChannelStore()
+const showCreate = ref(false)
+const showMembers = ref(false)
+const showSettings = ref(false)
+const creating = ref(false)
+const auditOn = ref(false)
+const createForm = ref({ name: '', description: '', type: 'PUBLIC' as 'PUBLIC' | 'PRIVATE' })
+
+function selectChannel(ch: ChannelSummary) {
+  channelStore.setCurrent(ch.id, 'broadcast')
+  channelStore.clearUnread(ch.id)
+}
+
+async function createChannel() {
+  const name = createForm.value.name.trim()
+  if (!name) {
+    ElMessage.warning('请输入频道名称')
+    return
+  }
+  creating.value = true
+  try {
+    const created = await channelStore.createChannel({
+      name,
+      description: createForm.value.description.trim() || undefined,
+      type: createForm.value.type,
+      needAudit: createForm.value.type === 'PUBLIC' && auditOn.value ? 1 : 0
+    })
+    showCreate.value = false
+    createForm.value = { name: '', description: '', type: 'PUBLIC' }
+    auditOn.value = false
+    ElMessage.success('频道创建成功')
+    if (created?.id) selectChannel(created)
+  } catch { /* 请求层提示 */ } finally {
+    creating.value = false
+  }
+}
 </script>
 
 <style scoped>
-.page-placeholder { padding: 40px; text-align: center; color: #94a3b8; }
+.channel-page { display: flex; flex: 1; overflow: hidden; background: var(--surface-1, #fff); }
+.channel-sidebar {
+  width: 280px; border-right: 1px solid var(--border, #E5E7EB);
+  background: var(--surface-1, #fff); flex-shrink: 0; overflow: hidden;
+}
+.channel-main { flex: 1; overflow: hidden; background: var(--surface-1, #fff); }
+.channel-empty {
+  height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: var(--text-secondary, #6B7280); gap: 8px;
+}
+.channel-empty-icon { font-size: 56px; }
+.channel-empty p { font-size: 13px; margin: 0 0 8px; }
+.audit-hint { margin-left: 10px; font-size: 12px; color: var(--text-secondary, #6B7280); }
+.members-placeholder { text-align: center; color: var(--text-secondary, #6B7280); padding: 24px; font-size: 13px; }
+@media (max-width: 700px) {
+  .channel-sidebar { width: 100%; }
+  .channel-main { display: none; }
+}
 </style>

@@ -1,0 +1,134 @@
+<template>
+  <div v-if="channel" class="channel-view">
+    <div class="channel-header">
+      <div class="channel-header-avatar" :style="{ background: avatarBg }">{{ initial }}</div>
+      <div class="channel-header-info">
+        <div class="channel-header-name">
+          {{ channel.name }}
+          <el-tag v-if="channel.type === 'PRIVATE'" size="small" type="info">私密</el-tag>
+        </div>
+        <div class="channel-header-sub">{{ channel.memberCount }} 名成员{{ roleSuffix }}</div>
+      </div>
+      <div class="channel-header-actions">
+        <button class="header-btn" title="频道成员" aria-label="频道成员" @click="$emit('manage-members')">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+        </button>
+        <button v-if="canManage" class="header-btn" title="频道设置" aria-label="频道设置" @click="$emit('manage-settings')">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        </button>
+      </div>
+    </div>
+    <div v-if="channel.announcement" class="announcement-bar">
+      <span class="announcement-label">公告</span>
+      <span class="announcement-text">{{ channel.announcement }}</span>
+    </div>
+    <div class="channel-tabs" role="tablist">
+      <button class="channel-tab" :class="{ active: channelStore.activeTab === 'broadcast' }" role="tab"
+        :aria-selected="channelStore.activeTab === 'broadcast'" @click="switchTab('broadcast')">广播</button>
+      <button class="channel-tab" :class="{ active: channelStore.activeTab === 'discussion' }" role="tab"
+        :aria-selected="channelStore.activeTab === 'discussion'" @click="switchTab('discussion')">
+        讨论
+        <span v-if="channel.discussionUnread" class="tab-badge">{{ channel.discussionUnread > UNREAD_DISPLAY_MAX ? '99+' : channel.discussionUnread }}</span>
+      </button>
+    </div>
+    <BroadcastStream v-show="channelStore.activeTab === 'broadcast'" />
+    <DiscussionStream v-show="channelStore.activeTab === 'discussion'" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, watch, watchEffect } from 'vue'
+import { UNREAD_DISPLAY_MAX } from '@/utils/tabTitle'
+import { useChannelStore, type ChannelTab } from '@/stores/channel'
+import type { Message } from '@/types'
+import BroadcastStream from './BroadcastStream.vue'
+import DiscussionStream from './DiscussionStream.vue'
+
+defineEmits<{ 'manage-members': []; 'manage-settings': [] }>()
+
+const channelStore = useChannelStore()
+const channel = computed(() => channelStore.currentChannel)
+const canManage = computed(() => channel.value?.role === 'OWNER' || channel.value?.role === 'ADMIN')
+const roleSuffix = computed(() => {
+  if (channel.value?.role === 'OWNER') return ' · 你是频道主'
+  if (channel.value?.role === 'ADMIN') return ' · 你是管理员'
+  return ''
+})
+const initial = computed(() => channel.value?.name?.[0] || '频')
+const avatarBg = computed(() =>
+  channel.value?.type === 'PRIVATE'
+    ? 'linear-gradient(135deg, #64748B, #475569)'
+    : 'linear-gradient(135deg, #4F46E5, #7C3AED)')
+
+function switchTab(tab: ChannelTab) {
+  channelStore.activeTab = tab
+  if (tab === 'discussion' && channel.value) channelStore.clearDiscussionUnread(channel.value.id)
+}
+
+watch(() => channelStore.currentChannelId, id => {
+  if (id) void channelStore.fetchMembers(id).catch(() => {})
+}, { immediate: true })
+
+// 历史接口不返回发送者昵称，用成员表就地补齐（保持对象引用，WS 原位更新不受影响）
+watchEffect(() => {
+  const ch = channel.value
+  if (!ch || !channelStore.members.length) return
+  for (const bucket of [channelStore.broadcastMessages[ch.id], channelStore.discussionMessages[ch.id]]) {
+    for (const m of bucket || []) fillSenderName(m)
+  }
+})
+
+function fillSenderName(m: Message) {
+  if (m.senderName) return
+  const member = channelStore.members.find(row => row.userId === m.senderId)
+  if (member) m.senderName = member.user?.nickname || member.user?.username || '用户'
+}
+</script>
+
+<style scoped>
+.channel-view { display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--surface-1, #fff); }
+.channel-header {
+  height: 56px; padding: 0 16px; border-bottom: 1px solid var(--border, #E5E7EB);
+  display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+}
+.channel-header-avatar {
+  width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: white; font-size: 14px; font-weight: 600;
+}
+.channel-header-info { flex: 1; min-width: 0; }
+.channel-header-name { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.channel-header-sub { font-size: 11px; color: var(--text-secondary, #6B7280); margin-top: 1px; }
+.channel-header-actions { display: flex; gap: 4px; }
+.header-btn {
+  width: 34px; height: 34px; border: none; background: transparent; border-radius: 8px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  color: var(--text-secondary, #6B7280); transition: all 0.15s;
+}
+.header-btn:hover { background: var(--surface-3, #F3F4F6); color: var(--text-primary, #111827); }
+.header-btn svg { width: 18px; height: 18px; }
+.announcement-bar {
+  display: flex; align-items: center; gap: 8px; margin: 10px 16px 0; padding: 8px 12px;
+  background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 10px; flex-shrink: 0;
+}
+.announcement-label {
+  flex-shrink: 0; font-size: 11px; font-weight: 600; color: #B45309;
+  background: #FEF3C7; border-radius: 6px; padding: 1px 8px;
+}
+.announcement-text {
+  flex: 1; font-size: 12px; color: #92400E; line-height: 1.5;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.channel-tabs { display: flex; gap: 4px; padding: 10px 16px 8px; flex-shrink: 0; }
+.channel-tab {
+  padding: 6px 18px; border: none; background: var(--surface-3, #F3F4F6); border-radius: 16px;
+  font-size: 13px; font-weight: 500; font-family: inherit; cursor: pointer;
+  color: var(--text-secondary, #6B7280); transition: all 0.15s;
+  display: flex; align-items: center; gap: 5px;
+}
+.channel-tab.active { background: var(--primary, #4F46E5); color: white; }
+.tab-badge {
+  background: var(--danger, #EF4444); color: white; font-size: 10px; font-weight: 600;
+  padding: 0 6px; border-radius: 10px; line-height: 16px;
+}
+</style>

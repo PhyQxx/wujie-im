@@ -94,6 +94,12 @@
           </div>
         </template>
       </div>
+      <div v-if="message.reactions?.length && !message.recall" class="reaction-row" role="group" aria-label="消息回应">
+        <button v-for="agg in message.reactions" :key="agg.emoji" type="button" class="reaction-chip"
+          :class="{ mine: agg.userIds?.includes(myUserId) }" :aria-label="`回应 ${agg.emoji}`" @click.stop="emit('react', agg.emoji)">
+          {{ agg.emoji }}<span v-if="agg.count" class="reaction-count">{{ agg.count }}</span>
+        </button>
+      </div>
       <router-link v-if="creditRequired && !message.recall" class="credit-link"
         :to="{ name: 'Settings', query: { section: 'ai-credits' } }">签到或做任务获取额度</router-link>
       <!-- 回复引用内容 -->
@@ -120,6 +126,10 @@
           @click.stop="openTouchActions">
           <MoreFilled aria-hidden="true" />
         </button>
+      </div>
+      <div v-if="!message.recall && (message.edited || (props.stream === 'BROADCAST' && message.readCount != null))" class="stream-meta">
+        <span v-if="message.edited" class="edited-tag">已编辑</span>
+        <span v-if="props.stream === 'BROADCAST' && message.readCount != null" class="read-count">{{ message.readCount }} 人已读</span>
       </div>
       <el-popover v-if="groupReceipt" placement="top-end" trigger="hover" popper-class="receipt-popover" :width="220">
         <template #reference>
@@ -149,7 +159,7 @@ import { useRouter } from 'vue-router'
 import { safeHtml } from '@/utils/safeHtml'
 import { computed, onUnmounted, toRef, ref, type Component } from 'vue'
 import { ChatLineRound, Star, StarFilled, Finished, SuccessFilled, Promotion, CircleCheck, Bell, RefreshLeft,
-  RefreshRight, VideoPause, MoreFilled } from '@element-plus/icons-vue'
+  RefreshRight, VideoPause, MoreFilled, EditPen } from '@element-plus/icons-vue'
 import { desktopAvailable, downloadAsset, fileSize, parseMessageMeta, safeHttpLink, startReminder, savedSettingsRoute, type Asset } from '@/utils/desktop'
 import { splitReceiptMembers } from '@/utils/readReceipts'
 import { hasSavedMessage, saveMessage } from '@/utils/personalChatState'
@@ -165,8 +175,9 @@ import type { Message } from '@/types'
 
 marked.setOptions({ breaks: true })
 
-const props = defineProps<{ message: Message; isMine: boolean; selection?: boolean; selected?: boolean }>()
-const emit = defineEmits<{ reply: [msg: Message]; toggle: []; forward: [] }>()
+const props = defineProps<{ message: Message; isMine: boolean; selection?: boolean; selected?: boolean;
+  stream?: 'BROADCAST' | 'DISCUSSION' | null; canReact?: boolean; canEdit?: boolean }>()
+const emit = defineEmits<{ reply: [msg: Message]; toggle: []; forward: []; react: [emoji: string]; edit: [content: string] }>()
 
 const router = useRouter()
 const message = toRef(props, 'message')
@@ -288,6 +299,7 @@ async function forwardMessage() {
 
 const showSenderName = computed(() => !props.isMine && props.message.senderName)
 const senderName = computed(() => props.message.senderName || '用户')
+const myUserId = Number(localStorage.getItem('userId'))
 
 const groupReceipt = computed(() => {
   if (!props.isMine || conversationStore.currentConversation?.type !== 'GROUP') return null
@@ -387,7 +399,8 @@ interface MessageAction {
 const messageActions = computed<MessageAction[]>(() => {
   const current = message.value
   const actions: MessageAction[] = []
-  if (!current.recall) {
+  // 频道广播流为单向发布，不提供回复入口
+  if (!current.recall && props.stream !== 'BROADCAST') {
     actions.push({ label: '回复', icon: ChatLineRound, run: () => emit('reply', current) })
   }
   if (!current.recall && !['SENDING', 'FAILED'].includes(current.status)) {
@@ -413,6 +426,10 @@ const messageActions = computed<MessageAction[]>(() => {
   }
   if (current.contentType === 'AI' && current.status === 'SENDING') {
     actions.push({ label: '停止生成', icon: VideoPause, run: stopStream })
+  }
+  if (props.stream === 'BROADCAST' && props.canEdit && props.isMine && current.contentType === 'TEXT'
+    && !current.recall && !['SENDING', 'FAILED'].includes(current.status)) {
+    actions.push({ label: '编辑', icon: EditPen, run: () => emit('edit', current.content) })
   }
   if (canRecall.value) actions.push({ label: '撤回', icon: RefreshLeft, run: handleRecall })
   return actions
@@ -773,6 +790,19 @@ const avatarStyle = computed(() => {
 }
 .message-row.outgoing .msg-time { text-align: right; justify-content: flex-end; }
 .status-icon { font-size: 11px; }
+.reaction-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.reaction-chip {
+  display: inline-flex; align-items: center; gap: 3px;
+  border: 1px solid var(--border, #E5E7EB); background: var(--surface-2, #F9FAFB);
+  border-radius: 12px; padding: 1px 8px; font-size: 12px; line-height: 18px;
+  cursor: pointer; transition: all 0.15s;
+}
+.reaction-chip:hover { border-color: var(--primary, #4F46E5); }
+.reaction-chip.mine { background: #EEF2FF; border-color: var(--primary, #4F46E5); }
+.reaction-count { font-size: 11px; color: var(--text-secondary, #6B7280); }
+.stream-meta { display: flex; gap: 8px; margin-top: 2px; margin-left: 4px; font-size: 10px; color: var(--text-muted, #9CA3AF); }
+.message-row.outgoing .stream-meta { justify-content: flex-end; }
+.read-count { color: var(--text-secondary, #6B7280); }
 .read-receipt {
   align-self: flex-start;
   margin-top: 2px;
