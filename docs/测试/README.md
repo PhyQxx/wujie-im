@@ -59,6 +59,7 @@
 | `verify_message_sql.py` | 群聊回执 SQL：成员过滤、资料去重、缺省水位、昵称兜底 |
 | `verify_desktop.mjs` | 桌面功能接口验收 |
 | `verify_http.py` | HTTP 契约检查 |
+| `verify_channel.py` | 频道接口冒烟：创建/权限/审批/邀请/双流未读与已读/Reactions/编辑/撤回/清史/生命周期（需 `WUJIE_RUN_ISOLATED_CHANNEL_TESTS=1`） |
 
 ## 2. 各功能测试说明
 
@@ -93,6 +94,12 @@
 - 商城列表只返回已发布套装；下架后历史消息依规则显示。
 - 投稿状态流转：签收 → 审核 → 通过 → 发布 → 下架/停用，各节点发站内通知。
 - 权限：非管理员不可进审核台；作者只能编辑自己的草稿。
+
+### 频道
+
+- 后端单测：`ChannelServiceTest`（权限矩阵、加入路径）、`ChannelStreamTest`（双流未读/推送）、`ChannelRobotTriggerTest`（机器人 @ 触发）。
+- 接口冒烟：`verify_channel.py`（详见[实现规格](../开发/频道实现规格.md)第八节自测记录，含待人工验收项）。
+- 验收报告待测试轮补录至本目录。
 
 ## 3. 迁移与框架
 `vue-tsc` 1.8.27 与当前 TypeScript 版本不兼容（启动即崩），项目未用它做类型门禁，仅以 `vite build` 作为编译校验。桌面功能一轮的对照基线记录：项目存在 22 项既有类型诊断，本轮未新增。
