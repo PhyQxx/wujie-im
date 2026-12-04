@@ -9,15 +9,18 @@ public interface MessageMapper extends BaseMapper<Message> {
     @org.apache.ibatis.annotations.Select("""
         <script>
         SELECT DISTINCT m.id, target.id AS conversation_id, m.sender_id, m.content,
-               m.content_type, m.meta, m.status, m.recall, m.reply_id, m.create_time, m.update_time, m.deleted
+               m.content_type, m.meta, m.status, m.recall, m.reply_id, m.stream, m.edited, m.edited_at,
+               m.create_time, m.update_time, m.deleted
         FROM message m JOIN conversation source ON source.id = m.conversation_id
         JOIN conversation target ON target.user_id = #{userId} AND target.deleted = 0 AND target.type = source.type
         AND ((target.type = 'SELF' AND source.id = target.id)
           OR (target.type = 'GROUP' AND source.type_id = target.type_id)
+          OR (target.type = 'CHANNEL' AND source.type_id = target.type_id)
           OR (target.type = 'SINGLE' AND ((source.user_id = target.user_id AND source.type_id = target.type_id)
           OR (source.user_id = target.type_id AND source.type_id = target.user_id))))
         WHERE m.deleted = 0 AND m.recall = 0 AND m.id &gt; target.history_cleared_through
         AND (target.type != 'GROUP' OR EXISTS (SELECT 1 FROM group_member gm WHERE gm.group_id = target.type_id AND gm.user_id = #{userId} AND gm.deleted = 0))
+        AND (target.type != 'CHANNEL' OR EXISTS (SELECT 1 FROM channel_member cm WHERE cm.channel_id = target.type_id AND cm.user_id = #{userId} AND cm.deleted = 0))
         <if test="keyword != null and keyword != ''">AND m.content LIKE CONCAT('%', #{keyword}, '%')</if>
         <if test="senderId != null">AND m.sender_id = #{senderId}</if>
         <if test="contentType != null and contentType != ''">AND m.content_type = #{contentType}</if>
@@ -40,9 +43,12 @@ public interface MessageMapper extends BaseMapper<Message> {
             "JOIN conversation target ON target.id = #{conversationId} " +
             "WHERE m.deleted = 0 AND m.recall = 0 AND m.sender_id != target.user_id " +
             "AND m.id > target.history_cleared_through " +
+            "AND m.stream = IF(target.type = 'CHANNEL', 'BROADCAST', 'DEFAULT') " +
             "AND m.id > COALESCE((SELECT MAX(r.last_read_id) FROM message_read r " +
-            "WHERE r.user_id = target.user_id AND r.conversation_id = target.id), 0) " +
+            "WHERE r.user_id = target.user_id AND r.conversation_id = target.id " +
+            "AND r.stream = IF(target.type = 'CHANNEL', 'BROADCAST', 'DEFAULT')), 0) " +
             "AND source.type = target.type AND ((target.type = 'GROUP' AND source.type_id = target.type_id) " +
+            "OR (target.type = 'CHANNEL' AND source.type_id = target.type_id) " +
             "OR (target.type = 'SINGLE' AND ((source.user_id = target.user_id AND source.type_id = target.type_id) " +
             "OR (source.user_id = target.type_id AND source.type_id = target.user_id))))")
     int countUnread(@org.apache.ibatis.annotations.Param("conversationId") Long conversationId);
@@ -52,9 +58,12 @@ public interface MessageMapper extends BaseMapper<Message> {
             "JOIN conversation target ON target.id = #{conversationId} " +
             "WHERE m.deleted = 0 AND m.recall = 0 AND m.sender_id != target.user_id " +
             "AND m.id > target.history_cleared_through " +
+            "AND m.stream = IF(target.type = 'CHANNEL', 'BROADCAST', 'DEFAULT') " +
             "AND m.id > COALESCE((SELECT MAX(r.last_read_id) FROM message_read r " +
-            "WHERE r.user_id = target.user_id AND r.conversation_id = target.id), 0) " +
+            "WHERE r.user_id = target.user_id AND r.conversation_id = target.id " +
+            "AND r.stream = IF(target.type = 'CHANNEL', 'BROADCAST', 'DEFAULT')), 0) " +
             "AND source.type = target.type AND ((target.type = 'GROUP' AND source.type_id = target.type_id) " +
+            "OR (target.type = 'CHANNEL' AND source.type_id = target.type_id) " +
             "OR (target.type = 'SINGLE' AND ((source.user_id = target.user_id AND source.type_id = target.type_id) " +
             "OR (source.user_id = target.type_id AND source.type_id = target.user_id))))")
     Long firstUnreadId(@org.apache.ibatis.annotations.Param("conversationId") Long conversationId);
@@ -86,4 +95,34 @@ public interface MessageMapper extends BaseMapper<Message> {
           AND COALESCE(u.role,'') <> 'ROBOT'
         """)
     java.util.List<com.wujie.im.dto.ReadWatermark> selectGroupReadWatermarks(@org.apache.ibatis.annotations.Param("groupId") Long groupId);
+
+    @org.apache.ibatis.annotations.Select("SELECT COUNT(*) FROM message m " +
+            "JOIN conversation src ON src.id = m.conversation_id AND src.deleted = 0 " +
+            "JOIN conversation tgt ON tgt.user_id = #{userId} AND tgt.type = 'CHANNEL' " +
+            "AND tgt.type_id = #{channelId} AND tgt.deleted = 0 " +
+            "WHERE src.type = 'CHANNEL' AND src.type_id = #{channelId} " +
+            "AND m.deleted = 0 AND m.recall = 0 AND m.stream = 'DISCUSSION' " +
+            "AND m.sender_id != #{userId} " +
+            "AND m.id > tgt.history_cleared_through " +
+            "AND m.id > COALESCE((SELECT MAX(r.last_read_id) FROM message_read r " +
+            "WHERE r.user_id = #{userId} AND r.conversation_id = tgt.id AND r.stream = 'DISCUSSION'), 0)")
+    int countDiscussionUnread(@org.apache.ibatis.annotations.Param("userId") Long userId,
+                              @org.apache.ibatis.annotations.Param("channelId") Long channelId);
+
+    @org.apache.ibatis.annotations.Select("SELECT m.id AS messageId, COUNT(DISTINCT mr.user_id) AS readCount " +
+            "FROM message m " +
+            "JOIN conversation src ON src.id = m.conversation_id AND src.deleted = 0 " +
+            "AND src.type = 'CHANNEL' AND src.type_id = #{channelId} " +
+            "JOIN conversation tgt ON tgt.type = 'CHANNEL' AND tgt.type_id = #{channelId} AND tgt.deleted = 0 " +
+            "JOIN message_read mr ON mr.stream = 'BROADCAST' AND mr.last_read_id >= m.id AND mr.conversation_id = tgt.id " +
+            "JOIN channel_member cm ON cm.channel_id = #{channelId} AND cm.user_id = tgt.user_id AND cm.deleted = 0 " +
+            "JOIN `user` u ON u.id = tgt.user_id AND COALESCE(u.role,'') <> 'ROBOT' " +
+            "WHERE m.deleted = 0 AND m.recall = 0 AND m.stream = 'BROADCAST' " +
+            "AND tgt.user_id != m.sender_id " +
+            "AND m.id >= #{minId} AND m.id <= #{maxId} " +
+            "GROUP BY m.id")
+    java.util.List<com.wujie.im.dto.ReadCountRow> selectBroadcastReadCounts(
+            @org.apache.ibatis.annotations.Param("channelId") Long channelId,
+            @org.apache.ibatis.annotations.Param("minId") Long minId,
+            @org.apache.ibatis.annotations.Param("maxId") Long maxId);
 }

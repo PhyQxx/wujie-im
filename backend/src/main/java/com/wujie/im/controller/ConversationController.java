@@ -109,10 +109,12 @@ public class ConversationController {
     public Result<List<Message>> getMessages(
             @PathVariable Long id,
             @RequestParam(required = false) Long beforeId,
+            @RequestParam(required = false) String stream,
             @RequestParam(defaultValue = "50") int limit, jakarta.servlet.http.HttpServletRequest request) {
         Conversation conv = conversationService.requireAccess(currentUserId(request), id);
         limit = Math.max(1, Math.min(limit, 100));
-        return Result.success(messageService.getVisibleHistory(conv, beforeId, limit));
+        if ((stream == null || stream.isBlank()) && "CHANNEL".equals(conv.getType())) stream = "BROADCAST";
+        return Result.success(messageService.getVisibleHistory(conv, beforeId, limit, stream));
     }
 
     private Long toLong(Object val) {

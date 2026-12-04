@@ -35,18 +35,21 @@ public class MessageController {
         }
         // 发送者身份以 token 为准，body 中的 senderId 仅作兼容忽略
         Long stickerItemId = params.get("stickerItemId") == null ? null : Long.valueOf(params.get("stickerItemId").toString());
+        String stream = params.get("stream") == null ? null : params.get("stream").toString();
         return Result.success(messageService.sendMessage(currentUserId(request),
                 Long.valueOf(params.get("conversationId").toString()), (String) params.get("content"),
-                (String) params.get("contentType"), meta, replyId, attachmentIds, stickerItemId));
+                (String) params.get("contentType"), meta, replyId, attachmentIds, stickerItemId, stream));
     }
 
     @GetMapping("/list/{conversationId}")
     public Result<List<Message>> getMessages(@PathVariable Long conversationId,
                                             @RequestParam(required = false) Long beforeId,
+                                            @RequestParam(required = false) String stream,
                                             @RequestParam(defaultValue = "50") int limit, jakarta.servlet.http.HttpServletRequest request) {
         var conversation = conversationService.requireAccess(currentUserId(request), conversationId);
         limit = Math.max(1, Math.min(limit, 100));
-        return Result.success(messageService.getVisibleHistory(conversation, List.of(conversationId), beforeId, limit));
+        if ((stream == null || stream.isBlank()) && "CHANNEL".equals(conversation.getType())) stream = "BROADCAST";
+        return Result.success(messageService.getVisibleHistory(conversation, List.of(conversationId), beforeId, limit, stream));
     }
 
     @GetMapping("/search")
@@ -74,10 +77,13 @@ public class MessageController {
     }
 
     @PutMapping("/read")
-    public Result<Void> markAsRead(@RequestBody Map<String, Long> params,
+    public Result<Void> markAsRead(@RequestBody Map<String, Object> params,
                                     jakarta.servlet.http.HttpServletRequest request) {
-        conversationService.requireAccess(currentUserId(request), params.get("conversationId"));
-        messageService.markAsRead(currentUserId(request), params.get("conversationId"), params.get("messageId"));
+        Long conversationId = Long.valueOf(params.get("conversationId").toString());
+        Long messageId = Long.valueOf(params.get("messageId").toString());
+        String stream = params.get("stream") == null ? null : params.get("stream").toString();
+        conversationService.requireAccess(currentUserId(request), conversationId);
+        messageService.markAsRead(currentUserId(request), conversationId, messageId, stream);
         return Result.success();
     }
 

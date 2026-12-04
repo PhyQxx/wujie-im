@@ -7,6 +7,7 @@ import com.wujie.im.entity.*;
 import com.wujie.im.mapper.*;
 import com.wujie.im.service.sticker.StickerMessages;
 import com.wujie.im.exception.BusinessException;
+import com.wujie.im.common.Constants;
 import com.wujie.im.websocket.WsHandler;
 import com.wujie.im.event.MessageSentEvent;
 import com.wujie.im.event.MessageRecalledEvent;
@@ -48,6 +49,8 @@ public class MessageService {
     private RobotMessageHandler robotMessageHandler;
     @Autowired
     private com.wujie.im.util.SensitiveWordFilter sensitiveWordFilter;
+    @Autowired
+    private ChannelService channelService;
 
     @org.springframework.beans.factory.annotation.Value("${wujie.desktop.enabled:false}")
     private boolean desktopEnabled;
@@ -82,6 +85,12 @@ public class MessageService {
     @Transactional
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
                                String metaStr, Long replyId, List<Long> attachmentIds, Long stickerItemId) {
+        return sendMessage(senderId, conversationId, content, contentType, metaStr, replyId, attachmentIds, stickerItemId, null);
+    }
+
+    @Transactional
+    public Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
+                               String metaStr, Long replyId, List<Long> attachmentIds, Long stickerItemId, String stream) {
         if ("STICKER".equals(contentType) != (stickerItemId != null) || stickerItemId != null && !attachmentIds.isEmpty()) {
             throw BusinessException.badRequest("贴纸消息参数无效");
         }
@@ -89,6 +98,13 @@ public class MessageService {
         conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, conversationId).eq(Conversation::getUserId, senderId).last("FOR UPDATE"));
         Conversation target = conversationService.requireAccess(senderId, conversationId);
+        String effStream = resolveStream(target.getType(), stream);
+        if (Constants.CONV_CHANNEL.equals(target.getType()) && Constants.STREAM_BROADCAST.equals(effStream)) {
+            channelService.requireChannelAdmin(target.getTypeId(), senderId);
+            if (isBroadcastForbiddenReply(effStream, replyId)) {
+                throw com.wujie.im.exception.BusinessException.badRequest("广播消息不支持引用回复");
+            }
+        }
         String clientMsgId = clientMessageId(metaStr);
         if (clientMsgId != null) {
             Message existing = messageMapper.findClientMessage(conversationId, senderId, clientMsgId);
@@ -124,6 +140,7 @@ public class MessageService {
         msg.setStatus("SENT");
         msg.setReplyId(replyId);
         msg.setRecall(0);
+        msg.setStream(effStream);
         messageMapper.insert(msg);
         if (sticker != null) stickers.attach(senderId, msg.getId(), 0, sticker);
         if (desktopEnabled) {
@@ -143,7 +160,7 @@ public class MessageService {
             conversationMapper.updateById(conv);
 
             // 清零发送者的未读数
-            if (!"SELF".equals(target.getType())) markAsRead(senderId, conversationId, msg.getId());
+            if (!"SELF".equals(target.getType())) markAsRead(senderId, conversationId, msg.getId(), effStream);
 
             // 处理推送 (通过事件解耦)
             if (growthEnabled()) enqueueRobotReplies(conv, msg, senderId);
@@ -205,6 +222,16 @@ public class MessageService {
 
     private boolean hasStickerContent(Message message) {
         return "STICKER".equals(message.getContentType()) || message.getMeta() != null && message.getMeta().contains("\"stickerOrdinal\"");
+    }
+
+    static String resolveStream(String conversationType, String requested) {
+        if (!Constants.CONV_CHANNEL.equals(conversationType)) return Constants.STREAM_DEFAULT;
+        if (Constants.STREAM_BROADCAST.equals(requested) || Constants.STREAM_DISCUSSION.equals(requested)) return requested;
+        return Constants.STREAM_DISCUSSION;
+    }
+
+    static boolean isBroadcastForbiddenReply(String stream, Long replyId) {
+        return Constants.STREAM_BROADCAST.equals(stream) && replyId != null;
     }
 
     private void pushMessageToConversation(Conversation conv, Message msg, Long excludeUserId) {
@@ -299,6 +326,7 @@ public class MessageService {
         pushMsg.setReplyContent(msg.getReplyContent());
         pushMsg.setCreateTime(msg.getCreateTime());
         pushMsg.setRecall(msg.getRecall());
+        pushMsg.setStream(msg.getStream());
         return pushMsg;
     }
 
@@ -329,20 +357,33 @@ public class MessageService {
     }
 
     public List<Message> getVisibleHistory(Conversation conversation, Long beforeId, int limit) {
-        return getVisibleHistory(conversation, sourceConversationIds(conversation), beforeId, limit);
+        return getVisibleHistory(conversation, sourceConversationIds(conversation), beforeId, limit, null);
+    }
+
+    public List<Message> getVisibleHistory(Conversation conversation, Long beforeId, int limit, String stream) {
+        return getVisibleHistory(conversation, sourceConversationIds(conversation), beforeId, limit, stream);
     }
 
     public List<Message> getVisibleHistory(Conversation conversation, List<Long> sources, Long beforeId, int limit) {
-        return loadHistory(sources, conversation.historyCutoff(), beforeId, limit);
+        return getVisibleHistory(conversation, sources, beforeId, limit, null);
+    }
+
+    public List<Message> getVisibleHistory(Conversation conversation, List<Long> sources, Long beforeId, int limit, String stream) {
+        return loadHistory(sources, conversation.historyCutoff(), beforeId, limit, stream);
     }
 
     private List<Message> loadHistory(List<Long> sources, long cutoff, Long beforeId, int limit) {
+        return loadHistory(sources, cutoff, beforeId, limit, null);
+    }
+
+    private List<Message> loadHistory(List<Long> sources, long cutoff, Long beforeId, int limit, String stream) {
         if (sources.isEmpty()) return List.of();
         var query = new LambdaQueryWrapper<Message>()
                 .in(Message::getConversationId, sources)
                 .gt(Message::getId, cutoff)
                 .lt(beforeId != null, Message::getId, beforeId)
                 .eq(Message::getRecall, 0)
+                .eq(stream != null && !stream.isBlank(), Message::getStream, stream)
                 .orderByDesc(Message::getId).last("LIMIT " + limit);
         List<Message> messages = messageMapper.selectList(query);
         Collections.reverse(messages);
@@ -371,6 +412,11 @@ public class MessageService {
                     .eq(Conversation::getType, "GROUP").eq(Conversation::getTypeId, conv.getTypeId()))
                     .stream().map(Conversation::getId).toList();
         }
+        if (Constants.CONV_CHANNEL.equals(conv.getType())) {
+            return conversationMapper.selectList(new LambdaQueryWrapper<Conversation>()
+                    .eq(Conversation::getType, Constants.CONV_CHANNEL).eq(Conversation::getTypeId, conv.getTypeId()))
+                    .stream().map(Conversation::getId).toList();
+        }
         List<Long> ids = new ArrayList<>();
         ids.add(conv.getId());
         if ("SINGLE".equals(conv.getType())) {
@@ -385,6 +431,7 @@ public class MessageService {
                 new LambdaQueryWrapper<MessageRead>()
                         .eq(MessageRead::getUserId, userId)
                         .eq(MessageRead::getConversationId, conversationId)
+                        .eq(MessageRead::getStream, Constants.STREAM_DEFAULT)
         );
         Map<String, Object> result = new HashMap<>();
         result.put("lastReadId", read != null ? read.getLastReadId() : 0);
@@ -412,7 +459,8 @@ public class MessageService {
         Conversation source = message == null ? null : conversationMapper.selectById(message.getConversationId());
         boolean same = source != null && target.getType().equals(source.getType()) && (
                 "SELF".equals(target.getType()) ? target.getId().equals(source.getId()) :
-                "GROUP".equals(target.getType()) ? target.getTypeId().equals(source.getTypeId()) :
+                "GROUP".equals(target.getType()) || Constants.CONV_CHANNEL.equals(target.getType())
+                        ? target.getTypeId().equals(source.getTypeId()) :
                 (target.getUserId().equals(source.getUserId()) && target.getTypeId().equals(source.getTypeId())) ||
                 (target.getUserId().equals(source.getTypeId()) && target.getTypeId().equals(source.getUserId())));
         if (!same) throw com.wujie.im.exception.BusinessException.forbidden("消息不属于当前会话");
@@ -426,20 +474,29 @@ public class MessageService {
     }
 
     public void markAsRead(Long userId, Long conversationId, Long messageId) {
+        markAsRead(userId, conversationId, messageId, null);
+    }
+
+    public void markAsRead(Long userId, Long conversationId, Long messageId, String stream) {
         // Serialize read cursor updates for the same user's conversation.
         conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, conversationId).eq(Conversation::getUserId, userId).last("FOR UPDATE"));
         Conversation target = conversationService.requireAccess(userId, conversationId);
+        String effStream = stream == null || stream.isBlank()
+                ? (Constants.CONV_CHANNEL.equals(target.getType()) ? Constants.STREAM_BROADCAST : Constants.STREAM_DEFAULT)
+                : stream;
         requireMessageInConversation(target, messageId);
         MessageRead read = messageReadMapper.selectOne(
                 new LambdaQueryWrapper<MessageRead>()
                         .eq(MessageRead::getUserId, userId)
                         .eq(MessageRead::getConversationId, conversationId)
+                        .eq(MessageRead::getStream, effStream)
         );
         if (read == null) {
             read = new MessageRead();
             read.setUserId(userId);
             read.setConversationId(conversationId);
+            read.setStream(effStream);
             read.setLastReadId(messageId);
             messageReadMapper.insert(read);
         } else {
@@ -447,6 +504,7 @@ public class MessageService {
             read.setLastReadId(messageId);
             messageReadMapper.updateById(read);
         }
+        if (Constants.STREAM_DISCUSSION.equals(effStream)) return;
         Conversation conv = conversationMapper.selectOne(
                 new LambdaQueryWrapper<Conversation>()
                         .eq(Conversation::getId, conversationId)
@@ -457,7 +515,7 @@ public class MessageService {
             conversationMapper.updateById(conv);
         }
         Message msg = messageMapper.selectById(messageId);
-        if (msg != null) {
+        if (msg != null && Constants.STREAM_DEFAULT.equals(effStream)) {
             Map<String, Object> pushData = new HashMap<>();
             pushData.put("type", "message_read");
             pushData.put("data", Map.of(
@@ -491,6 +549,9 @@ public class MessageService {
                 if (member != null && ("OWNER".equals(member.getRole()) || "ADMIN".equals(member.getRole()))) {
                     canRecall = true;
                 }
+            } else if (conv != null && Constants.CONV_CHANNEL.equals(conv.getType())) {
+                com.wujie.im.entity.ChannelMember member = channelService.getMemberRole(conv.getTypeId(), userId);
+                if (member != null && ChannelService.canBroadcast(member)) canRecall = true;
             }
         }
 
@@ -514,6 +575,12 @@ public class MessageService {
                         new LambdaQueryWrapper<GroupMember>().eq(GroupMember::getGroupId, conv.getTypeId())
                 );
                 for (GroupMember m : members) {
+                    if (!m.getUserId().equals(userId)) {
+                        wsHandler.sendToUser(m.getUserId(), pushJson);
+                    }
+                }
+            } else if (Constants.CONV_CHANNEL.equals(conv.getType())) {
+                for (com.wujie.im.entity.ChannelMember m : channelService.getMembers(conv.getTypeId())) {
                     if (!m.getUserId().equals(userId)) {
                         wsHandler.sendToUser(m.getUserId(), pushJson);
                     }

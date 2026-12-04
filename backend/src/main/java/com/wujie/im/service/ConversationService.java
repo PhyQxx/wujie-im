@@ -46,6 +46,8 @@ public class ConversationService {
 
     @Autowired
     private com.wujie.im.mapper.GroupMemberMapper groupMemberMapper;
+    @Autowired
+    private ChannelService channelService;
 
     public void requireGroupMember(Long userId, Long groupId) {
         if (userId == null || groupId == null || groupMemberMapper.selectCount(
@@ -62,6 +64,9 @@ public class ConversationService {
             throw com.wujie.im.exception.BusinessException.forbidden("无权访问该会话");
         }
         if ("GROUP".equals(conv.getType())) requireGroupMember(userId, conv.getTypeId());
+        if (com.wujie.im.common.Constants.CONV_CHANNEL.equals(conv.getType())) {
+            channelService.requireChannelMember(conv.getTypeId(), userId);
+        }
         return conv;
     }
 

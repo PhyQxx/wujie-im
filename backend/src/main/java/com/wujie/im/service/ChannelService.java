@@ -270,7 +270,9 @@ public class ChannelService {
     }
 
     int countDiscussionUnread(Long userId, Long channelId) {
-        return 0; // Task 4 接入 countDiscussionUnread SQL
+        Conversation conv = getChannelConversation(userId, channelId);
+        if (conv == null || conv.getVisibility() != Conversation.Visibility.OPEN) return 0;
+        return messageMapper.countDiscussionUnread(userId, channelId);
     }
 
     public List<Channel> searchSquare(String keyword) {
