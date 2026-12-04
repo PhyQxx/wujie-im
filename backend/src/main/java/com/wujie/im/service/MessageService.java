@@ -332,6 +332,18 @@ public class MessageService {
                     robotMessageHandler.handleGroupChat(m.getUserId(), conv.getTypeId(), excludeUserId, msg.getContent(), isMentioned);
                 }
             }
+        } else if (Constants.CONV_CHANNEL.equals(conv.getType())) {
+            for (com.wujie.im.entity.ChannelMember m : channelService.getMembers(conv.getTypeId())) {
+                Conversation memberConv = channelService.getOrCreateChannelConversation(m.getUserId(), conv.getTypeId());
+                if (memberConv == null) continue;
+                Message pushMsg = createPushMessage(msg, memberConv.getId(), senderName);
+                if (Constants.STREAM_BROADCAST.equals(msg.getStream()) && !m.getUserId().equals(excludeUserId)) {
+                    // 广播流计入会话未读；讨论流只推送 WS 事件，未读由 countDiscussionUnread 聚合
+                    receiveMessage(memberConv, pushMsg);
+                } else {
+                    pushVisibleMessage(memberConv, pushMsg);
+                }
+            }
         }
     }
 
