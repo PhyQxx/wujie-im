@@ -131,6 +131,15 @@ const totalUnread = computed(() =>
 )
 watch(totalUnread, count => { document.title = formatUnreadTitle(count) }, { immediate: true })
 const refreshNotifications = () => { void notificationStore.fetchNotifications().catch(() => {}) }
+// 标签页长时间在后台或断网期间收不到 WebSocket 推送，回到前台/恢复网络时全量补偿未读
+const resyncUnread = () => {
+  void conversationStore.fetchConversations(true).catch(() => {})
+  refreshNotifications()
+  void announcementStore.fetchUnread().catch(() => {})
+}
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') resyncUnread()
+}
 const showAnnouncementDialog = ref(false)
 function searchShortcut(event: KeyboardEvent) {
   if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -152,6 +161,8 @@ onUnmounted(() => {
   wsClient.off('message_reminder', handleReminder)
   wsClient.off('notification', refreshNotifications)
   window.removeEventListener('focus', refreshNotifications)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('online', resyncUnread)
   announcementStore.clear()
   notificationStore.clear()
   panels.value = null
@@ -173,6 +184,8 @@ onMounted(async () => {
   wsClient.on('message_reminder', handleReminder)
   wsClient.on('notification', refreshNotifications)
   window.addEventListener('focus', refreshNotifications)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('online', resyncUnread)
   const account = localStorage.getItem('userId')
   void request.get('/desktop/available', { silent: true, accountId: account || undefined }).then(result => {
     if (account === localStorage.getItem('userId')) desktopAvailable.value = result.data === true

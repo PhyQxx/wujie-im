@@ -17,6 +17,7 @@ export const useNotificationStore = defineStore('notification', () => {
       if (accountId !== localStorage.getItem('userId')) return
       notifications.value = res.data || []
       unreadCount.value = notifications.value.filter(n => !n.isRead).length
+      await fetchUnreadCount()
     } finally {
       if (accountId === localStorage.getItem('userId')) loading.value = false
     }
@@ -25,8 +26,12 @@ export const useNotificationStore = defineStore('notification', () => {
   async function fetchUnreadCount() {
     const accountId = localStorage.getItem('userId')
     if (!accountId) return
-    const res = await request.get(`/notification/unread/${accountId}`, { accountId })
-    if (accountId === localStorage.getItem('userId')) unreadCount.value = res.data?.length || 0
+    try {
+      const res = await request.get(`/notification/unread/${accountId}`, { accountId })
+      if (accountId === localStorage.getItem('userId')) unreadCount.value = res.data?.length || 0
+    } catch {
+      // 未读数拉取失败时保留列表推导值，不影响通知展示
+    }
   }
 
   async function markRead(notificationId: number) {
