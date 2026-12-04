@@ -17,6 +17,28 @@ public class MessageController {
     private com.wujie.im.mapper.MessageMapper messageMapper;
     @Autowired
     private com.wujie.im.service.ConversationService conversationService;
+    @Autowired
+    private com.wujie.im.service.ReactionService reactionService;
+
+    @PutMapping("/{id}/edit")
+    public Result<Message> editMessage(@PathVariable Long id, @RequestBody Map<String, Object> params,
+                                       jakarta.servlet.http.HttpServletRequest request) {
+        String content = params.get("content") == null ? null : params.get("content").toString();
+        return Result.success(messageService.editBroadcastMessage(currentUserId(request), id, content));
+    }
+
+    @PostMapping("/{id}/reaction")
+    public Result<Map<String, Object>> toggleReaction(@PathVariable Long id,
+                                                      @RequestBody Map<String, Object> params,
+                                                      jakarta.servlet.http.HttpServletRequest request) {
+        String emoji = params.get("emoji") == null ? null : params.get("emoji").toString();
+        return Result.success(reactionService.toggleReaction(currentUserId(request), id, emoji));
+    }
+
+    @GetMapping("/{id}/reactions")
+    public Result<Map<String, Object>> getReactions(@PathVariable Long id, jakarta.servlet.http.HttpServletRequest request) {
+        return Result.success(reactionService.reactionsOf(currentUserId(request), id));
+    }
 
     @PostMapping("/send")
     public Result<Message> sendMessage(@RequestBody Map<String, Object> params,

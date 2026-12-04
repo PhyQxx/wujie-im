@@ -51,6 +51,8 @@ public class MessageService {
     private com.wujie.im.util.SensitiveWordFilter sensitiveWordFilter;
     @Autowired
     private ChannelService channelService;
+    @Autowired
+    private ReactionService reactionService;
 
     @org.springframework.beans.factory.annotation.Value("${wujie.desktop.enabled:false}")
     private boolean desktopEnabled;
@@ -234,6 +236,41 @@ public class MessageService {
         return Constants.STREAM_BROADCAST.equals(stream) && replyId != null;
     }
 
+    @Transactional
+    public Message editBroadcastMessage(Long operatorId, Long messageId, String content) {
+        if (content == null || content.isBlank()) throw BusinessException.badRequest("内容不能为空");
+        Message msg = messageMapper.selectById(messageId);
+        if (msg == null) throw BusinessException.badRequest("消息不存在");
+        Conversation source = conversationMapper.selectById(msg.getConversationId());
+        if (source == null || !Constants.CONV_CHANNEL.equals(source.getType())
+                || !Constants.STREAM_BROADCAST.equals(msg.getStream())) {
+            throw BusinessException.badRequest("仅频道广播消息支持编辑");
+        }
+        boolean isSender = operatorId != null && operatorId.equals(msg.getSenderId());
+        com.wujie.im.entity.ChannelMember member = channelService.getMemberRole(source.getTypeId(), operatorId);
+        if (!isSender && !ChannelService.canBroadcast(member)) throw BusinessException.forbidden("无权编辑该消息");
+        if ("TEXT".equals(msg.getContentType())) content = sensitiveWordFilter.filter(content);
+        msg.setContent(content);
+        msg.setEdited(1);
+        msg.setEditedAt(LocalDateTime.now());
+        messageMapper.updateById(msg);
+        conversationMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Conversation>()
+                .eq(Conversation::getLastMessageId, messageId)
+                .set(Conversation::getLastMessageContent, extractPreviewContent(content)));
+        String pushJson = JSONUtil.toJsonStr(Map.of(
+                "type", "message_edit",
+                "data", Map.of(
+                        "messageId", messageId,
+                        "conversationId", msg.getConversationId(),
+                        "channelId", source.getTypeId(),
+                        "content", content,
+                        "editedAt", msg.getEditedAt().toString())));
+        for (com.wujie.im.entity.ChannelMember m : channelService.getMembers(source.getTypeId())) {
+            wsHandler.sendToUser(m.getUserId(), pushJson);
+        }
+        return msg;
+    }
+
     private void pushMessageToConversation(Conversation conv, Message msg, Long excludeUserId) {
         if (conv == null) return;
         if ("SELF".equals(conv.getType())) {
@@ -369,7 +406,20 @@ public class MessageService {
     }
 
     public List<Message> getVisibleHistory(Conversation conversation, List<Long> sources, Long beforeId, int limit, String stream) {
-        return loadHistory(sources, conversation.historyCutoff(), beforeId, limit, stream);
+        List<Message> messages = loadHistory(sources, conversation.historyCutoff(), beforeId, limit, stream);
+        if (Constants.CONV_CHANNEL.equals(conversation.getType()) && !messages.isEmpty()) {
+            var reactionsByMessage = reactionService.aggregateByMessage(messages.stream().map(Message::getId).toList());
+            for (Message m : messages) m.setReactions(reactionsByMessage.get(m.getId()));
+            if (Constants.STREAM_BROADCAST.equals(stream)) {
+                Map<Long, Integer> counts = new HashMap<>();
+                for (var row : messageMapper.selectBroadcastReadCounts(conversation.getTypeId(),
+                        messages.get(0).getId(), messages.get(messages.size() - 1).getId())) {
+                    counts.put(row.getMessageId(), row.getReadCount());
+                }
+                for (Message m : messages) m.setReadCount(counts.getOrDefault(m.getId(), 0));
+            }
+        }
+        return messages;
     }
 
     private List<Message> loadHistory(List<Long> sources, long cutoff, Long beforeId, int limit) {
