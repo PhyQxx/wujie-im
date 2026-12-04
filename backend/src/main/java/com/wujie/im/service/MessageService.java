@@ -419,7 +419,6 @@ public class MessageService {
         return message;
     }
 
-    @Transactional
     public List<com.wujie.im.dto.ReadWatermark> getGroupReadWatermarks(Long userId, Long conversationId) {
         Conversation conv = conversationService.requireAccess(userId, conversationId);
         if (!"GROUP".equals(conv.getType())) throw BusinessException.badRequest("仅群聊支持已读回执");

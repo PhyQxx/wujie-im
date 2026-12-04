@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { Notification } from '@/types'
 import request from '@/utils/request'
+import { notifyUnreadChanged } from '@/utils/crossTabUnread'
 
 export const useNotificationStore = defineStore('notification', () => {
   const notifications = ref<Notification[]>([])
@@ -44,6 +45,7 @@ export const useNotificationStore = defineStore('notification', () => {
       notification.isRead = true
       unreadCount.value = Math.max(0, unreadCount.value - 1)
     }
+    notifyUnreadChanged()
   }
 
   async function markAllRead() {
@@ -53,6 +55,7 @@ export const useNotificationStore = defineStore('notification', () => {
     if (accountId !== localStorage.getItem('userId')) return
     notifications.value.forEach(n => n.isRead = true)
     unreadCount.value = 0
+    notifyUnreadChanged()
   }
 
   function appendNotification(n: Notification) {

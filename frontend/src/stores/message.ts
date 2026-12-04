@@ -10,6 +10,7 @@ import request from '@/utils/request'
 import { parseMessageMeta, desktopAvailable } from '@/utils/desktop'
 import { messageApi } from '@/api/message'
 import wsClient from '@/utils/websocket'
+import { notifyUnreadChanged } from '@/utils/crossTabUnread'
 import { useConversationStore } from './conversation'
 
 export const useMessageStore = defineStore('message', () => {
@@ -329,6 +330,7 @@ export const useMessageStore = defineStore('message', () => {
     if (!accountId || conversationStore.currentConversation?.id !== conversationId ||
         !Number.isSafeInteger(messageId) || messageId <= 0) return
     await request.put('/message/read', { conversationId, messageId }, { accountId })
+    notifyUnreadChanged()
   }
 
   function clear() {

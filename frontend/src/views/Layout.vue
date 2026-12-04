@@ -19,7 +19,7 @@
             aria-label="公告消息" title="公告消息" :aria-description="unreadInboxCount ? unreadInboxCount + ' 条未读' : undefined">
             <Bell aria-hidden="true" />
             <span>公告消息</span>
-            <el-badge v-if="unreadInboxCount" :value="unreadInboxCount" :max="99" class="nav-badge" aria-hidden="true" />
+            <el-badge v-if="unreadInboxCount" :value="unreadInboxCount" :max="UNREAD_DISPLAY_MAX" class="nav-badge" aria-hidden="true" />
           </router-link>
           <!-- 消息 -->
           <router-link to="/conversation" class="nav-item" :class="{ active: isActive('/conversation') }">
@@ -115,7 +115,8 @@ import { useMessageStore } from '@/stores/message'
 import { useNotificationStore } from '@/stores/notification'
 import { useAnnouncementStore } from '@/stores/announcement'
 import wsClient from '@/utils/websocket'
-import { BASE_TITLE, formatUnreadTitle } from '@/utils/tabTitle'
+import { BASE_TITLE, UNREAD_DISPLAY_MAX, formatUnreadTitle } from '@/utils/tabTitle'
+import { onUnreadChanged } from '@/utils/crossTabUnread'
 
 const route = useRoute()
 const adminSection = computed(() => getAdminSection(route.meta.adminTab))
@@ -140,6 +141,8 @@ const resyncUnread = () => {
 function handleVisibilityChange() {
   if (document.visibilityState === 'visible') resyncUnread()
 }
+// 其他标签页发生已读动作时全量补偿本页未读
+let unsubCrossTabUnread: (() => void) | undefined
 const showAnnouncementDialog = ref(false)
 function searchShortcut(event: KeyboardEvent) {
   if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -163,6 +166,7 @@ onUnmounted(() => {
   window.removeEventListener('focus', refreshNotifications)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('online', resyncUnread)
+  unsubCrossTabUnread?.()
   announcementStore.clear()
   notificationStore.clear()
   panels.value = null
@@ -186,6 +190,7 @@ onMounted(async () => {
   window.addEventListener('focus', refreshNotifications)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   window.addEventListener('online', resyncUnread)
+  unsubCrossTabUnread = onUnreadChanged(resyncUnread)
   const account = localStorage.getItem('userId')
   void request.get('/desktop/available', { silent: true, accountId: account || undefined }).then(result => {
     if (account === localStorage.getItem('userId')) desktopAvailable.value = result.data === true

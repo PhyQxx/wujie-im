@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { Announcement } from '@/types'
 import { announcementApi } from '@/api/announcement'
+import { notifyUnreadChanged } from '@/utils/crossTabUnread'
 
 export const useAnnouncementStore = defineStore('announcement', () => {
   const announcements = ref<Announcement[]>([])
@@ -34,6 +35,7 @@ export const useAnnouncementStore = defineStore('announcement', () => {
     if (!account) return
     await announcementApi.markRead(announcementId, Number(account))
     if (account !== localStorage.getItem('userId')) return
+    notifyUnreadChanged()
     const a = announcements.value.find(a => a.id === announcementId)
     if (a) a.isRead = true
     unreadList.value = unreadList.value.filter(a => a.id !== announcementId)

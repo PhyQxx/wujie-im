@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { Conversation, ConversationVisibility } from '@/types'
 import request from '@/utils/request'
+import { notifyUnreadChanged } from '@/utils/crossTabUnread'
 import { discardDeletedSavedMessages, syncPersonalChatState } from '@/utils/personalChatState'
 
 export const useConversationStore = defineStore('conversation', () => {
@@ -82,7 +83,10 @@ export const useConversationStore = defineStore('conversation', () => {
     currentConversation.value = conv
     // clear unread
     const idx = conversations.value.findIndex(c => c.id === conv.id)
-    if (clearUnread && idx > -1) conversations.value[idx].unreadCount = 0
+    if (clearUnread && idx > -1) {
+      conversations.value[idx].unreadCount = 0
+      notifyUnreadChanged()
+    }
   }
 
   async function createConversation(type: 'SINGLE' | 'GROUP', typeId: number) {
