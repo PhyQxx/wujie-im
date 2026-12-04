@@ -10,7 +10,7 @@
         <p v-else>暂无广播消息</p>
       </div>
       <MessageBubble v-for="msg in messages" :key="msg.id" :message="msg" :is-mine="Number(msg.senderId) === myUserId"
-        stream="BROADCAST" :can-edit="canModerate"
+        stream="BROADCAST" :can-edit="canModerate" :can-react="true"
         @react="emoji => toggleReaction(msg, emoji)" @edit="content => openEdit(msg, content)" />
     </div>
     <div v-if="canModerate" class="broadcast-composer">

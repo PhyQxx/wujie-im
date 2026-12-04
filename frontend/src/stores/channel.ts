@@ -139,7 +139,7 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   async function handleJoinRequest(requestId: number, action: 'agree' | 'reject') {
-    await request.post(`/channel/joinRequest/${requestId}/handle`, { action: action.toUpperCase() })
+    await request.post(`/channel/joinRequest/${requestId}/handle`, null, { params: { action: action.toUpperCase() } })
   }
 
   function setCurrent(channelId: number, tab?: ChannelTab) {

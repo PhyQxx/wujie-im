@@ -39,11 +39,11 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showMembers" title="频道成员" width="420px">
-      <div class="members-placeholder">成员管理即将上线</div>
+    <el-dialog v-model="showMembers" title="频道成员" width="440px">
+      <ChannelMemberList v-if="channelStore.currentChannel" />
     </el-dialog>
-    <el-dialog v-model="showSettings" title="频道设置" width="460px">
-      <div class="members-placeholder">频道设置即将上线</div>
+    <el-dialog v-model="showSettings" title="频道设置" width="520px">
+      <ChannelSettings v-if="channelStore.currentChannel" />
     </el-dialog>
   </div>
 </template>
@@ -54,6 +54,8 @@ import { ElMessage } from 'element-plus'
 import { useChannelStore } from '@/stores/channel'
 import ChannelList from '@/components/ChannelList.vue'
 import ChannelView from '@/components/ChannelView.vue'
+import ChannelMemberList from '@/components/ChannelMemberList.vue'
+import ChannelSettings from '@/components/ChannelSettings.vue'
 import type { ChannelSummary } from '@/types'
 
 const channelStore = useChannelStore()
@@ -108,7 +110,6 @@ async function createChannel() {
 .channel-empty-icon { font-size: 56px; }
 .channel-empty p { font-size: 13px; margin: 0 0 8px; }
 .audit-hint { margin-left: 10px; font-size: 12px; color: var(--text-secondary, #6B7280); }
-.members-placeholder { text-align: center; color: var(--text-secondary, #6B7280); padding: 24px; font-size: 13px; }
 @media (max-width: 700px) {
   .channel-sidebar { width: 100%; }
   .channel-main { display: none; }

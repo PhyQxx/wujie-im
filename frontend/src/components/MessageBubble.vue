@@ -106,7 +106,15 @@
       <div v-if="message.replyId" class="reply-quote">
         <span class="reply-arrow">↳</span> {{ message.replyContent || '引用消息不存在' }}
       </div>
-      <div v-if="messageActions.length" ref="actionBar" class="msg-actions" role="group" aria-label="消息操作" :style="actionPosition">
+      <div v-if="messageActions.length || showReactPicker" ref="actionBar" class="msg-actions" role="group" aria-label="消息操作" :style="actionPosition">
+        <el-popover v-if="showReactPicker" ref="reactPickerRef" trigger="click" placement="top" :width="228" popper-class="reaction-popper">
+          <template #reference>
+            <button type="button" class="msg-action-btn" aria-label="回应" title="回应" @click.stop>
+              <CirclePlus aria-hidden="true" />
+            </button>
+          </template>
+          <ReactionBar @toggle="onReact" />
+        </el-popover>
         <button v-for="action in messageActions" :key="action.key || action.label" type="button"
           class="msg-action-btn" :class="{ 'recall-btn': action.label === '撤回', 'is-saved': action.saved }"
           :aria-label="action.label" :title="action.saved ? action.label + '，点击查看' : action.label" :disabled="action.disabled" @click.stop="action.run">
@@ -122,7 +130,7 @@
           <span v-else-if="message.status === 'READ'" class="read-icon">✓✓</span>
           <button v-else-if="message.status === 'FAILED'" class="failed-icon" @click="useMessageStore().retryMessage(message)">发送失败 · 重试</button>
         </span>
-        <button v-if="messageActions.length" type="button" class="touch-actions" aria-label="消息操作"
+        <button v-if="messageActions.length || showReactPicker" type="button" class="touch-actions" aria-label="消息操作"
           @click.stop="openTouchActions">
           <MoreFilled aria-hidden="true" />
         </button>
@@ -159,7 +167,8 @@ import { useRouter } from 'vue-router'
 import { safeHtml } from '@/utils/safeHtml'
 import { computed, onUnmounted, toRef, ref, type Component } from 'vue'
 import { ChatLineRound, Star, StarFilled, Finished, SuccessFilled, Promotion, CircleCheck, Bell, RefreshLeft,
-  RefreshRight, VideoPause, MoreFilled, EditPen } from '@element-plus/icons-vue'
+  RefreshRight, VideoPause, MoreFilled, EditPen, CirclePlus } from '@element-plus/icons-vue'
+import ReactionBar from './ReactionBar.vue'
 import { desktopAvailable, downloadAsset, fileSize, parseMessageMeta, safeHttpLink, startReminder, savedSettingsRoute, type Asset } from '@/utils/desktop'
 import { splitReceiptMembers } from '@/utils/readReceipts'
 import { hasSavedMessage, saveMessage } from '@/utils/personalChatState'
@@ -300,6 +309,13 @@ async function forwardMessage() {
 const showSenderName = computed(() => !props.isMine && props.message.senderName)
 const senderName = computed(() => props.message.senderName || '用户')
 const myUserId = Number(localStorage.getItem('userId'))
+const showReactPicker = computed(() => !!props.stream && !!props.canReact && !message.value.recall)
+const reactPickerRef = ref<{ hide: () => void }>()
+
+function onReact(emoji: string) {
+  reactPickerRef.value?.hide()
+  emit('react', emoji)
+}
 
 const groupReceipt = computed(() => {
   if (!props.isMine || conversationStore.currentConversation?.type !== 'GROUP') return null

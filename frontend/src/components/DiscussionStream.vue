@@ -9,7 +9,7 @@
         <p>还没有人发言，来说点什么吧</p>
       </div>
       <MessageBubble v-for="msg in messages" :key="msg.id" :message="msg" :is-mine="Number(msg.senderId) === myUserId"
-        stream="DISCUSSION" @react="emoji => toggleReaction(msg, emoji)" />
+        stream="DISCUSSION" :can-react="true" @react="emoji => toggleReaction(msg, emoji)" />
     </div>
     <div class="discussion-composer">
       <el-input v-model="draft" type="textarea" :autosize="{ minRows: 1, maxRows: 5 }" maxlength="2000" resize="none"
