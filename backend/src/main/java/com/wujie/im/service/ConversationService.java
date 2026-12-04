@@ -70,6 +70,10 @@ public class ConversationService {
         return conv;
     }
 
+    public void requireChannelAdmin(Conversation conversation, Long userId) {
+        channelService.requireChannelAdmin(conversation.getTypeId(), userId);
+    }
+
     public Conversation findSingleConversation(Long userId, Long otherUserId) {
         List<Conversation> list = conversationMapper.selectList(
                 new LambdaQueryWrapper<Conversation>()

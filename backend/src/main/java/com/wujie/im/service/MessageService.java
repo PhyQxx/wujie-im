@@ -102,11 +102,14 @@ public class MessageService {
         if ("STICKER".equals(contentType) != (stickerItemId != null) || stickerItemId != null && !attachmentIds.isEmpty()) {
             throw BusinessException.badRequest("贴纸消息参数无效");
         }
-        if (!attachmentIds.isEmpty() && !desktopEnabled) throw com.wujie.im.exception.BusinessException.badRequest("附件功能尚未开启");
         conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, conversationId).eq(Conversation::getUserId, senderId).last("FOR UPDATE"));
         Conversation target = conversationService.requireAccess(senderId, conversationId);
         String effStream = resolveStream(target.getType(), stream);
+        boolean channelBroadcast = Constants.STREAM_BROADCAST.equals(effStream);
+        if (!attachmentIds.isEmpty() && !desktopEnabled && !channelBroadcast) {
+            throw BusinessException.badRequest("附件功能尚未开启");
+        }
         if (!systemBroadcast && Constants.CONV_CHANNEL.equals(target.getType()) && Constants.STREAM_BROADCAST.equals(effStream)) {
             channelService.requireChannelAdmin(target.getTypeId(), senderId);
             if (isBroadcastForbiddenReply(effStream, replyId)) {
@@ -151,9 +154,11 @@ public class MessageService {
         msg.setStream(effStream);
         messageMapper.insert(msg);
         if (sticker != null) stickers.attach(senderId, msg.getId(), 0, sticker);
-        if (desktopEnabled) {
+        if (desktopEnabled || !attachmentIds.isEmpty()) {
             attachments.attach(msg, attachmentIds);
             if (!attachmentIds.isEmpty()) setManagedAttachmentMeta(msg);
+        }
+        if (desktopEnabled) {
             attachments.index(msg);
             if ("GROUP".equals(target.getType())) desktopWorkflow.recordMentions(target, msg);
         }
@@ -265,15 +270,14 @@ public class MessageService {
         if (content == null || content.isBlank()) throw BusinessException.badRequest("内容不能为空");
         Message msg = messageMapper.selectById(messageId);
         if (msg == null) throw BusinessException.badRequest("消息不存在");
+        if (!"TEXT".equals(msg.getContentType())) throw BusinessException.badRequest("仅文本消息支持编辑");
         Conversation source = conversationMapper.selectById(msg.getConversationId());
         if (source == null || !Constants.CONV_CHANNEL.equals(source.getType())
                 || !Constants.STREAM_BROADCAST.equals(msg.getStream())) {
             throw BusinessException.badRequest("仅频道广播消息支持编辑");
         }
-        boolean isSender = operatorId != null && operatorId.equals(msg.getSenderId());
-        com.wujie.im.entity.ChannelMember member = channelService.getMemberRole(source.getTypeId(), operatorId);
-        if (!isSender && !ChannelService.canBroadcast(member)) throw BusinessException.forbidden("无权编辑该消息");
-        if ("TEXT".equals(msg.getContentType())) content = sensitiveWordFilter.filter(content);
+        channelService.requireChannelAdmin(source.getTypeId(), operatorId);
+        content = sensitiveWordFilter.filter(content);
         msg.setContent(content);
         msg.setEdited(1);
         msg.setEditedAt(LocalDateTime.now());
@@ -357,6 +361,7 @@ public class MessageService {
                 }
             }
         } else if (Constants.CONV_CHANNEL.equals(conv.getType())) {
+            if (msg.getReplyId() != null) fillReplyContent(List.of(msg), 0);
             for (com.wujie.im.entity.ChannelMember m : channelService.getMembers(conv.getTypeId())) {
                 Conversation memberConv = channelService.getOrCreateChannelConversation(m.getUserId(), conv.getTypeId());
                 if (memberConv == null) continue;
@@ -390,6 +395,10 @@ public class MessageService {
     private void pushVisibleMessage(Conversation target, Message message) {
         Conversation current = conversationMapper.selectById(target.getId());
         if (current != null && message.getId() > current.historyCutoff()) {
+            if (Constants.CONV_CHANNEL.equals(current.getType()) && message.getReplyId() != null
+                    && message.getReplyId() <= current.historyCutoff()) {
+                message.setReplyContent(null);
+            }
             wsHandler.sendToUser(target.getUserId(), "message", message);
         }
     }
@@ -568,19 +577,23 @@ public class MessageService {
         return messageMapper.selectGroupReadWatermarks(conv.getTypeId());
     }
 
+    @Transactional
     public void markAsRead(Long userId, Long conversationId, Long messageId) {
         markAsRead(userId, conversationId, messageId, null);
     }
 
+    @Transactional
     public void markAsRead(Long userId, Long conversationId, Long messageId, String stream) {
         // Serialize read cursor updates for the same user's conversation.
         conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, conversationId).eq(Conversation::getUserId, userId).last("FOR UPDATE"));
         Conversation target = conversationService.requireAccess(userId, conversationId);
-        String effStream = stream == null || stream.isBlank()
-                ? (Constants.CONV_CHANNEL.equals(target.getType()) ? Constants.STREAM_BROADCAST : Constants.STREAM_DEFAULT)
-                : stream;
-        requireMessageInConversation(target, messageId);
+        String effStream = Constants.CONV_CHANNEL.equals(target.getType()) && (stream == null || stream.isBlank())
+                ? Constants.STREAM_BROADCAST : resolveStream(target.getType(), stream);
+        Message readMessage = requireMessageInConversation(target, messageId);
+        if (Constants.CONV_CHANNEL.equals(target.getType()) && !effStream.equals(readMessage.getStream())) {
+            throw BusinessException.badRequest("消息不属于该消息流");
+        }
         MessageRead read = messageReadMapper.selectOne(
                 new LambdaQueryWrapper<MessageRead>()
                         .eq(MessageRead::getUserId, userId)
@@ -625,16 +638,22 @@ public class MessageService {
     public void recallMessage(Long userId, Long messageId) {
         Message msg = messageMapper.selectById(messageId);
         if (msg == null) throw new RuntimeException("消息不存在");
-        
+
+        Conversation conv = conversationMapper.selectById(msg.getConversationId());
         boolean canRecall = false;
-        if (msg.getSenderId().equals(userId)) {
+        if (conv != null && Constants.CONV_CHANNEL.equals(conv.getType()) && Constants.STREAM_BROADCAST.equals(msg.getStream())) {
+            channelService.requireChannelAdmin(conv.getTypeId(), userId);
+            canRecall = true;
+        } else if (msg.getSenderId().equals(userId)) {
+            if (conv != null && Constants.CONV_CHANNEL.equals(conv.getType())) {
+                channelService.requireChannelMember(conv.getTypeId(), userId);
+            }
             if (msg.getCreateTime().plusMinutes(2).isAfter(LocalDateTime.now())) {
                 canRecall = true;
             } else {
                 throw new RuntimeException("消息发送已超过2分钟，无法撤回");
             }
         } else {
-            Conversation conv = conversationMapper.selectById(msg.getConversationId());
             if (conv != null && "GROUP".equals(conv.getType())) {
                 GroupMember member = groupMemberMapper.selectOne(
                         new LambdaQueryWrapper<GroupMember>()
@@ -657,7 +676,6 @@ public class MessageService {
         msg.setContent("消息已撤回");
         messageMapper.updateById(msg);
 
-        Conversation conv = conversationMapper.selectById(msg.getConversationId());
         if (conv != null) {
             String pushJson = JSONUtil.toJsonStr(Map.of(
                     "type", "message_recalled",
@@ -687,7 +705,14 @@ public class MessageService {
                 }
             }
         }
-        wsHandler.sendToUser(userId, JSONUtil.toJsonStr(Map.of("type", "message_recalled", "data", messageId)));
+        // 发起者本人的推送与其他成员同结构（带 conversationId，频道消息带 channelId），前端各 store 统一按对象消费
+        Map<String, Object> selfData = new HashMap<>();
+        selfData.put("messageId", messageId);
+        selfData.put("conversationId", msg.getConversationId());
+        if (conv != null && Constants.CONV_CHANNEL.equals(conv.getType())) {
+            selfData.put("channelId", conv.getTypeId());
+        }
+        wsHandler.sendToUser(userId, JSONUtil.toJsonStr(Map.of("type", "message_recalled", "data", selfData)));
     }
 
     private void fillReplyContent(List<Message> msgs, long historyCutoff) {

@@ -64,7 +64,11 @@ export interface ChannelMember {
   id: number
   userId: number
   role: ChannelRole
+  /** /channel/{id}/members 装配的用户信息（User 实体补充字段） */
   userRole?: string
+  username?: string
+  nickname?: string
+  avatar?: string
   muted?: number
   mutedUntil?: string
   joinTime?: string

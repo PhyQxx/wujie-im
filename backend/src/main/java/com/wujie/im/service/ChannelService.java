@@ -16,6 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -293,14 +295,21 @@ public class ChannelService {
     }
 
     private void notifyMemberChange(Long channelId, String action, Long targetUserId) {
-        long memberCount = getMemberCount(channelId);
-        for (ChannelMember m : getMembers(channelId)) {
-            wsHandler.sendToUser(m.getUserId(), "channel_member_update", Map.of(
-                    "channelId", channelId,
-                    "action", action,
-                    "userId", targetUserId,
-                    "memberCount", memberCount));
-        }
+        List<ChannelMember> members = getMembers(channelId);
+        List<Long> recipients = new ArrayList<>(members.stream().map(ChannelMember::getUserId).toList());
+        if ("REMOVED".equals(action) || "LEAVE".equals(action)) recipients.add(targetUserId);
+        pushMemberChange(recipients, channelId, action, targetUserId, members.size());
+    }
+
+    private void pushMemberChange(List<Long> recipients, Long channelId, String action, Long targetUserId, int memberCount) {
+        Map<String, Object> payload = Map.of("channelId", channelId, "action", action,
+                "userId", targetUserId, "memberCount", memberCount);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                for (Long recipient : recipients) wsHandler.sendToUser(recipient, "channel_member_update", payload);
+            }
+        });
     }
 
     private void notifyChannelUpdate(Channel channel) {
@@ -398,19 +407,13 @@ public class ChannelService {
     public void dissolve(Long channelId, Long operatorId) {
         requireChannelOwner(channelId, operatorId);
         List<ChannelMember> members = getMembers(channelId);
-        for (ChannelMember m : members) {
-            wsHandler.sendToUser(m.getUserId(), "channel_member_update", Map.of(
-                    "channelId", channelId,
-                    "action", "DISSOLVED",
-                    "userId", operatorId,
-                    "memberCount", 0));
-        }
         channelMemberMapper.delete(new LambdaQueryWrapper<ChannelMember>()
                 .eq(ChannelMember::getChannelId, channelId));
         channelJoinRequestMapper.delete(new LambdaQueryWrapper<ChannelJoinRequest>()
                 .eq(ChannelJoinRequest::getChannelId, channelId));
         for (ChannelMember m : members) hideConversation(m.getUserId(), channelId);
         channelMapper.deleteById(channelId);
+        pushMemberChange(members.stream().map(ChannelMember::getUserId).toList(), channelId, "DISSOLVED", operatorId, 0);
     }
 
     @Transactional

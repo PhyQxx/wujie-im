@@ -10,18 +10,46 @@
         <p v-else>暂无广播消息</p>
       </div>
       <MessageBubble v-for="msg in messages" :key="msg.id" :message="msg" :is-mine="Number(msg.senderId) === myUserId"
-        stream="BROADCAST" :can-edit="canModerate" :can-moderate="canModerate" :can-react="true"
+        stream="BROADCAST" :channel-conversation-id="channel?.conversationId" :can-edit="canModerate" :can-moderate="canModerate" :can-react="true"
         @react="emoji => toggleReaction(msg, emoji)" @edit="content => openEdit(msg, content)" />
     </div>
     <div v-if="canModerate" class="broadcast-composer">
-      <el-input v-model="draft" type="textarea" :rows="2" maxlength="2000" resize="none"
-        placeholder="发布广播，全体成员可见…" @keydown.enter.exact.prevent="publish" />
+      <ul v-if="queuedFiles.length" class="broadcast-attachments" aria-label="待发附件">
+        <li v-for="entry in queuedFiles" :key="entry.id">
+          <span>{{ entry.file.name }} <small v-if="entry.error" role="alert">{{ entry.error }}</small>
+            <small v-else-if="queueBusy">{{ entry.progress }}%</small></span>
+          <el-button link :aria-label="`移除 ${entry.file.name}`" :disabled="queueBusy" @click="removeFile(entry.id)">移除</el-button>
+        </li>
+      </ul>
+      <el-input v-model="draft" type="textarea" :rows="2" maxlength="2000" resize="none" :disabled="busy"
+        placeholder="发布广播，全体成员可见…" @keydown.enter.exact="publishOnEnter" />
       <div class="composer-footer">
-        <span class="composer-hint">Enter 发布，Shift+Enter 换行</span>
-        <el-button type="primary" :disabled="!draft.trim() || publishing" @click="publish">发布</el-button>
+        <div class="composer-tools">
+          <input ref="imageInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden aria-label="选择图片" @change="selectFiles($event, true)" />
+          <input ref="fileInput" type="file" multiple hidden aria-label="选择文件" @change="selectFiles($event, false)" />
+          <el-button size="small" :disabled="busy" @click="imageInput?.click()">图片</el-button>
+          <el-button size="small" :disabled="busy" @click="fileInput?.click()">文件</el-button>
+          <el-button size="small" :disabled="busy" @click="codeOpen = true">代码</el-button>
+          <el-button v-if="stickers.availability?.enabled" size="small" :disabled="busy" @click="stickerOpen = true">贴纸</el-button>
+        </div>
+        <el-button type="primary" :loading="busy" :disabled="!draft.trim() && !queuedFiles.length" @click="publish">发布</el-button>
       </div>
     </div>
     <div v-else-if="messages.length" class="broadcast-readonly-hint">仅频道主与管理员可发布广播</div>
+    <el-dialog v-model="codeOpen" title="发布代码" width="min(480px, 90vw)">
+      <el-input v-model="codeDraft" type="textarea" :rows="8" maxlength="8000" placeholder="输入代码" />
+      <template #footer>
+        <el-button @click="codeOpen = false">取消</el-button>
+        <el-button type="primary" :loading="busy" :disabled="!codeDraft.trim()" @click="publishCode">发布代码</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-if="canModerate && stickers.availability?.enabled" v-model="stickerOpen" title="发布贴纸" width="min(440px, 90vw)">
+      <StickerPicker :open="stickerOpen" :emojis="broadcastEmojis" initial="personal"
+        @close="stickerOpen = false" @emoji="addEmoji" @sticker="publishSticker" @market="openStickerMarket"
+        @personal="stickerOpen = false; personalStickerOpen = true" @library="stickerOpen = false; stickerLibraryOpen = true" />
+    </el-dialog>
+    <StickerPersonalEditor v-if="canModerate && stickers.availability?.enabled" v-model="personalStickerOpen" @saved="stickerOpen = true" />
+    <StickerLibraryDrawer v-if="canModerate && stickers.availability?.enabled" v-model="stickerLibraryOpen" @pack="openStickerMarket" />
     <el-dialog v-model="editOpen" title="编辑广播消息" width="480px">
       <el-input v-model="editDraft" type="textarea" :rows="4" maxlength="2000" show-word-limit />
       <template #footer>
@@ -35,12 +63,21 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRouter } from 'vue-router'
 import request from '@/utils/request'
 import { useChannelStore } from '@/stores/channel'
+import { useStickerStore } from '@/stores/sticker'
+import { useAttachmentQueue } from '@/utils/attachmentQueue'
 import MessageBubble from './MessageBubble.vue'
+import StickerPicker from './sticker/StickerPicker.vue'
+import StickerPersonalEditor from './sticker/StickerPersonalEditor.vue'
+import StickerLibraryDrawer from './sticker/StickerLibraryDrawer.vue'
 import type { Message } from '@/types'
+import type { StickerTile } from '@/api/sticker'
 
 const channelStore = useChannelStore()
+const stickers = useStickerStore()
+const router = useRouter()
 const channel = computed(() => channelStore.currentChannel)
 const messages = computed(() => channel.value ? channelStore.broadcastMessages[channel.value.id] || [] : [])
 const myUserId = Number(localStorage.getItem('userId'))
@@ -54,6 +91,17 @@ const listRef = ref<HTMLElement>()
 const nearBottom = ref(true)
 const draft = ref('')
 const publishing = ref(false)
+const { items: queuedFiles, busy: queueBusy, add: addFiles, remove: removeFile, send: sendFiles } =
+  useAttachmentQueue(computed(() => channel.value?.conversationId))
+const busy = computed(() => publishing.value || queueBusy.value)
+const imageInput = ref<HTMLInputElement>()
+const fileInput = ref<HTMLInputElement>()
+const codeOpen = ref(false)
+const codeDraft = ref('')
+const stickerOpen = ref(false)
+const personalStickerOpen = ref(false)
+const stickerLibraryOpen = ref(false)
+const broadcastEmojis = ['😀', '😂', '❤️', '👍', '🎉', '😊', '👏', '🙏']
 
 const editOpen = ref(false)
 const editDraft = ref('')
@@ -63,16 +111,21 @@ const saving = ref(false)
 watch(() => channelStore.currentChannelId, () => {
   hasMore.value = true
   nearBottom.value = true
+  draft.value = ''
+  codeDraft.value = ''
+  codeOpen.value = false
+  stickerOpen.value = false
+  editOpen.value = false
   void loadHistory().catch(() => {})
 }, { immediate: true })
 
-watch(() => messages.value[messages.value.length - 1]?.id, async () => {
-  if (nearBottom.value) {
-    await nextTick()
-    scrollToBottom()
-    markBroadcastRead()
-  }
-})
+const lastMessageId = computed(() => messages.value[messages.value.length - 1]?.id)
+let pendingRead = 0
+watch([lastMessageId, () => channelStore.activeTab], ([, tab], [, oldTab]) => {
+  if (tab !== 'broadcast' || (tab === oldTab && !nearBottom.value)) return
+  scrollToBottom()
+  void markBroadcastRead()
+}, { flush: 'post' })
 
 async function loadHistory(beforeId?: number) {
   const ch = channel.value
@@ -94,7 +147,7 @@ async function loadHistory(beforeId?: number) {
     if (!beforeId) {
       await nextTick()
       scrollToBottom()
-      markBroadcastRead()
+      void markBroadcastRead()
     }
   } finally {
     initialLoading.value = false
@@ -107,12 +160,16 @@ function scrollToBottom() {
   if (el) el.scrollTop = el.scrollHeight
 }
 
-function markBroadcastRead() {
+async function markBroadcastRead() {
   const ch = channel.value
-  if (!ch?.conversationId) return
-  const last = messages.value[messages.value.length - 1]
-  if (!last) return
-  void request.put('/message/read', { conversationId: ch.conversationId, messageId: Number(last.id), stream: 'BROADCAST' }).catch(() => {})
+  const messageId = Number(lastMessageId.value)
+  if (!ch?.conversationId || channelStore.activeTab !== 'broadcast' || !messageId || pendingRead === messageId) return
+  pendingRead = messageId
+  try {
+    await request.put('/message/read', { conversationId: ch.conversationId, messageId, stream: 'BROADCAST' })
+    if (channel.value?.id === ch.id && Number(lastMessageId.value) === messageId) channelStore.clearUnread(ch.id)
+  } catch { /* 保留未读状态，用户下次打开广播时重新同步。 */ }
+  finally { if (pendingRead === messageId) pendingRead = 0 }
 }
 
 function onScroll() {
@@ -157,16 +214,71 @@ async function saveEdit() {
 async function publish() {
   const ch = channel.value
   const text = draft.value.trim()
-  if (!ch?.conversationId || !text || publishing.value) return
+  if (!ch?.conversationId || !canModerate.value || busy.value) return
+  if (queuedFiles.value.length) {
+    const name = queuedFiles.value.map(entry => entry.file.name).join('、').slice(0, 450)
+    const contentType = text ? 'TEXT' : queuedFiles.value.every(entry => entry.image) ? 'IMAGE' : 'FILE'
+    try {
+      await sendFiles(ch.conversationId, async (attachmentIds, clientMsgId, signal) => {
+        await request.post('/message/send', {
+          conversationId: ch.conversationId, stream: 'BROADCAST', content: text || name, contentType,
+          attachmentIds, meta: JSON.stringify({ clientMsgId })
+        }, { signal })
+        if (channel.value?.id === ch.id) draft.value = ''
+      })
+    } catch { /* 保留队列供重试。 */ }
+    return
+  }
+  if (text && await sendBroadcast(text, 'TEXT') && channel.value?.id === ch.id) draft.value = ''
+}
+
+function selectFiles(event: Event, onlyImages: boolean) {
+  const input = event.target as HTMLInputElement
+  addFiles(Array.from(input.files || []), onlyImages)
+  input.value = ''
+}
+
+function publishOnEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  void publish()
+}
+
+async function sendBroadcast(content: string, contentType: Message['contentType'], stickerItemId?: number) {
+  const conversationId = channel.value?.conversationId
+  if (!conversationId || !canModerate.value || busy.value) return false
   publishing.value = true
   try {
-    await request.post('/message/send', { conversationId: ch.conversationId, content: text, contentType: 'TEXT', stream: 'BROADCAST' })
-    draft.value = ''
-    await nextTick()
-    scrollToBottom()
-  } catch { /* 请求层提示 */ } finally {
+    await request.post('/message/send', { conversationId, content, contentType, stickerItemId, stream: 'BROADCAST' })
+    return true
+  } catch { return false } finally {
     publishing.value = false
   }
+}
+
+async function publishCode() {
+  if (codeDraft.value.trim() && await sendBroadcast(codeDraft.value, 'CODE')) {
+    codeDraft.value = ''
+    codeOpen.value = false
+  }
+}
+
+async function publishSticker(item: StickerTile) {
+  if (await sendBroadcast(`[贴纸] ${item.label}`, 'STICKER', item.id)) {
+    stickerOpen.value = false
+    void stickers.refresh(true).catch(() => {})
+  }
+}
+
+function addEmoji(emoji: string) {
+  if (draft.value.length + emoji.length <= 2000) draft.value += emoji
+  stickerOpen.value = false
+}
+
+function openStickerMarket(pack?: number) {
+  stickerOpen.value = false
+  stickerLibraryOpen.value = false
+  void router.push({ name: 'StickerMarket', query: pack ? { pack: String(pack) } : {} })
 }
 </script>
 
@@ -193,7 +305,11 @@ async function publish() {
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .broadcast-composer { border-top: 1px solid var(--border, #E5E7EB); padding: 12px 16px; flex-shrink: 0; }
 .composer-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
-.composer-hint { font-size: 11px; color: var(--text-muted, #9CA3AF); }
+.composer-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.composer-tools .el-button { margin: 0; }
+.broadcast-attachments { padding: 0; margin: 0 0 8px; max-height: 130px; overflow: auto; }
+.broadcast-attachments li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.broadcast-attachments small { color: var(--text-secondary, #6B7280); }
 .broadcast-readonly-hint {
   text-align: center; padding: 8px; font-size: 11px; color: var(--text-muted, #9CA3AF);
   border-top: 1px solid var(--border, #E5E7EB); flex-shrink: 0;

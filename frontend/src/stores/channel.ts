@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import request from '@/utils/request'
 import wsClient from '@/utils/websocket'
+import { notifyUnreadChanged } from '@/utils/crossTabUnread'
 import type { ChannelMember, ChannelSummary, Message } from '@/types'
 
 export type ChannelTab = 'broadcast' | 'discussion'
@@ -16,6 +17,7 @@ export const useChannelStore = defineStore('channel', () => {
   const loading = ref(false)
 
   let listenersInitialized = false
+  let fetchVersion = 0
 
   const currentChannel = computed(() =>
     channels.value.find(c => c.id === currentChannelId.value) || null)
@@ -39,12 +41,14 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   async function fetchChannels() {
+    const version = ++fetchVersion
+    const account = localStorage.getItem('userId')
     loading.value = true
     try {
       const res = await request.get('/channel/list')
-      channels.value = res.data || []
+      if (version === fetchVersion && account === localStorage.getItem('userId')) channels.value = res.data || []
     } finally {
-      loading.value = false
+      if (version === fetchVersion) loading.value = false
     }
   }
 
@@ -78,8 +82,9 @@ export const useChannelStore = defineStore('channel', () => {
 
   async function fetchMembers(channelId: number) {
     const res = await request.get(`/channel/${channelId}/members`)
-    members.value = res.data || []
-    return members.value
+    const rows = res.data || []
+    if (currentChannelId.value === channelId) members.value = rows
+    return rows
   }
 
   async function updateChannel(channelId: number, payload: { name?: string; description?: string;
@@ -96,8 +101,7 @@ export const useChannelStore = defineStore('channel', () => {
 
   async function leaveChannel(channelId: number) {
     await request.post(`/channel/${channelId}/leave`, {})
-    channels.value = channels.value.filter(c => c.id !== channelId)
-    if (currentChannelId.value === channelId) currentChannelId.value = null
+    forgetChannel(channelId)
   }
 
   async function removeMember(channelId: number, userId: number) {
@@ -119,8 +123,18 @@ export const useChannelStore = defineStore('channel', () => {
 
   async function dissolveChannel(channelId: number) {
     await request.delete(`/channel/${channelId}`)
+    forgetChannel(channelId)
+  }
+
+  function forgetChannel(channelId: number) {
+    fetchVersion++
+    loading.value = false
     channels.value = channels.value.filter(c => c.id !== channelId)
-    if (currentChannelId.value === channelId) currentChannelId.value = null
+    clearMessages(channelId)
+    if (currentChannelId.value === channelId) {
+      currentChannelId.value = null
+      members.value = []
+    }
   }
 
   async function regenerateInviteCode(channelId: number) {
@@ -144,23 +158,24 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   function setCurrent(channelId: number, tab?: ChannelTab) {
+    if (currentChannelId.value !== channelId) members.value = []
     currentChannelId.value = channelId
     if (tab) activeTab.value = tab
   }
 
   function appendTo(bucket: Record<number, Message[]>, channelId: number, msg: Message) {
     const list = bucket[channelId] || (bucket[channelId] = [])
-    if (!list.some(m => Number(m.id) === Number(msg.id))) {
-      list.push(msg)
-      list.sort((a, b) => Number(a.id) - Number(b.id))
-    }
+    if (list.some(m => Number(m.id) === Number(msg.id))) return false
+    list.push(msg)
+    list.sort((a, b) => Number(a.id) - Number(b.id))
+    return true
   }
 
   function onBroadcastMessage(msg: any) {
     const ch = channels.value.find(c => Number(c.conversationId) === Number(msg.conversationId))
     if (!ch) return
-    appendTo(broadcastMessages.value, ch.id, msg as Message)
-    if (Number(msg.senderId) !== Number(localStorage.getItem('userId'))) {
+    const added = appendTo(broadcastMessages.value, ch.id, msg as Message)
+    if (added && Number(msg.senderId) !== Number(localStorage.getItem('userId'))) {
       ch.unreadCount = (ch.unreadCount || 0) + 1
     }
   }
@@ -170,8 +185,9 @@ export const useChannelStore = defineStore('channel', () => {
     if (!ch) return
     const isMine = Number(msg.senderId) === Number(localStorage.getItem('userId'))
     const isActive = ch.id === currentChannelId.value && activeTab.value === 'discussion'
-    if (isActive || isMine) appendTo(discussionMessages.value, ch.id, msg as Message)
-    if (!isMine && !isActive) ch.discussionUnread = (ch.discussionUnread || 0) + 1
+    const cacheMessage = ch.id === currentChannelId.value || isMine || discussionMessages.value[ch.id]
+    const added = !cacheMessage || appendTo(discussionMessages.value, ch.id, msg as Message)
+    if (added && !isMine && !isActive) ch.discussionUnread = (ch.discussionUnread || 0) + 1
   }
 
   function onEdited(data: any) {
@@ -191,11 +207,14 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   function onRecalled(data: any) {
-    const ch = channels.value.find(c => Number(c.id) === Number(data.channelId))
-    if (!ch) return
-    for (const bucket of [broadcastMessages.value, discussionMessages.value]) {
-      const list = bucket[ch.id]
-      if (list) bucket[ch.id] = list.filter(m => Number(m.id) !== Number(data.messageId))
+    // 带 channelId 时按频道精确移除；旧推送/兜底场景（无 channelId）遍历全部频道 bucket
+    const ch = data.channelId ? channels.value.find(c => Number(c.id) === Number(data.channelId)) : null
+    const targetIds = ch ? [ch.id] : Object.keys({ ...broadcastMessages.value, ...discussionMessages.value }).map(Number)
+    for (const id of targetIds) {
+      for (const bucket of [broadcastMessages.value, discussionMessages.value]) {
+        const list = bucket[id]
+        if (list) bucket[id] = list.filter(m => Number(m.id) !== Number(data.messageId))
+      }
     }
   }
 
@@ -213,15 +232,25 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   function onMemberUpdate(data: any) {
-    const ch = channels.value.find(c => c.id === Number(data.channelId))
+    const channelId = Number(data.channelId)
+    const isTarget = Number(data.userId ?? data.targetUserId) === Number(localStorage.getItem('userId'))
+    if (data.action === 'DISSOLVED' || (isTarget && ['REMOVED', 'LEAVE'].includes(data.action))) {
+      forgetChannel(channelId)
+      notifyUnreadChanged()
+      return
+    }
+    const ch = channels.value.find(c => c.id === channelId)
     if (ch && data.memberCount != null) ch.memberCount = data.memberCount
-    const myId = Number(localStorage.getItem('userId'))
-    if (Number(data.targetUserId) === myId) void fetchChannels()
+    if (isTarget || data.action === 'TRANSFERRED') void fetchChannels().catch(() => {})
+    if (currentChannelId.value === channelId) void fetchMembers(channelId).catch(() => {})
   }
 
   function clearUnread(channelId: number) {
     const ch = channels.value.find(c => c.id === channelId)
-    if (ch) ch.unreadCount = 0
+    if (ch?.unreadCount) {
+      ch.unreadCount = 0
+      notifyUnreadChanged()
+    }
   }
 
   function clearDiscussionUnread(channelId: number) {

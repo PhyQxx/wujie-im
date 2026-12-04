@@ -65,7 +65,6 @@ public class DesktopController {
     @PostMapping("/attachments")
     public Result<DesktopAttachmentService.Upload> upload(@RequestParam long conversationId, @RequestParam String uploadRequestId,
             @RequestParam boolean image, @RequestParam MultipartFile file, HttpServletRequest request) throws IOException {
-        requireEnabled();
         return Result.success(attachments.upload(user(request), conversationId, uploadRequestId, image, file));
     }
 

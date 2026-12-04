@@ -24,6 +24,9 @@ import java.util.Map;
 
 @Service
 public class ReactionService {
+    /** 一期固定常用表情（与前端 ReactionBar 面板同组），API 层同口径收紧。 */
+    static final java.util.Set<String> ALLOWED_EMOJIS = java.util.Set.of("👍", "❤️", "😂", "🎉", "😮", "😢");
+
     @Autowired
     private MessageReactionMapper messageReactionMapper;
     @Autowired
@@ -66,7 +69,7 @@ public class ReactionService {
 
     @Transactional
     public Map<String, Object> toggleReaction(Long userId, Long messageId, String emoji) {
-        if (emoji == null || emoji.isBlank() || emoji.length() > 32) throw BusinessException.badRequest("表情无效");
+        if (!isValidEmoji(emoji)) throw BusinessException.badRequest("不支持的表情");
         Message msg = requireChannelMessage(userId, messageId);
         Conversation source = conversationMapper.selectById(msg.getConversationId());
         MessageReaction existing = messageReactionMapper.selectOne(new LambdaQueryWrapper<MessageReaction>()
@@ -98,6 +101,10 @@ public class ReactionService {
         result.put("channelId", source.getTypeId());
         result.put("reactions", reactions);
         return result;
+    }
+
+    static boolean isValidEmoji(String emoji) {
+        return emoji != null && !emoji.isBlank() && ALLOWED_EMOJIS.contains(emoji);
     }
 
     public Map<Long, List<Map<String, Object>>> aggregateByMessage(List<Long> messageIds) {

@@ -134,12 +134,14 @@ const stickers = useStickerStore()
 const refreshStickerAccess = () => { void stickers.check().catch(() => {}) }
 const announcementStore = useAnnouncementStore()
 const channelStore = useChannelStore()
+// 全局导航角标仅统计广播未读；讨论未读只在频道页 Tab 与列表条目内展示（需求 AC-07 口径）
 const channelUnreadBadge = computed(() =>
-  Math.min(channelStore.totalBroadcastUnread + channelStore.totalDiscussionUnread, UNREAD_DISPLAY_MAX))
+  Math.min(channelStore.totalBroadcastUnread, UNREAD_DISPLAY_MAX))
 const notificationStore = useNotificationStore()
 const unreadInboxCount = computed(() => announcementStore.unreadList.length + notificationStore.unreadCount)
 const totalUnread = computed(() =>
-  conversationStore.conversations.reduce((sum, conv) => sum + (conv.unreadCount || 0), 0) + unreadInboxCount.value
+  conversationStore.conversations.reduce((sum, conv) => sum + (conv.type === 'CHANNEL' ? 0 : conv.unreadCount || 0), 0)
+    + channelStore.totalBroadcastUnread + unreadInboxCount.value
 )
 watch(totalUnread, count => { document.title = formatUnreadTitle(count) }, { immediate: true })
 const refreshNotifications = () => { void notificationStore.fetchNotifications().catch(() => {}) }

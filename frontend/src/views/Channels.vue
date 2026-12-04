@@ -68,7 +68,6 @@ const createForm = ref({ name: '', description: '', type: 'PUBLIC' as 'PUBLIC' |
 
 function selectChannel(ch: ChannelSummary) {
   channelStore.setCurrent(ch.id, 'broadcast')
-  channelStore.clearUnread(ch.id)
 }
 
 async function createChannel() {

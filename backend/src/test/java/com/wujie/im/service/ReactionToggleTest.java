@@ -32,4 +32,15 @@ class ReactionToggleTest {
     void aggregateEmptyReturnsEmpty() {
         assertTrue(ReactionService.aggregate(java.util.List.of()).isEmpty());
     }
+
+    @Test
+    void emojiWhitelistMatchesFrontendPanel() {
+        for (String emoji : new String[]{"👍", "❤️", "😂", "🎉", "😮", "😢"}) {
+            assertTrue(ReactionService.isValidEmoji(emoji), emoji);
+        }
+        assertFalse(ReactionService.isValidEmoji(null));
+        assertFalse(ReactionService.isValidEmoji("  "));
+        assertFalse(ReactionService.isValidEmoji("🤠"));
+        assertFalse(ReactionService.isValidEmoji("<img>"));
+    }
 }

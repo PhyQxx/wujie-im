@@ -85,6 +85,7 @@
           </div>
           <!-- 系统消息 -->
           <div v-else-if="message.contentType === 'SYSTEM'" class="system-msg">{{ message.content }}</div>
+          <pre v-else-if="message.contentType === 'CODE' && props.stream === 'BROADCAST'" class="broadcast-code"><code>{{ message.content }}</code></pre>
           <!-- 纯文本/Markdown -->
           <div v-else class="text-msg" v-html="safeHtml(renderMarkdown(message.content))" @click="handleContentClick" />
           <div v-for="(asset, i) in managedAttachments" :key="asset.id + ':' + i" class="managed-asset">
@@ -185,7 +186,7 @@ import type { Message } from '@/types'
 marked.setOptions({ breaks: true })
 
 const props = defineProps<{ message: Message; isMine: boolean; selection?: boolean; selected?: boolean;
-  stream?: 'BROADCAST' | 'DISCUSSION' | null; canReact?: boolean; canEdit?: boolean; canModerate?: boolean }>()
+  stream?: 'BROADCAST' | 'DISCUSSION' | null; channelConversationId?: number; canReact?: boolean; canEdit?: boolean; canModerate?: boolean }>()
 const emit = defineEmits<{ reply: [msg: Message]; toggle: []; forward: []; react: [emoji: string]; edit: [content: string] }>()
 
 const router = useRouter()
@@ -235,7 +236,7 @@ function openTouchActions(event: MouseEvent) {
 
 const messageMeta = computed(() => parseMessageMeta(props.message.meta))
 const managedAttachments = computed<Asset[]>(() => Array.isArray(messageMeta.value.managedAttachments) ? messageMeta.value.managedAttachments : [])
-const displayConversation = computed(() => conversationStore.currentConversation?.id || props.message.conversationId)
+const displayConversation = computed(() => props.channelConversationId || conversationStore.currentConversation?.id || props.message.conversationId)
 const forwardedItems = computed<{ sender: string; time: string; text: string; stickerOrdinal?: number; stickerPackId?:number }[]>(() => Array.isArray(messageMeta.value.forwardItems) ? messageMeta.value.forwardItems : [])
 const transferable = computed(() => !props.message.recall && !['SENDING','FAILED'].includes(props.message.status)
   && !forwardedItems.value.length && (managedAttachments.value.length > 0 || ['TEXT','AI'].includes(props.message.contentType) ||
@@ -246,7 +247,7 @@ let previewVersion = 0
 function closePreview() { previewVersion++; if (previewUrl.value) URL.revokeObjectURL(previewUrl.value); previewUrl.value = '' }
 onUnmounted(closePreview)
 async function openAsset(asset: Asset, preview: boolean) {
-  const target = conversationStore.currentConversation?.id
+  const target = displayConversation.value
   if (!target) return
   if (preview) closePreview()
   const version = previewVersion
@@ -385,6 +386,7 @@ const isSingleImageBlock = computed(() => {
 
 const canRecall = computed(() => {
   if (message.value.recall) return false
+  if (props.stream === 'BROADCAST') return props.canModerate === true
   
   // 自己发送的，2分钟内可撤回
   if (props.isMine) {
@@ -446,7 +448,7 @@ const messageActions = computed<MessageAction[]>(() => {
   if (current.contentType === 'AI' && current.status === 'SENDING') {
     actions.push({ label: '停止生成', icon: VideoPause, run: stopStream })
   }
-  if (props.stream === 'BROADCAST' && props.canEdit && props.isMine && current.contentType === 'TEXT'
+  if (props.stream === 'BROADCAST' && props.canEdit && current.contentType === 'TEXT'
     && !current.recall && !['SENDING', 'FAILED'].includes(current.status)) {
     actions.push({ label: '编辑', icon: EditPen, run: () => emit('edit', current.content) })
   }
@@ -546,6 +548,7 @@ const avatarStyle = computed(() => {
 </script>
 
 <style scoped>
+.broadcast-code { max-width: 100%; overflow: auto; margin: 0; white-space: pre; }
 .credit-link { display: inline-block; padding: 3px 0; color: var(--primary, #4f46e5); font-size: 13px; }
 .message-selection { align-self:flex-start; margin-top:9px; accent-color:var(--primary,#4f46e5) }
 .managed-asset { display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:5px 0; overflow-wrap:anywhere }

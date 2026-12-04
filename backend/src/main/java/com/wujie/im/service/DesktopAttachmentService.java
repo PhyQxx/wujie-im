@@ -2,6 +2,7 @@ package com.wujie.im.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wujie.im.common.Constants;
 import com.wujie.im.entity.Conversation;
 import com.wujie.im.entity.Message;
 import com.wujie.im.exception.BusinessException;
@@ -34,6 +35,7 @@ public class DesktopAttachmentService {
     private final GroupService groups;
     private final Path storage;
     private final long accountQuotaBytes;
+    @Value("${wujie.desktop.enabled:false}") private boolean desktopEnabled;
 
     public DesktopAttachmentService(JdbcTemplate db, ObjectMapper json, ConversationService conversations,
                                     GroupService groups, @Value("${wujie.desktop.storage}") String storage,
@@ -54,6 +56,11 @@ public class DesktopAttachmentService {
     @Transactional(rollbackFor = IOException.class)
     public Upload upload(long user, long conversationId, String requestId, boolean image, MultipartFile file) throws IOException {
         Conversation conversation = conversations.requireAccess(user, conversationId);
+        if (Constants.CONV_CHANNEL.equals(conversation.getType())) {
+            conversations.requireChannelAdmin(conversation, user);
+        } else if (!desktopEnabled) {
+            throw new BusinessException(503, "桌面功能暂未开启");
+        }
         if ("GROUP".equals(conversation.getType()) && groups.isMuted(conversation.getTypeId(), user)) {
             throw BusinessException.forbidden("当前已被禁言");
         }
