@@ -97,7 +97,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Bell, Search as SearchIcon } from '@element-plus/icons-vue'
 import { adminSections, getAdminSection } from '@/router/adminSections'
 import DesktopSearch from '@/components/DesktopSearch.vue'
@@ -115,15 +115,21 @@ import { useMessageStore } from '@/stores/message'
 import { useNotificationStore } from '@/stores/notification'
 import { useAnnouncementStore } from '@/stores/announcement'
 import wsClient from '@/utils/websocket'
+import { BASE_TITLE, formatUnreadTitle } from '@/utils/tabTitle'
 
 const route = useRoute()
 const adminSection = computed(() => getAdminSection(route.meta.adminTab))
 const userStore = useUserStore()
+const conversationStore = useConversationStore()
 const stickers = useStickerStore()
 const refreshStickerAccess = () => { void stickers.check().catch(() => {}) }
 const announcementStore = useAnnouncementStore()
 const notificationStore = useNotificationStore()
 const unreadInboxCount = computed(() => announcementStore.unreadList.length + notificationStore.unreadCount)
+const totalUnread = computed(() =>
+  conversationStore.conversations.reduce((sum, conv) => sum + (conv.unreadCount || 0), 0) + unreadInboxCount.value
+)
+watch(totalUnread, count => { document.title = formatUnreadTitle(count) }, { immediate: true })
 const refreshNotifications = () => { void notificationStore.fetchNotifications().catch(() => {}) }
 const showAnnouncementDialog = ref(false)
 function searchShortcut(event: KeyboardEvent) {
@@ -151,11 +157,12 @@ onUnmounted(() => {
   panels.value = null
   searchScope.value = undefined
   reminderSource.value = undefined
-  useConversationStore().clearConversations()
+  conversationStore.clearConversations()
   useMessageStore().clear()
   desktopAvailable.value = false
   window.removeEventListener('focus', refreshStickerAccess)
   stickers.clear()
+  document.title = BASE_TITLE
 })
 
 // 页面加载时获取用户信息（处理刷新/直接访问的情况）

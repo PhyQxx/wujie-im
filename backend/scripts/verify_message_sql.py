@@ -37,6 +37,8 @@ try:
         end = mapper.index(method + '(')
         start = mapper.rfind('@org.apache.ibatis.annotations.Select(', 0, end)
         annotation = mapper[start:end]
+        if '"""' in annotation:
+            return annotation.split('"""')[1]
         return ''.join(ast.literal_eval(part) for part in re.findall(r'"(?:\\.|[^"\\])*"', annotation))
     unread, dedup = query_for('countUnread'), query_for('findClientMessage')
     assert sql(unread.replace('#{conversationId}', '1')) == '1', 'Unrelated private chat leaked into unread count'
@@ -50,6 +52,22 @@ try:
     assert sql(query.replace("'a'", "'missing'")) == ''
     sql("ALTER TABLE message ADD content TEXT, ADD content_type VARCHAR(20), ADD status VARCHAR(20), ADD reply_id BIGINT, ADD create_time DATETIME, ADD update_time DATETIME;")
     sql("CREATE TABLE group_member (group_id BIGINT, user_id BIGINT, deleted INT); INSERT INTO group_member VALUES(100,10,0);")
+    sql('''
+    CREATE TABLE `user` (id BIGINT PRIMARY KEY, username VARCHAR(64), role VARCHAR(20), deleted INT DEFAULT 0);
+    CREATE TABLE user_profile (id BIGINT PRIMARY KEY, user_id BIGINT, nickname VARCHAR(64), avatar VARCHAR(64));
+    INSERT INTO `user` VALUES (10,'u10','USER',0),(20,'u20','USER',0),(30,'u30','USER',0),(40,'bot','ROBOT',0),(60,'u60','USER',0);
+    INSERT INTO user_profile VALUES (1,10,'Owner','a1'),(2,20,'Alice','a2'),(3,30,'Charlie','a3'),(4,30,'Charlie2','a3b');
+    INSERT INTO conversation (id,user_id,type,type_id,deleted) VALUES (7,30,'GROUP',100,0);
+    INSERT INTO group_member VALUES (100,20,0),(100,30,0),(100,40,0),(100,50,1),(100,60,0);
+    INSERT INTO message_read VALUES (20,5,60),(30,7,10);
+    ''')
+    receipt = query_for('selectGroupReadWatermarks').replace('#{groupId}', '100')
+    rows = {int(line.split('\t')[0]): line.split('\t') for line in sql(receipt).splitlines()}
+    assert set(rows) == {10, 20, 30, 60}, f'Group read receipt membership incorrect: {set(rows)}'
+    assert rows[20][1:4] == ['Alice', 'a2', '60'], f'Read member watermark wrong: {rows[20]}'
+    assert rows[30][1:4] == ['Charlie', 'a3', '10'], f'Duplicate profile rows must pick MIN(id): {rows[30]}'
+    assert rows[10][3] == '0' and rows[60][3] == '0', f'Members without read cursor default to 0: {rows[10]} {rows[60]}'
+    assert rows[60][1] == 'u60', 'Nickname falls back to username when profile missing'
     search = mapper.split('"""')[1]
     search = html.unescape(re.sub(r'<if.*?</if>', '', search, flags=re.S).replace('<script>', '').replace('</script>', '').replace('#{userId}', '10'))
     ids = {int(line.split('\t')[0]) for line in sql(search).splitlines()}

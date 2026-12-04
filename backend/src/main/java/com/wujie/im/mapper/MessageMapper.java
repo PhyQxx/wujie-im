@@ -66,4 +66,24 @@ public interface MessageMapper extends BaseMapper<Message> {
     Message findClientMessage(@org.apache.ibatis.annotations.Param("conversationId") Long conversationId,
                              @org.apache.ibatis.annotations.Param("senderId") Long senderId,
                              @org.apache.ibatis.annotations.Param("clientMsgId") String clientMsgId);
+
+    @org.apache.ibatis.annotations.Select("""
+        SELECT gm.user_id AS userId,
+               COALESCE(NULLIF(up.nickname,''), u.username, '用户') AS nickname,
+               up.avatar AS avatar,
+               COALESCE(w.last_read_id, 0) AS lastReadId
+        FROM group_member gm
+        JOIN `user` u ON u.id = gm.user_id AND u.deleted = 0
+        LEFT JOIN user_profile up ON up.id = (SELECT MIN(p.id) FROM user_profile p WHERE p.user_id = u.id)
+        LEFT JOIN (
+            SELECT mr.user_id, MAX(mr.last_read_id) AS last_read_id
+            FROM message_read mr
+            JOIN conversation cc ON cc.id = mr.conversation_id AND cc.deleted = 0
+            WHERE cc.type = 'GROUP' AND cc.type_id = #{groupId}
+            GROUP BY mr.user_id
+        ) w ON w.user_id = gm.user_id
+        WHERE gm.group_id = #{groupId} AND gm.deleted = 0
+          AND COALESCE(u.role,'') <> 'ROBOT'
+        """)
+    java.util.List<com.wujie.im.dto.ReadWatermark> selectGroupReadWatermarks(@org.apache.ibatis.annotations.Param("groupId") Long groupId);
 }

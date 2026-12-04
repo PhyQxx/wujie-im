@@ -5,6 +5,7 @@ import { conversationPreference, messageWasDeleted, syncPersonalChatState } from
 import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
 import { playNotificationSound } from '@/utils/notificationSound'
 import type { Message } from '@/types'
+import type { ReadReceiptMember } from '@/utils/readReceipts'
 import request from '@/utils/request'
 import { parseMessageMeta, desktopAvailable } from '@/utils/desktop'
 import { messageApi } from '@/api/message'
@@ -19,6 +20,7 @@ export const useMessageStore = defineStore('message', () => {
   const loadingMore = ref(false)
   const hasMore = ref(true)
   const lastReadId = ref<number>(0)
+  const readReceiptMembers = ref<ReadReceiptMember[]>([])
   const isRobotTyping = ref(false)
 
   let listenersInitialized = false
@@ -132,6 +134,8 @@ export const useMessageStore = defineStore('message', () => {
     wsClient.on('message_read', (data: any) => {
       const current = useConversationStore().currentConversation
       if (!current || Number(current.id) !== Number(data.conversationId)) return
+      const member = readReceiptMembers.value.find(m => Number(m.userId) === Number(data.readBy))
+      if (member) member.lastReadId = Math.max(Number(member.lastReadId) || 0, Number(data.messageId))
       messages.value.forEach(m => {
         if (m.senderId !== data.readBy && m.id <= data.messageId) {
           m.status = 'READ'
@@ -199,6 +203,7 @@ export const useMessageStore = defineStore('message', () => {
       } else {
         messages.value = newMessages
         viewingHistory.value = false
+        if (conversationStore.currentConversation?.type === 'GROUP') void fetchReadReceipts(conversationId)
       }
       return true
     } finally {
@@ -265,6 +270,16 @@ export const useMessageStore = defineStore('message', () => {
     }
   }
 
+  async function fetchReadReceipts(conversationId: number) {
+    const conv = conversationStore.currentConversation
+    if (!conv || Number(conv.id) !== conversationId || conv.type !== 'GROUP') return
+    try {
+      const res = await request.get(`/message/read-receipts/${conversationId}`)
+      if (Number(conversationStore.currentConversation?.id) !== conversationId) return
+      readReceiptMembers.value = res.data || []
+    } catch { /* 回执加载失败不影响消息展示 */ }
+  }
+
   async function focusMessage(conversationId: number, messageId: string | number) {
     const version = ++fetchVersion
     loading.value = false
@@ -275,6 +290,7 @@ export const useMessageStore = defineStore('message', () => {
     if (version !== fetchVersion || Number(useConversationStore().currentConversation?.id) !== conversationId) return
     viewingHistory.value = true
     messages.value = desktopAvailable.value ? response.data.messages : response.data || []
+    void fetchReadReceipts(conversationId)
     hasMore.value = desktopAvailable.value ? response.data.hasOlder : messages.value.length === 50
     await nextTick()
     const anchor = document.getElementById(`msg-${messageId}`)
@@ -318,6 +334,7 @@ export const useMessageStore = defineStore('message', () => {
   function clear() {
     fetchVersion++
     messages.value = []
+    readReceiptMembers.value = []
     loading.value = false
     loadingMore.value = false
     viewingHistory.value = false
@@ -329,7 +346,7 @@ export const useMessageStore = defineStore('message', () => {
   watch(() => conversationStore.currentConversation?.id, clear, { flush: 'sync' })
 
   return {
-    messages, loading, viewingHistory, loadingMore, hasMore, lastReadId, isRobotTyping,
-    initWsListener, fetchMessages, focusMessage, sendMessage, retryMessage, recallMessage, markAsRead, clear
+    messages, loading, viewingHistory, loadingMore, hasMore, lastReadId, readReceiptMembers, isRobotTyping,
+    initWsListener, fetchMessages, fetchReadReceipts, focusMessage, sendMessage, retryMessage, recallMessage, markAsRead, clear
   }
 })

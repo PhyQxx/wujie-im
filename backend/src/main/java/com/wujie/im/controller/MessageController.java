@@ -67,6 +67,12 @@ public class MessageController {
         return Result.success(messageMapper.searchAccessible(currentUserId(request), keyword, senderId, contentType, from, until, beforeId));
     }
 
+    @GetMapping("/read-receipts/{conversationId}")
+    public Result<List<com.wujie.im.dto.ReadWatermark>> readReceipts(@PathVariable Long conversationId,
+                                                                     jakarta.servlet.http.HttpServletRequest request) {
+        return Result.success(messageService.getGroupReadWatermarks(currentUserId(request), conversationId));
+    }
+
     @PutMapping("/read")
     public Result<Void> markAsRead(@RequestBody Map<String, Long> params,
                                     jakarta.servlet.http.HttpServletRequest request) {

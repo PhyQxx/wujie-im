@@ -121,6 +121,23 @@
           <MoreFilled aria-hidden="true" />
         </button>
       </div>
+      <el-popover v-if="groupReceipt" placement="top-end" trigger="hover" popper-class="receipt-popover" :width="220">
+        <template #reference>
+          <button type="button" class="read-receipt">{{ receiptLabel }}</button>
+        </template>
+        <div v-if="groupReceipt.read.length" class="receipt-section">
+          <div class="receipt-title">已读 {{ groupReceipt.read.length }}</div>
+          <ul class="receipt-list">
+            <li v-for="member in groupReceipt.read" :key="member.userId">{{ member.nickname }}</li>
+          </ul>
+        </div>
+        <div v-if="groupReceipt.unread.length" class="receipt-section">
+          <div class="receipt-title">未读 {{ groupReceipt.unread.length }}</div>
+          <ul class="receipt-list">
+            <li v-for="member in groupReceipt.unread" :key="member.userId">{{ member.nickname }}</li>
+          </ul>
+        </div>
+      </el-popover>
     </div>
   </div>
 </template>
@@ -134,6 +151,7 @@ import { computed, onUnmounted, toRef, ref, type Component } from 'vue'
 import { ChatLineRound, Star, StarFilled, Finished, SuccessFilled, Promotion, CircleCheck, Bell, RefreshLeft,
   RefreshRight, VideoPause, MoreFilled } from '@element-plus/icons-vue'
 import { desktopAvailable, downloadAsset, fileSize, parseMessageMeta, safeHttpLink, startReminder, savedSettingsRoute, type Asset } from '@/utils/desktop'
+import { splitReceiptMembers } from '@/utils/readReceipts'
 import { hasSavedMessage, saveMessage } from '@/utils/personalChatState'
 import request from '@/utils/request'
 import { formatMessageTime as formatTime } from '@/utils/messageTime'
@@ -270,6 +288,21 @@ async function forwardMessage() {
 
 const showSenderName = computed(() => !props.isMine && props.message.senderName)
 const senderName = computed(() => props.message.senderName || '用户')
+
+const groupReceipt = computed(() => {
+  if (!props.isMine || conversationStore.currentConversation?.type !== 'GROUP') return null
+  if (message.value.recall) return null
+  const messageId = Number(message.value.id)
+  if (!Number.isFinite(messageId)) return null
+  const split = splitReceiptMembers(messageStore.readReceiptMembers, messageId, Number(props.message.senderId))
+  if (!split.read.length && !split.unread.length) return null
+  return split
+})
+const receiptLabel = computed(() => {
+  const split = groupReceipt.value
+  if (!split) return ''
+  return split.read.length ? `${split.read.length}人已读` : `${split.unread.length}人未读`
+})
 const creditRequired = computed(() => props.message.contentType === 'AI' && messageMeta.value?.aiErrorReason === 'AI_CREDIT_INSUFFICIENT')
 const isAiMessage = computed(() => props.message.contentType === 'AI')
 
@@ -740,6 +773,22 @@ const avatarStyle = computed(() => {
 }
 .message-row.outgoing .msg-time { text-align: right; justify-content: flex-end; }
 .status-icon { font-size: 11px; }
+.read-receipt {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  color: var(--text-muted, #9CA3AF);
+  cursor: default;
+}
+.message-row.outgoing .read-receipt { align-self: flex-end; color: var(--text-secondary, #6B7280); }
+.receipt-section { text-align: left; }
+.receipt-section + .receipt-section { margin-top: 8px; border-top: 1px solid var(--border, #E5E7EB); padding-top: 6px; }
+.receipt-title { font-weight: 600; font-size: 12px; color: #374151; }
+.receipt-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 150px; overflow-y: auto; }
+.receipt-list li { font-size: 12px; color: #4B5563; padding: 2px 0; }
 .sent-icon { color: var(--text-muted); }
 .delivered-icon { color: var(--text-secondary); }
 .read-icon { color: #3B82F6; }
