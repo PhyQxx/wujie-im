@@ -17,10 +17,17 @@ public class Message {
     private String status;
     private Integer recall;
     private Long replyId;
+    private String stream; // DEFAULT/BROADCAST/DISCUSSION
+    private Integer edited;
+    private LocalDateTime editedAt;
     @TableField(exist = false)
     private String senderName;
     @TableField(exist = false)
     private String replyContent;
+    @TableField(exist = false)
+    private java.util.List<java.util.Map<String, Object>> reactions;
+    @TableField(exist = false)
+    private Integer readCount;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
     @TableField(fill = FieldFill.INSERT_UPDATE)

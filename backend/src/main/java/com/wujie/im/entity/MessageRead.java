@@ -12,6 +12,7 @@ public class MessageRead {
     private Long userId;
     private Long conversationId;
     private Long lastReadId;
+    private String stream; // DEFAULT/BROADCAST/DISCUSSION
     private LocalDateTime lastReadTime;
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updateTime;

@@ -14,6 +14,11 @@ public class Constants {
 
     public static final String CONV_SINGLE = "SINGLE";
     public static final String CONV_GROUP = "GROUP";
+    public static final String CONV_CHANNEL = "CHANNEL";
+
+    public static final String STREAM_DEFAULT = "DEFAULT";
+    public static final String STREAM_BROADCAST = "BROADCAST";
+    public static final String STREAM_DISCUSSION = "DISCUSSION";
 
     public static final String CONTENT_TEXT = "TEXT";
     public static final String CONTENT_IMAGE = "IMAGE";
