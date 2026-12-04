@@ -98,8 +98,8 @@
 ### 频道
 
 - 后端单测：`ChannelServiceTest`（权限矩阵、加入路径）、`ChannelStreamTest`（双流未读/推送）、`ChannelRobotTriggerTest`（机器人 @ 触发）。
-- 接口冒烟：`verify_channel.py`（详见[实现规格](../开发/频道实现规格.md)第八节自测记录，含待人工验收项）。
-- 验收报告待测试轮补录至本目录。
+- 接口冒烟：`verify_channel.py`；回归复用 `verify_http.py`（隔离环境：临时 MySQL/Redis + 19083 一次性后端，需显式 opt-in 环境变量）。
+- 验收报告：[频道验证报告](频道验证报告.md)（生产版本 `5cbd6a3`，复验与上线记录见第 10 节）。
 
 ## 3. 迁移与框架
 `vue-tsc` 1.8.27 与当前 TypeScript 版本不兼容（启动即崩），项目未用它做类型门禁，仅以 `vite build` 作为编译校验。桌面功能一轮的对照基线记录：项目存在 22 项既有类型诊断，本轮未新增。

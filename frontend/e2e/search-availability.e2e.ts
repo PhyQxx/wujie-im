@@ -30,7 +30,7 @@ for (const availabilityStatus of [200, 404]) {
     const nav = page.locator('.sidebar-nav')
     const searchEntry = nav.getByRole('button', { name: '搜索', exact: true })
     await expect(nav.locator('.nav-section').first().locator('.nav-item')).toHaveText([
-      '搜索', '通知公告', '消息', '联系人', '设置'
+      '搜索', '公告消息', '消息', '频道', '联系人', '设置'
     ])
     await expect(searchEntry.locator('svg')).toBeVisible()
     await searchEntry.click()

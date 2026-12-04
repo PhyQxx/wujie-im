@@ -39,6 +39,9 @@ for (const desktop of [false, true]) {
         case '/api/notification/list/1':
           data = notifications
           break
+        case '/api/notification/unread/1':
+          data = notifications.filter(notification => !notification.isRead)
+          break
         case '/api/notification/read/7':
           notifications[0].isRead = true
           break
