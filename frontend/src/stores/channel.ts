@@ -75,12 +75,12 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   async function joinByInviteCode(code: string) {
-    await request.post(`/channel/join/invite/${code}`, {})
-    await fetchChannels()
+    const res = await request.post(`/channel/join/invite/${encodeURIComponent(code)}`, {}, { silent: true })
+    return res.data as string
   }
 
   async function fetchInviteInfo(code: string) {
-    const res = await request.get(`/channel/invite/${code}`, { silent: true })
+    const res = await request.get(`/channel/invite/${encodeURIComponent(code)}`, { silent: true })
     return res.data
   }
 

@@ -1,9 +1,12 @@
 package com.wujie.im.controller;
 
 import com.wujie.im.common.Result;
+import com.wujie.im.common.RateLimit;
 import com.wujie.im.entity.User;
 import com.wujie.im.entity.UserProfile;
 import com.wujie.im.service.UserService;
+import com.wujie.im.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -14,6 +17,7 @@ import java.util.Map;
 public class UserController {
     @Autowired
     private UserService userService;
+    @Autowired private AuthService authService;
     @Autowired private com.wujie.im.service.UserPreferenceService preferences;
     @Autowired private com.wujie.im.websocket.WsHandler wsHandler;
     @GetMapping("/preferences")
@@ -35,10 +39,17 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    public Result<User> getUserById(@PathVariable Long id) {
-        User user = userService.getUserById(id);
+    public Result<User> getUserById(@PathVariable Long id, HttpServletRequest request) {
+        User user = userService.getUserById(id, id.equals(currentUserId(request)));
         if (user == null) return Result.error(404, "用户不存在");
         return Result.success(user);
+    }
+
+    @RateLimit(permits = 10)
+    @PutMapping("/account-setup")
+    public Result<Void> completeAccountSetup(@RequestBody Map<String, String> params, HttpServletRequest request) {
+        authService.completeChannelSignup(currentUserId(request), params.get("email"), params.get("password"));
+        return Result.success();
     }
 
     @PutMapping("/status")

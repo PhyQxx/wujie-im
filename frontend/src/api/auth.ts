@@ -7,6 +7,9 @@ export const authApi = {
   register: (data: { username: string; password: string; phone?: string; email?: string; nickname?: string; userType?: string; inviteCode?: string }) =>
     request.post('/auth/register', data),
 
+  registerForChannel: (code: string, signupKey: string) =>
+    request.post('/auth/channel-signup', { code, signupKey }, { silent: true }),
+
   sendPasswordResetCode: (username: string, email: string) =>
     request.post('/auth/password-reset/code', { username, email }, { timeout: 30000 }),
 

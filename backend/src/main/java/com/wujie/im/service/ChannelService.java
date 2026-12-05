@@ -262,14 +262,21 @@ public class ChannelService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void joinByInviteCode(String code, Long userId) {
+    public Long joinByInviteCode(String code, Long userId) {
+        Channel channel = lockInviteChannel(code);
+        joinDirect(channel.getId(), userId);
+        return channel.getId();
+    }
+
+    Channel lockInviteChannel(String code) {
         Channel channel = findByInviteCode(code);
         if (channel == null) throw invalidInvite();
         channel = channelMapper.lockById(channel.getId());
         if (channel == null || "DISSOLVED".equals(channel.effectiveStatus()) || !code.equals(channel.getInviteCode())) {
             throw invalidInvite();
         }
-        joinDirect(channel.getId(), userId);
+        requireActive(channel);
+        return channel;
     }
 
     public static BusinessException invalidInvite() {

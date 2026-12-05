@@ -1,6 +1,7 @@
 package com.wujie.im.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -13,6 +14,8 @@ public class User {
     /** pnkx 统一登录ID（OIDC sub），首次 SSO 登录 JIT 建号写入 */
     private String ssoId;
     private String password;
+    @JsonIgnore
+    private String channelSignupKey;
     private String phone;
     private String email;
     private String role;
@@ -34,4 +37,6 @@ public class User {
     private String avatar;
     @TableField(exist = false)
     private String signature;
+    @TableField(exist = false)
+    private Boolean accountSetupRequired;
 }

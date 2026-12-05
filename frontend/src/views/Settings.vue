@@ -64,25 +64,43 @@
       <!-- 账号安全 -->
       <div v-else-if="activeSetting === 'security'" class="settings-panel">
         <h3 class="panel-title">账号安全</h3>
-        <div class="form-group">
-          <label>当前密码</label>
-          <input type="password" v-model="pwdForm.oldPwd" placeholder="请输入当前密码" />
-        </div>
-        <div class="form-group">
-          <label>新密码</label>
-          <input type="password" v-model="pwdForm.newPwd" placeholder="请输入新密码" />
-        </div>
-        <div class="form-group">
-          <label>确认新密码</label>
-          <input type="password" v-model="pwdForm.confirmPwd" placeholder="请确认新密码" />
-        </div>
-        <div class="password-actions">
-          <button class="btn-primary" @click="changePwd">修改密码</button>
-          <el-button v-if="passwordResetAccount" link type="primary" @click="showPasswordReset = true">忘记密码？</el-button>
-        </div>
-        <p v-if="userStore.currentUser?.ssoId" class="setting-desc">请通过 pnkx 账号找回密码。</p>
-        <p v-else-if="userStore.currentUser && !passwordResetAccount" class="setting-desc">当前账号未绑定邮箱，无法通过验证码重置密码。</p>
-        <PasswordResetDialog v-if="passwordResetAccount" v-model="showPasswordReset" :account="passwordResetAccount" @reset="clearPasswordForm" />
+        <form v-if="userStore.currentUser?.accountSetupRequired" @submit.prevent="completeAccountSetup">
+          <p class="setting-desc">保存后可用邮箱或用户名及新密码登录。</p>
+          <div class="form-group">
+            <label for="account-setup-email">邮箱</label>
+            <input id="account-setup-email" v-model.trim="accountEmail" type="email" autocomplete="email" maxlength="254" required />
+          </div>
+          <div class="form-group">
+            <label for="account-setup-password">新密码</label>
+            <input id="account-setup-password" v-model="pwdForm.newPwd" type="password" autocomplete="new-password" minlength="6" required />
+          </div>
+          <div class="form-group">
+            <label for="account-setup-confirmation">确认新密码</label>
+            <input id="account-setup-confirmation" v-model="pwdForm.confirmPwd" type="password" autocomplete="new-password" minlength="6" required />
+          </div>
+          <button type="submit" class="btn-primary" :disabled="savingAccount">保存账号信息</button>
+        </form>
+        <template v-else-if="userStore.currentUser">
+          <div class="form-group">
+            <label>当前密码</label>
+            <input type="password" v-model="pwdForm.oldPwd" placeholder="请输入当前密码" />
+          </div>
+          <div class="form-group">
+            <label>新密码</label>
+            <input type="password" v-model="pwdForm.newPwd" placeholder="请输入新密码" />
+          </div>
+          <div class="form-group">
+            <label>确认新密码</label>
+            <input type="password" v-model="pwdForm.confirmPwd" placeholder="请确认新密码" />
+          </div>
+          <div class="password-actions">
+            <button class="btn-primary" @click="changePwd">修改密码</button>
+            <el-button v-if="passwordResetAccount" link type="primary" @click="showPasswordReset = true">忘记密码？</el-button>
+          </div>
+          <p v-if="userStore.currentUser.ssoId" class="setting-desc">请通过 pnkx 账号找回密码。</p>
+          <p v-else-if="!passwordResetAccount" class="setting-desc">当前账号未绑定邮箱，无法通过验证码重置密码。</p>
+          <PasswordResetDialog v-if="passwordResetAccount" v-model="showPasswordReset" :account="passwordResetAccount" @reset="clearPasswordForm" />
+        </template>
       </div>
 
       <!-- 消息通知 -->
@@ -214,6 +232,8 @@ const settingsContent = ref<HTMLElement>()
 
 const profileForm = ref({ nickname: '', signature: '', phone: '' })
 const pwdForm = ref({ oldPwd: '', newPwd: '', confirmPwd: '' })
+const accountEmail = ref('')
+const savingAccount = ref(false)
 const showPasswordReset = ref(false)
 const passwordResetAccount = computed(() => {
   const user = userStore.currentUser
@@ -306,6 +326,23 @@ async function changePwd() {
   await request.put('/user/password', { oldPassword: pwdForm.value.oldPwd, newPassword: pwdForm.value.newPwd })
   ElMessage.success('密码已修改')
   clearPasswordForm()
+}
+
+async function completeAccountSetup() {
+  if (savingAccount.value) return
+  if (pwdForm.value.newPwd !== pwdForm.value.confirmPwd) {
+    ElMessage.error('两次密码不一致')
+    return
+  }
+  savingAccount.value = true
+  try {
+    await userStore.completeAccountSetup(accountEmail.value, pwdForm.value.newPwd)
+    clearPasswordForm()
+    accountEmail.value = ''
+    ElMessage.success('账号信息已保存')
+  } catch { /* 请求层提示 */ } finally {
+    savingAccount.value = false
+  }
 }
 
 function clearPasswordForm() {

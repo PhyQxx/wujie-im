@@ -96,9 +96,7 @@ public class PasswordResetService {
         if (code == null || !CODE.matcher(code).matches()) {
             throw BusinessException.badRequest("请输入 6 位数字验证码");
         }
-        if (newPassword == null || newPassword.length() < 6 || newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw BusinessException.badRequest("新密码至少 6 个字符，最多 72 字节");
-        }
+        requireNewPassword(newPassword);
         User user = findAccount(username.strip(), address);
         if (user == null || secret.isBlank() || !Long.valueOf(1).equals(redis.execute(
                 VERIFY_CODE, List.of(codeKey(user)), challengeDigest(user, code)))) {
@@ -133,11 +131,22 @@ public class PasswordResetService {
         if (username == null || username.isBlank() || username.strip().length() > 512) {
             throw BusinessException.badRequest("请输入有效用户名");
         }
+        return requireEmail(email);
+    }
+
+    static String requireEmail(String email) {
         String address = email == null ? "" : email.strip();
         if (address.length() > 254 || !EMAIL.matcher(address).matches()) {
             throw BusinessException.badRequest("请输入有效邮箱");
         }
         return address;
+    }
+
+    static void requireNewPassword(String password) {
+        if (password == null || password.length() < 6
+                || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw BusinessException.badRequest("新密码至少 6 个字符，最多 72 字节");
+        }
     }
 
     private String codeKey(User user) {

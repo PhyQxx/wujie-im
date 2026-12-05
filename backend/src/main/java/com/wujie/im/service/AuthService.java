@@ -1,6 +1,7 @@
 package com.wujie.im.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.wujie.im.common.JwtUtil;
 import com.wujie.im.entity.User;
 import com.wujie.im.entity.UserProfile;
@@ -13,9 +14,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 public class AuthService {
@@ -26,6 +33,7 @@ public class AuthService {
     @Autowired
     private JwtUtil jwtUtil;
     @Autowired private SignupReferrals referrals;
+    @Autowired private ChannelService channels;
     @Autowired private TransactionTemplate transactions;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
@@ -61,13 +69,79 @@ public class AuthService {
             throw BusinessException.badRequest("用户名已存在");
         }
 
-        UserProfile profile = new UserProfile();
-        profile.setUserId(user.getId());
-        profile.setNickname(nickname != null ? nickname : username);
-        userProfileMapper.insert(profile);
+        createProfile(user, nickname != null ? nickname : username);
         referrals.register(user.getId(), "LOCAL", inviteCode);
 
         return issueSession(user);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, String> registerForChannel(String code, String signupKey) {
+        if (code == null || code.isBlank() || code.length() > 512) throw ChannelService.invalidInvite();
+        if (signupKey == null || !signupKey.matches("[0-9a-f]{64}")) {
+            throw BusinessException.badRequest("注册请求无效，请重新打开邀请链接");
+        }
+        var channel = channels.lockInviteChannel(code);
+        String key = hashChannelSignupKey(channel.getId(), signupKey);
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getChannelSignupKey, key));
+        if (user == null) {
+            String suffix = UUID.randomUUID().toString().replace("-", "");
+            user = new User();
+            user.setUsername("guest-" + suffix);
+            user.setChannelSignupKey(key);
+            user.setStatus(1);
+            user.setRole("USER");
+            user.setUserType("PERSONAL");
+            user.setUserStatus("OFFLINE");
+            userMapper.insert(user);
+            createProfile(user, "访客 " + suffix.substring(0, 8));
+            referrals.register(user.getId(), "LOCAL", null);
+        } else if (user.getPassword() != null || !Integer.valueOf(1).equals(user.getStatus())) {
+            throw BusinessException.forbidden("请使用已有账号登录");
+        }
+        channels.joinDirect(channel.getId(), user.getId());
+        Map<String, String> session = issueSession(user);
+        session.put("channelId", channel.getId().toString());
+        return session;
+    }
+
+    private String hashChannelSignupKey(Long channelId, String key) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest((channelId + ":" + key).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void createProfile(User user, String nickname) {
+        UserProfile profile = new UserProfile();
+        profile.setUserId(user.getId());
+        profile.setNickname(nickname);
+        userProfileMapper.insert(profile);
+    }
+
+    public void completeChannelSignup(Long userId, String email, String password) {
+        User user = userMapper.selectById(userId);
+        if (user == null || user.getChannelSignupKey() == null || user.getPassword() != null
+                || !Integer.valueOf(1).equals(user.getStatus())) {
+            throw BusinessException.forbidden("当前账号无法补全登录信息");
+        }
+        String address = PasswordResetService.requireEmail(email);
+        PasswordResetService.requireNewPassword(password);
+        if (password.isBlank()) throw BusinessException.badRequest("请输入有效的新密码");
+        if (userMapper.exists(loginAccount().ne(User::getId, userId)
+                .and(q -> q.eq(User::getEmail, address).or().eq(User::getUsername, address)))) {
+            throw BusinessException.badRequest("该邮箱已被使用");
+        }
+        int updated = userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .eq(User::getStatus, 1)
+                .isNotNull(User::getChannelSignupKey)
+                .isNull(User::getPassword)
+                .set(User::getEmail, address)
+                .set(User::getPassword, encoder.encode(password)));
+        if (updated != 1) throw new BusinessException(409, "账号信息已更新，请刷新后重试");
     }
 
     /**
@@ -119,30 +193,28 @@ public class AuthService {
         user.setUserType("PERSONAL");
         user.setUserStatus("OFFLINE");
         userMapper.insert(user);
-        UserProfile profile = new UserProfile();
-        profile.setUserId(user.getId());
-        profile.setNickname(displayName == null || displayName.isBlank() || displayName.length() > 512 ? username : displayName);
-        userProfileMapper.insert(profile);
+        createProfile(user, displayName == null || displayName.isBlank() || displayName.length() > 512 ? username : displayName);
         referrals.register(user.getId(), "PNKX_SSO", inviteCode);
         return user;
     }
 
     public Map<String, String> login(String username, String password) {
-        User user = userMapper.selectOne(
-                new LambdaQueryWrapper<User>()
-                        .and(q -> q.ne(User::getRole, "ROBOT").or().isNull(User::getRole))
-                        .and(q -> q.eq(User::getUsername, username).or().eq(User::getEmail, username))
-        );
+        User user = userMapper.selectOne(loginAccount().eq(User::getUsername, username));
         if (user == null) {
-            throw new RuntimeException("用户名或密码错误");
+            var matches = userMapper.selectList(loginAccount().eq(User::getEmail, username).last("LIMIT 2"));
+            if (matches.size() == 1) user = matches.get(0);
         }
-        if (!encoder.matches(password, user.getPassword())) {
+        if (user == null || user.getPassword() == null || password == null || !encoder.matches(password, user.getPassword())) {
             throw new RuntimeException("用户名或密码错误");
         }
         if (user.getStatus() != 1) {
             throw new RuntimeException("账号已被禁用");
         }
         return issueSession(user);
+    }
+
+    private LambdaQueryWrapper<User> loginAccount() {
+        return new LambdaQueryWrapper<User>().and(q -> q.ne(User::getRole, "ROBOT").or().isNull(User::getRole));
     }
 
     private Map<String, String> issueSession(User user) {

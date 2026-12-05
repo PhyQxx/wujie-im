@@ -1,11 +1,17 @@
 <template>
-  <div class="channel-page">
+  <div class="channel-page" :class="{ 'show-channel': showChannelOnMobile && channelStore.currentChannel }">
     <div class="channel-sidebar">
       <ChannelList @select="selectChannel" @create="showCreate = true" />
     </div>
     <div class="channel-main">
-      <ChannelView v-if="channelStore.currentChannel"
-        @manage-members="showMembers = true" @manage-settings="showSettings = true" />
+      <template v-if="channelStore.currentChannel">
+        <button type="button" class="channel-back" @click="showChannelOnMobile = false">返回频道列表</button>
+        <div v-if="userStore.currentUser?.accountSetupRequired" class="channel-account-setup">
+          <span>设置邮箱和密码，以便下次登录。</span>
+          <router-link :to="{ name: 'Settings', query: { section: 'security' } }">完善账号</router-link>
+        </div>
+        <ChannelView class="channel-content" @manage-members="showMembers = true" @manage-settings="showSettings = true" />
+      </template>
       <div v-else class="channel-empty">
         <div class="channel-empty-icon">📢</div>
         <p>选择一个频道，或创建自己的频道</p>
@@ -50,9 +56,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useChannelStore } from '@/stores/channel'
+import { useUserStore } from '@/stores/user'
 import ChannelList from '@/components/ChannelList.vue'
 import ChannelView from '@/components/ChannelView.vue'
 import ChannelMemberList from '@/components/ChannelMemberList.vue'
@@ -60,12 +68,23 @@ import ChannelSettings from '@/components/ChannelSettings.vue'
 import type { ChannelSummary } from '@/types'
 
 const channelStore = useChannelStore()
+const userStore = useUserStore()
+const route = useRoute()
+const router = useRouter()
+const showChannelOnMobile = ref(false)
 const showCreate = ref(false)
 const showMembers = ref(false)
 const showSettings = ref(false)
 const creating = ref(false)
 const auditOn = ref(false)
 const createForm = ref({ name: '', description: '', type: 'PUBLIC' as 'PUBLIC' | 'PRIVATE' })
+
+const requestedChannel = computed(() => channelStore.channels.find(ch => String(ch.id) === route.query.channel)?.id)
+watch(requestedChannel, id => {
+  if (id == null) return
+  channelStore.setCurrent(id, 'broadcast')
+  showChannelOnMobile.value = true
+}, { immediate: true })
 
 watch(() => channelStore.currentChannelId, id => {
   if (id === null) {
@@ -76,6 +95,10 @@ watch(() => channelStore.currentChannelId, id => {
 
 function selectChannel(ch: ChannelSummary) {
   channelStore.setCurrent(ch.id, 'broadcast')
+  showChannelOnMobile.value = true
+  if (route.query.channel && route.query.channel !== String(ch.id)) {
+    void router.replace({ query: { ...route.query, channel: String(ch.id) } })
+  }
 }
 
 async function createChannel() {
@@ -109,7 +132,15 @@ async function createChannel() {
   width: 280px; border-right: 1px solid var(--border, #E5E7EB);
   background: var(--surface-1, #fff); flex-shrink: 0; overflow: hidden;
 }
-.channel-main { flex: 1; overflow: hidden; background: var(--surface-1, #fff); }
+.channel-main { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; background: var(--surface-1, #fff); }
+.channel-content { flex: 1; min-height: 0; }
+.channel-account-setup {
+  display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 16px; font-size: 13px;
+  background: var(--surface-2, #F9FAFB); border-bottom: 1px solid var(--border, #E5E7EB);
+  color: var(--text-secondary, #6B7280);
+}
+.channel-account-setup a { color: var(--primary, #4F46E5); }
+.channel-back { display: none; }
 .channel-empty {
   height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
   color: var(--text-secondary, #6B7280); gap: 8px;
@@ -132,5 +163,11 @@ async function createChannel() {
 @media (max-width: 700px) {
   .channel-sidebar { width: 100%; }
   .channel-main { display: none; }
+  .show-channel .channel-sidebar { display: none; }
+  .show-channel .channel-main { display: flex; }
+  .channel-back {
+    display: block; text-align: left; padding: 10px 16px; border: 0;
+    background: var(--surface-2, #F9FAFB); color: var(--primary, #4F46E5); cursor: pointer;
+  }
 }
 </style>

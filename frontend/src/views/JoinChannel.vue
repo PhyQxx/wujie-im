@@ -1,19 +1,24 @@
 <template>
   <div class="join-page">
     <div class="join-card">
-      <div v-if="loading" class="join-loading"><span class="loading-spinner"></span></div>
+      <div v-if="loading" class="join-loading" role="status">
+        <span class="loading-spinner" aria-hidden="true"></span>
+        <p class="join-desc">正在打开频道…</p>
+      </div>
       <template v-else-if="channel">
         <div class="join-avatar"><AvatarImage :src="channel.avatar">{{ (channel.name || '频')[0] }}</AvatarImage></div>
         <h2>{{ channel.name }}</h2>
         <p class="join-desc">{{ channel.description || '暂无简介' }}</p>
         <p class="join-meta">{{ channel.memberCount }} 名成员 · {{ channel.type === 'PRIVATE' ? '私密频道' : '公开频道' }}</p>
         <el-button type="primary" size="large" :loading="joining" @click="join">加入频道</el-button>
+        <p v-if="errorMessage" class="join-desc" role="alert">{{ errorMessage }}</p>
       </template>
       <template v-else>
-        <div class="join-error-icon">🔗</div>
-        <h2>{{ paused ? '频道已暂停' : '邀请链接无效' }}</h2>
-        <p class="join-desc">{{ paused ? '频道恢复后可使用有效链接加入。' : '链接可能已失效或被重置，请联系频道主获取新链接。' }}</p>
-        <el-button @click="$router.push('/channels')">返回频道</el-button>
+        <h2>{{ errorTitle }}</h2>
+        <p class="join-desc" role="alert">{{ errorMessage }}</p>
+        <el-button v-if="retryable" type="primary" @click="loadInvite">重试</el-button>
+        <el-button v-if="signedIn" @click="$router.push('/channels')">返回频道</el-button>
+        <el-button v-else @click="$router.push('/login')">前往登录</el-button>
       </template>
     </div>
   </div>
@@ -21,10 +26,10 @@
 
 <script setup lang="ts">
 import AvatarImage from '@/components/AvatarImage.vue'
-import { onMounted, ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { useChannelStore } from '@/stores/channel'
+import { useUserStore } from '@/stores/user'
 
 interface InvitePreview {
   id: number
@@ -38,49 +43,81 @@ interface InvitePreview {
 const route = useRoute()
 const router = useRouter()
 const channelStore = useChannelStore()
+const userStore = useUserStore()
 const channel = ref<InvitePreview>()
 const loading = ref(true)
 const joining = ref(false)
-const paused = ref(false)
+const signedIn = ref(false)
+const retryable = ref(false)
+const errorTitle = ref('')
+const errorMessage = ref('')
 
-onMounted(async () => {
-  const code = String(route.params.code || '')
-  if (!code) {
-    loading.value = false
-    return
-  }
+watch(() => route.params.code, loadInvite, { immediate: true })
+
+async function loadInvite() {
+  if (route.name !== 'JoinChannel') return
+  const code = String(route.params.code)
+  signedIn.value = Boolean(localStorage.getItem('accessToken'))
+  loading.value = true
+  channel.value = undefined
+  errorMessage.value = ''
   try {
-    channel.value = await channelStore.fetchInviteInfo(code)
-  } catch (error: any) {
-    paused.value = error?.data?.reason === 'CHANNEL_SUSPENDED'
-    channel.value = undefined
+    if (signedIn.value) {
+      const preview = await channelStore.fetchInviteInfo(code)
+      if (route.params.code === code) channel.value = preview
+    } else {
+      const channelId = await userStore.registerForChannel(code)
+      await openChannel(code, channelId)
+    }
+  } catch (error) {
+    if (route.params.code === code) showError(error)
   } finally {
-    loading.value = false
+    if (route.params.code === code) loading.value = false
   }
-})
+}
 
 async function join() {
-  const code = String(route.params.code || '')
-  if (!code) return
+  const code = String(route.params.code)
   joining.value = true
+  errorMessage.value = ''
   try {
-    await channelStore.joinByInviteCode(code)
-    ElMessage.success(`已加入「${channel.value?.name || '频道'}」`)
-    void router.push('/channels')
-  } catch (error: any) {
-    if (['CHANNEL_SUSPENDED', 'CHANNEL_UNAVAILABLE', 'CHANNEL_INVITE_UNAVAILABLE'].includes(error?.data?.reason)) {
-      paused.value = error.data.reason === 'CHANNEL_SUSPENDED'
-      channel.value = undefined
-    }
+    const channelId = await channelStore.joinByInviteCode(code)
+    await openChannel(code, channelId)
+  } catch (error) {
+    if (route.params.code === code) showError(error)
   } finally {
     joining.value = false
+  }
+}
+
+async function openChannel(code: string, channelId: string) {
+  if (route.params.code === code) await router.replace({ name: 'Channels', query: { channel: channelId } })
+}
+
+function showError(error: unknown) {
+  const failure = error as { data?: { reason?: string }; msg?: string }
+  const reason = failure?.data?.reason
+  if (reason === 'CHANNEL_SUSPENDED') {
+    channel.value = undefined
+    retryable.value = false
+    errorTitle.value = '频道已暂停'
+    errorMessage.value = '频道恢复后可使用有效链接加入。'
+  } else if (reason === 'CHANNEL_INVITE_UNAVAILABLE' || reason === 'CHANNEL_UNAVAILABLE') {
+    channel.value = undefined
+    retryable.value = false
+    errorTitle.value = '邀请链接无效'
+    errorMessage.value = '链接可能已失效或被重置，请联系频道主获取新链接。'
+  } else {
+    retryable.value = true
+    errorTitle.value = '暂时无法打开频道'
+    errorMessage.value = failure?.msg || '请稍后重试。'
   }
 }
 </script>
 
 <style scoped>
 .join-page {
-  flex: 1; display: flex; align-items: center; justify-content: center;
+  min-height: 100dvh; display: flex; align-items: center; justify-content: center;
   background: var(--surface-2, #F9FAFB); overflow-y: auto;
 }
 .join-card {
@@ -100,7 +137,6 @@ async function join() {
 .join-desc { margin: 0; font-size: 13px; color: var(--text-secondary, #6B7280); line-height: 1.6; }
 .join-meta { margin: 0; font-size: 12px; color: var(--text-muted, #9CA3AF); }
 .join-card .el-button { margin-top: 12px; }
-.join-error-icon { font-size: 44px; }
 .join-loading { padding: 30px; }
 .loading-spinner {
   display: inline-block; width: 24px; height: 24px;

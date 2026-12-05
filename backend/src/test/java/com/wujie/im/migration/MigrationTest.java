@@ -65,7 +65,9 @@ class MigrationTest {
       """;
   assertThrows(DuplicateKeyException.class, () -> dbTemplate.update(insertDiscussion));
   var flyway=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load();
-  assertEquals(1,flyway.migrate().migrationsExecuted);
+  assertEquals(2,flyway.migrate().migrationsExecuted);
+  assertEquals(1,dbTemplate.queryForObject(
+      "SELECT COUNT(*) FROM user WHERE username='preserved' AND channel_signup_key IS NULL", Integer.class));
   assertEquals(1,dbTemplate.update(insertDiscussion));
   assertThrows(DuplicateKeyException.class, () -> dbTemplate.update(insertDiscussion));
   assertEquals(100L,dbTemplate.queryForObject("SELECT last_read_id FROM message_read WHERE stream='BROADCAST'",Long.class));

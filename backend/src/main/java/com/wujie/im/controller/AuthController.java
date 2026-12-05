@@ -33,6 +33,12 @@ public class AuthController {
         }
     }
 
+    @RateLimit(permits = 10)
+    @PostMapping("/channel-signup")
+    public Result<Map<String, String>> registerForChannel(@RequestBody Map<String, String> params) {
+        return Result.success(authService.registerForChannel(params.get("code"), params.get("signupKey")));
+    }
+
     @PostMapping("/refresh")
     public Result<Map<String, String>> refresh(@RequestBody Map<String, String> params) {
         try {

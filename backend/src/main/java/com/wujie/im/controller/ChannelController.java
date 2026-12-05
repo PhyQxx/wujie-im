@@ -65,7 +65,9 @@ public class ChannelController {
     @GetMapping("/invite/{code}")
     public Result<Map<String, Object>> invitePreview(@PathVariable String code) {
         Channel channel = channelService.findByInviteCode(code);
-        if (channel == null) throw ChannelService.invalidInvite();
+        if (channel == null || "DISSOLVED".equals(channel.effectiveStatus()) || !code.equals(channel.getInviteCode())) {
+            throw ChannelService.invalidInvite();
+        }
         ChannelService.requireActive(channel);
         Map<String, Object> item = new HashMap<>();
         item.put("id", channel.getId());
@@ -97,9 +99,8 @@ public class ChannelController {
     }
 
     @PostMapping("/join/invite/{code}")
-    public Result<Void> joinByInvite(@PathVariable String code, HttpServletRequest request) {
-        channelService.joinByInviteCode(code, currentUserId(request));
-        return Result.success();
+    public Result<String> joinByInvite(@PathVariable String code, HttpServletRequest request) {
+        return Result.success(channelService.joinByInviteCode(code, currentUserId(request)).toString());
     }
 
     @GetMapping("/{id}/joinRequests")

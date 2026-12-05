@@ -9,6 +9,7 @@ const router = createRouter({
     // SSO 回跳页：解析 URL fragment 中的令牌后进入主界面（无需登录态）
     { path: '/sso/callback', name: 'SsoCallback', component: () => import('@/views/SsoCallback.vue') },
     { path: '/register', name: 'Register', component: () => import('@/views/Register.vue') },
+    { path: '/channel/join/:code', name: 'JoinChannel', component: () => import('@/views/JoinChannel.vue') },
     {
       path: '/',
       component: () => import('@/views/Layout.vue'),
@@ -50,7 +51,6 @@ const router = createRouter({
         // 其他
         { path: '/channels', name: 'Channels', component: () => import('@/views/Channels.vue') },
         { path: '/channel/square', name: 'ChannelSquare', component: () => import('@/views/ChannelSquare.vue') },
-        { path: '/channel/join/:code', name: 'JoinChannel', component: () => import('@/views/JoinChannel.vue') },
         { path: '/group/:id', name: 'GroupDetail', component: () => import('@/views/GroupDetail.vue') },
         { path: '/join/group/:token', name: 'JoinGroupByToken', component: () => import('@/views/JoinGroup.vue') },
         { path: '/robot/:id/config', name: 'RobotConfig', component: () => import('@/views/RobotConfig.vue') }
@@ -61,7 +61,7 @@ const router = createRouter({
 
 router.beforeEach((to, _from, next) => {
   const token = localStorage.getItem('accessToken')
-  if (!token && to.path !== '/login' && to.path !== '/register' && to.path !== '/sso/callback') {
+  if (!token && to.path !== '/login' && to.path !== '/register' && to.path !== '/sso/callback' && to.name !== 'JoinChannel') {
     next('/login')
   } else if (to.meta.requiresAdmin && localStorage.getItem('isAdmin') !== 'true') {
     next('/conversation')

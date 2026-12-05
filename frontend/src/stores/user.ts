@@ -34,6 +34,26 @@ export const useUserStore = defineStore('user', () => {
     return res
   }
 
+  async function registerForChannel(code: string) {
+    const storageKey = `channel-signup:${code}`
+    const signupKey = sessionStorage.getItem(storageKey) || Array.from(crypto.getRandomValues(new Uint8Array(32)),
+      byte => byte.toString(16).padStart(2, '0')).join('')
+    sessionStorage.setItem(storageKey, signupKey)
+    const res = await authApi.registerForChannel(code, signupKey)
+    startSession(res.data)
+    sessionStorage.removeItem(storageKey)
+    return res.data.channelId as string
+  }
+
+  async function completeAccountSetup(email: string, password: string) {
+    const accountId = localStorage.getItem('userId') || undefined
+    await request.put('/user/account-setup', { email, password }, { accountId })
+    if (accountId === localStorage.getItem('userId') && currentUser.value) {
+      currentUser.value.email = email
+      currentUser.value.accountSetupRequired = false
+    }
+  }
+
   async function fetchCurrentUser() {
     const userId = localStorage.getItem('userId')
     if (!userId) return
@@ -72,5 +92,6 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem('userRole')
   }
 
-  return { currentUser, token, login, register, fetchCurrentUser, updateProfile, updateAvatar, updateStatus, logout }
+  return { currentUser, token, login, register, registerForChannel, completeAccountSetup,
+    fetchCurrentUser, updateProfile, updateAvatar, updateStatus, logout }
 })

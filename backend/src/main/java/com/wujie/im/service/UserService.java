@@ -48,8 +48,15 @@ public class UserService {
     }
 
     public User getUserById(Long id) {
+        return getUserById(id, false);
+    }
+
+    public User getUserById(Long id, boolean ownAccount) {
         User user = userMapper.selectById(id);
         if (user != null) {
+            if (ownAccount) {
+                user.setAccountSetupRequired(user.getChannelSignupKey() != null && user.getPassword() == null);
+            }
             user.setPassword(null);
             preferences.maskPresence(user);
             // 合并 UserProfile 数据

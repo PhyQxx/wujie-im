@@ -4,6 +4,7 @@ export interface User {
   ssoId?: string
   phone?: string
   email?: string
+  accountSetupRequired?: boolean
   role?: string
   status: number
   userStatus: 'ONLINE' | 'OFFLINE' | 'AWAY' | 'DND'
