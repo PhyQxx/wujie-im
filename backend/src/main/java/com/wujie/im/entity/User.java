@@ -8,6 +8,9 @@ import java.time.LocalDateTime;
 @Data
 @TableName("user")
 public class User {
+    // 旧库要求 password 非空。这个标记不是 BCrypt 哈希，不能用于密码登录。
+    public static final String CHANNEL_SIGNUP_PENDING_PASSWORD = "!channel-signup-pending";
+
     @TableId(type = IdType.AUTO)
     private Long id;
     private String username;
@@ -39,4 +42,8 @@ public class User {
     private String signature;
     @TableField(exist = false)
     private Boolean accountSetupRequired;
+
+    public boolean requiresChannelSignupCompletion() {
+        return channelSignupKey != null && (password == null || CHANNEL_SIGNUP_PENDING_PASSWORD.equals(password));
+    }
 }

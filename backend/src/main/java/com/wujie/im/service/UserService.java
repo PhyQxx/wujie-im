@@ -55,7 +55,7 @@ public class UserService {
         User user = userMapper.selectById(id);
         if (user != null) {
             if (ownAccount) {
-                user.setAccountSetupRequired(user.getChannelSignupKey() != null && user.getPassword() == null);
+                user.setAccountSetupRequired(user.requiresChannelSignupCompletion());
             }
             user.setPassword(null);
             preferences.maskPresence(user);

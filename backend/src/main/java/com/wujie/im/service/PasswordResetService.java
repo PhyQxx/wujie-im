@@ -122,7 +122,7 @@ public class PasswordResetService {
 
         User user = matches.get(0);
         return Integer.valueOf(1).equals(user.getStatus()) && user.getSsoId() == null
-                && user.getPassword() != null && !"ROBOT".equals(user.getRole())
+                && user.getPassword() != null && !user.requiresChannelSignupCompletion() && !"ROBOT".equals(user.getRole())
                 && username.equalsIgnoreCase(user.getUsername()) && email.equalsIgnoreCase(user.getEmail().strip())
                 ? user : null;
     }

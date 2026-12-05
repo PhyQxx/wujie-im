@@ -54,6 +54,10 @@ test('opens the invited channel after a lost signup response and keeps the accou
   await expect(page.locator('.channel-header-name')).toContainText(channel.name)
   const userId = await page.evaluate(() => localStorage.getItem('userId'))
   expect(userId).toBe(firstSession?.userId)
+  const guestLogin = await request.post('/api/auth/login', {
+    data: { username: firstSession?.username, password },
+  })
+  expect((await guestLogin.json()).code).toBe(401)
 
   await page.reload()
   await expect(page.locator('.channel-header-name')).toContainText(channel.name)

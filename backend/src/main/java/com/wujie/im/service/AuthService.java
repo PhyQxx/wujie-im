@@ -89,6 +89,7 @@ public class AuthService {
             user = new User();
             user.setUsername("guest-" + suffix);
             user.setChannelSignupKey(key);
+            user.setPassword(User.CHANNEL_SIGNUP_PENDING_PASSWORD);
             user.setStatus(1);
             user.setRole("USER");
             user.setUserType("PERSONAL");
@@ -96,7 +97,7 @@ public class AuthService {
             userMapper.insert(user);
             createProfile(user, "访客 " + suffix.substring(0, 8));
             referrals.register(user.getId(), "LOCAL", null);
-        } else if (user.getPassword() != null || !Integer.valueOf(1).equals(user.getStatus())) {
+        } else if (!user.requiresChannelSignupCompletion() || !Integer.valueOf(1).equals(user.getStatus())) {
             throw BusinessException.forbidden("请使用已有账号登录");
         }
         channels.joinDirect(channel.getId(), user.getId());
@@ -123,7 +124,7 @@ public class AuthService {
 
     public void completeChannelSignup(Long userId, String email, String password) {
         User user = userMapper.selectById(userId);
-        if (user == null || user.getChannelSignupKey() == null || user.getPassword() != null
+        if (user == null || !user.requiresChannelSignupCompletion()
                 || !Integer.valueOf(1).equals(user.getStatus())) {
             throw BusinessException.forbidden("当前账号无法补全登录信息");
         }
@@ -138,7 +139,8 @@ public class AuthService {
                 .eq(User::getId, userId)
                 .eq(User::getStatus, 1)
                 .isNotNull(User::getChannelSignupKey)
-                .isNull(User::getPassword)
+                .isNull(user.getPassword() == null, User::getPassword)
+                .eq(user.getPassword() != null, User::getPassword, user.getPassword())
                 .set(User::getEmail, address)
                 .set(User::getPassword, encoder.encode(password)));
         if (updated != 1) throw new BusinessException(409, "账号信息已更新，请刷新后重试");
@@ -204,7 +206,8 @@ public class AuthService {
             var matches = userMapper.selectList(loginAccount().eq(User::getEmail, username).last("LIMIT 2"));
             if (matches.size() == 1) user = matches.get(0);
         }
-        if (user == null || user.getPassword() == null || password == null || !encoder.matches(password, user.getPassword())) {
+        if (user == null || user.requiresChannelSignupCompletion() || user.getPassword() == null
+                || password == null || !encoder.matches(password, user.getPassword())) {
             throw new RuntimeException("用户名或密码错误");
         }
         if (user.getStatus() != 1) {
