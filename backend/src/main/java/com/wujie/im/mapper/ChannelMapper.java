@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.wujie.im.dto.ChannelDirectoryItem;
 import com.wujie.im.entity.Channel;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -63,4 +64,11 @@ public interface ChannelMapper extends BaseMapper<Channel> {
 
     @Update("UPDATE channel SET pinned_message_id = #{messageId} WHERE id = #{channelId} AND deleted = 0")
     void updatePinnedMessage(@Param("channelId") Long channelId, @Param("messageId") Long messageId);
+
+    @Insert("""
+        INSERT INTO channel_membership_event (channel_id, action, occurred_at)
+        SELECT #{channelId}, #{action}, UTC_TIMESTAMP(6) FROM `user`
+        WHERE id=#{userId} AND deleted=0 AND COALESCE(role,'')<>'ROBOT'
+        """)
+    int recordMembership(@Param("channelId") long channelId, @Param("userId") long userId, @Param("action") String action);
 }

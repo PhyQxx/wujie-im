@@ -201,6 +201,9 @@
       <div v-else-if="activeSetting === 'logout'" class="settings-panel">
         <h3 class="panel-title">退出登录</h3>
         <p class="logout-tip">确定要退出当前账号吗？</p>
+        <p v-if="userStore.currentUser?.accountSetupRequired" class="logout-tip" role="status">
+          当前访客账号还没有登录密码。退出前请<router-link :to="{ name: 'Settings', query: { section: 'security' } }">完善账号</router-link>，以便下次找回原频道。
+        </p>
         <button class="btn-danger" @click="logout">退出登录</button>
       </div>
     </div>

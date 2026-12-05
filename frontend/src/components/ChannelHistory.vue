@@ -11,7 +11,8 @@
         :class="{ anchor: String(message.id) === messageId }"
         :tabindex="String(message.id) === messageId ? -1 : undefined">
         <MessageBubble :message="message" :is-mine="Number(message.senderId) === myUserId" :stream="stream"
-          :channel-conversation-id="channel.conversationId" history-only />
+          :channel-conversation-id="channel.conversationId" history-only can-report can-open-topic
+          @report="emit('report', message.id)" @topic="emit('topic', message.id)" @source="id => emit('source', id)" />
       </div>
     </div>
   </section>
@@ -26,7 +27,7 @@ import type { ChannelSummary, Message } from '@/types'
 import MessageBubble from './MessageBubble.vue'
 
 const props = defineProps<{ channel: ChannelSummary; messageId: string }>()
-const emit = defineEmits<{ latest: [] }>()
+const emit = defineEmits<{ latest: []; report: [messageId: number]; topic: [messageId: number]; source: [messageId: number] }>()
 const channelStore = useChannelStore()
 const myUserId = Number(localStorage.getItem('userId'))
 const messages = ref<Message[]>([])

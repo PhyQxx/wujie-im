@@ -12,6 +12,7 @@
       <MessageBubble v-for="msg in messages" :key="msg.id" :message="msg" :is-mine="Number(msg.senderId) === myUserId"
         stream="BROADCAST" :channel-conversation-id="channel?.conversationId" :can-edit="canModerate" :can-moderate="canModerate" :can-react="true"
         :can-pin="canPublish && channel?.pinnedMessageId !== msg.id" @pin="pin(msg)"
+        can-report can-open-topic @report="emit('report', msg.id)" @topic="emit('topic', msg.id)"
         @react="emoji => toggleReaction(msg, emoji)" @edit="content => openEdit(msg, content)" />
     </div>
     <div v-if="canPublish" class="broadcast-composer">
@@ -77,6 +78,7 @@ import type { Message } from '@/types'
 import type { StickerTile } from '@/api/sticker'
 
 const channelStore = useChannelStore()
+const emit = defineEmits<{ report: [messageId: number]; topic: [messageId: number] }>()
 const stickers = useStickerStore()
 const router = useRouter()
 const channel = computed(() => channelStore.currentChannel)
@@ -174,7 +176,8 @@ function scrollToBottom() {
 async function markBroadcastRead() {
   const ch = channel.value
   const messageId = Number(lastMessageId.value)
-  if (!ch?.conversationId || channelStore.historyMessageId || channelStore.activeTab !== 'broadcast' || !messageId || pendingRead === messageId) return
+  if (!ch?.conversationId || channelStore.historyMessageId || channelStore.topicMessageId || channelStore.activeTab !== 'broadcast'
+    || !messageId || pendingRead === messageId) return
   pendingRead = messageId
   try {
     await request.put('/message/read', { conversationId: ch.conversationId, messageId, stream: 'BROADCAST' })

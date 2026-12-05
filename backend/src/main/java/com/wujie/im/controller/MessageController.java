@@ -58,9 +58,10 @@ public class MessageController {
         // 发送者身份以 token 为准，body 中的 senderId 仅作兼容忽略
         Long stickerItemId = params.get("stickerItemId") == null ? null : Long.valueOf(params.get("stickerItemId").toString());
         String stream = params.get("stream") == null ? null : params.get("stream").toString();
-        return Result.success(messageService.sendMessage(currentUserId(request),
+        Long topicId = params.get("broadcastTopicId") == null ? null : Long.valueOf(params.get("broadcastTopicId").toString());
+        return Result.success(messageService.sendTopicMessage(currentUserId(request),
                 Long.valueOf(params.get("conversationId").toString()), (String) params.get("content"),
-                (String) params.get("contentType"), meta, replyId, attachmentIds, stickerItemId, stream));
+                (String) params.get("contentType"), meta, replyId, attachmentIds, stickerItemId, stream, topicId));
     }
 
     @GetMapping("/list/{conversationId}")

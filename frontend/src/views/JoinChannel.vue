@@ -10,13 +10,18 @@
         <h2>{{ channel.name }}</h2>
         <p class="join-desc">{{ channel.description || '暂无简介' }}</p>
         <p class="join-meta">{{ channel.memberCount }} 名成员 · {{ channel.type === 'PRIVATE' ? '私密频道' : '公开频道' }}</p>
-        <el-button type="primary" size="large" :loading="joining" @click="join">加入频道</el-button>
+        <el-button type="primary" size="large" :loading="joining" @click="join">
+          {{ signedIn ? '加入频道' : '以访客身份加入' }}
+        </el-button>
+        <el-button v-if="!signedIn" :disabled="joining" @click="login">登录已有账号</el-button>
         <p v-if="errorMessage" class="join-desc" role="alert">{{ errorMessage }}</p>
+        <el-button v-if="retryable && !signedIn" link @click="join">重试</el-button>
       </template>
       <template v-else>
         <h2>{{ errorTitle }}</h2>
         <p class="join-desc" role="alert">{{ errorMessage }}</p>
         <el-button v-if="retryable" type="primary" @click="loadInvite">重试</el-button>
+        <el-button v-if="retrySignup" :loading="joining" @click="join">继续上次加入</el-button>
         <el-button v-if="signedIn" @click="$router.push('/channels')">返回频道</el-button>
         <el-button v-else @click="$router.push('/login')">前往登录</el-button>
       </template>
@@ -49,6 +54,7 @@ const loading = ref(true)
 const joining = ref(false)
 const signedIn = ref(false)
 const retryable = ref(false)
+const retrySignup = ref(false)
 const errorTitle = ref('')
 const errorMessage = ref('')
 
@@ -61,33 +67,41 @@ async function loadInvite() {
   loading.value = true
   channel.value = undefined
   errorMessage.value = ''
+  retryable.value = false
+  retrySignup.value = false
   try {
-    if (signedIn.value) {
-      const preview = await channelStore.fetchInviteInfo(code)
-      if (route.params.code === code) channel.value = preview
-    } else {
-      const channelId = await userStore.registerForChannel(code)
-      await openChannel(code, channelId)
-    }
+    const preview = await channelStore.fetchInviteInfo(code)
+    if (route.params.code === code) channel.value = preview
   } catch (error) {
-    if (route.params.code === code) showError(error)
+    if (route.params.code === code) {
+      showError(error)
+      retrySignup.value = !signedIn.value && userStore.hasPendingChannelSignup(code)
+    }
   } finally {
     if (route.params.code === code) loading.value = false
   }
 }
 
 async function join() {
+  if (joining.value) return
   const code = String(route.params.code)
   joining.value = true
   errorMessage.value = ''
+  retryable.value = false
   try {
-    const channelId = await channelStore.joinByInviteCode(code)
+    const channelId = localStorage.getItem('accessToken')
+      ? await channelStore.joinByInviteCode(code)
+      : await userStore.registerForChannel(code)
     await openChannel(code, channelId)
   } catch (error) {
     if (route.params.code === code) showError(error)
   } finally {
     joining.value = false
   }
+}
+
+function login() {
+  void router.push({ path: '/login', query: { channelInvite: String(route.params.code) } })
 }
 
 async function openChannel(code: string, channelId: string) {

@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { channelInviteCode, ssoChannelInviteKey } from '@/utils/channelInvite'
 
 const router = useRouter()
 const status = ref('正在完成登录...')
@@ -30,7 +31,9 @@ onMounted(async () => {
     localStorage.setItem('userRole', role)
     localStorage.setItem('isAdmin', role === 'ADMIN' ? 'true' : 'false')
 
-    router.replace('/')
+    const code = channelInviteCode(sessionStorage.getItem(ssoChannelInviteKey))
+    sessionStorage.removeItem(ssoChannelInviteKey)
+    await router.replace(code ? { name: 'JoinChannel', params: { code } } : '/')
   } catch {
     status.value = '登录失败，正在返回登录页...'
     setTimeout(() => router.replace({ path: '/login', query: { sso_error: 'SSO 回调数据无效' } }), 800)

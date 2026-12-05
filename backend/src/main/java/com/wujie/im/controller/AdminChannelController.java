@@ -3,6 +3,7 @@ package com.wujie.im.controller;
 import com.wujie.im.common.JwtAuthInterceptor;
 import com.wujie.im.common.Result;
 import com.wujie.im.service.AdminChannelService;
+import com.wujie.im.service.ChannelReportService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RequiredArgsConstructor
 public class AdminChannelController {
     private final AdminChannelService service;
+    private final ChannelReportService reports;
 
     @ModelAttribute
     void disableCaching(HttpServletResponse response) {
@@ -57,5 +59,18 @@ public class AdminChannelController {
             @RequestParam(required = false) String channelId, @RequestParam(required = false) String action,
             @RequestParam(required = false) String origin) {
         return Result.success(service.audit(page, size, channelId, action, origin));
+    }
+
+    @GetMapping("/channel-reports")
+    public Result<ChannelReportService.Page> reports(@RequestParam(required = false) String status,
+            @RequestParam(required = false) Long beforeId) {
+        return Result.success(reports.reviewQueue(status, beforeId));
+    }
+
+    @PutMapping("/channel-reports/{id}")
+    public Result<Void> resolveReport(@PathVariable Long id, @RequestBody ChannelReportService.Decision decision,
+            HttpServletRequest request) {
+        reports.resolve(id, (Long) request.getAttribute(JwtAuthInterceptor.ATTR_USER_ID), decision);
+        return Result.success();
     }
 }

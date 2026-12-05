@@ -60,7 +60,7 @@
     </el-dialog>
     <el-dialog v-model="showSettings" title="频道设置" class="channel-settings-dialog"
       width="min(960px, calc(100vw - 24px))" top="clamp(12px, 3vh, 28px)" append-to-body>
-      <ChannelSettings v-if="channelStore.currentChannel" />
+      <ChannelSettings v-if="channelStore.currentChannel" :open="showSettings" />
     </el-dialog>
   </div>
 </template>
@@ -90,10 +90,18 @@ const creating = ref(false)
 const auditOn = ref(false)
 const createForm = ref({ name: '', description: '', type: 'PUBLIC' as 'PUBLIC' | 'PRIVATE', category: 'OTHER' })
 
-watch(() => route.query.message, id => {
-  channelStore.historyMessageId = typeof id === 'string' && /^[1-9]\d*$/.test(id) ? id : undefined
+function routeMessageId(id: unknown) {
+  return typeof id === 'string' && /^[1-9]\d*$/.test(id) ? id : undefined
+}
+
+watch([() => route.query.message, () => route.query.topic], ([message, topic]) => {
+  channelStore.historyMessageId = routeMessageId(message)
+  channelStore.topicMessageId = channelStore.historyMessageId ? undefined : routeMessageId(topic)
 }, { immediate: true, flush: 'sync' })
-onBeforeUnmount(() => { channelStore.historyMessageId = undefined })
+onBeforeUnmount(() => {
+  channelStore.historyMessageId = undefined
+  channelStore.topicMessageId = undefined
+})
 
 const requestedChannel = computed(() => channelStore.channels.find(ch => String(ch.id) === route.query.channel)?.id)
 watch([requestedChannel, () => route.query.channel], ([id, routeChannel]) => {
@@ -104,7 +112,7 @@ watch([requestedChannel, () => route.query.channel], ([id, routeChannel]) => {
     }
     return
   }
-  channelStore.setCurrent(id, 'broadcast')
+  channelStore.setCurrent(id, channelStore.topicMessageId ? 'discussion' : 'broadcast')
   showChannelOnMobile.value = true
 }, { immediate: true })
 

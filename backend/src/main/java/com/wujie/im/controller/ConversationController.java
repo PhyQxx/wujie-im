@@ -110,9 +110,11 @@ public class ConversationController {
             @PathVariable Long id,
             @RequestParam(required = false) Long beforeId,
             @RequestParam(required = false) String stream,
+            @RequestParam(required = false) Long topicId,
             @RequestParam(defaultValue = "50") int limit, jakarta.servlet.http.HttpServletRequest request) {
         Conversation conv = conversationService.requireAccess(currentUserId(request), id);
         limit = Math.max(1, Math.min(limit, 100));
+        if (topicId != null) return Result.success(messageService.getVisibleTopic(conv, topicId, beforeId, limit));
         if ((stream == null || stream.isBlank()) && "CHANNEL".equals(conv.getType())) stream = "BROADCAST";
         return Result.success(messageService.getVisibleHistory(conv, beforeId, limit, stream));
     }

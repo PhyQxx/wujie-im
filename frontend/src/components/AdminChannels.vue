@@ -14,7 +14,9 @@
       </el-select>
       <el-button type="primary" native-type="submit">查询</el-button>
       <el-button native-type="button" @click="reset">重置</el-button>
+      <el-button native-type="button" @click="reportsOpen = true">频道举报</el-button>
     </form>
+    <ChannelReports v-model="reportsOpen" admin @channel="showDetail" />
 
     <div v-if="listError" class="channel-error" role="alert">
       {{ listError }} <el-button link type="primary" @click="loadList(page)">重试</el-button>
@@ -94,11 +96,13 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import dayjs from 'dayjs'
+import ChannelReports from './ChannelReports.vue'
 import { desktopId } from '@/utils/desktop'
 import { channelAdminApi, channelActionLabels, channelStatusLabels, type AdminChannelRow,
   type ChannelAction, type ChannelActionInput, type ChannelStatus } from '@/api/channelAdmin'
 
 const route = useRoute(), router = useRouter()
+const reportsOpen = ref(false)
 const filters = reactive({ id: '', keyword: '', type: '', status: '', needAudit: '' })
 const applied = ref({ ...filters })
 const rows = ref<AdminChannelRow[]>([]), total = ref(0), page = ref(1)

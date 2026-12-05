@@ -11,13 +11,17 @@
       </div>
       <div class="channel-header-actions">
         <el-dropdown trigger="click" @command="changePreference">
-          <button type="button" class="header-btn" aria-label="频道订阅偏好" title="频道订阅偏好">
+          <button type="button" class="header-btn" aria-label="频道操作" title="频道操作">
             <el-icon :size="20"><MoreFilled /></el-icon>
           </button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="pinned">{{ channel.pinned ? '取消置顶频道' : '置顶频道' }}</el-dropdown-item>
               <el-dropdown-item command="muted">{{ channel.muted ? '取消静音' : '静音频道' }}</el-dropdown-item>
+              <el-dropdown-item v-if="canManage" command="plans" divided>广播计划</el-dropdown-item>
+              <el-dropdown-item v-if="canManage" command="metrics">频道运营数据</el-dropdown-item>
+              <el-dropdown-item command="summary">讨论小结</el-dropdown-item>
+              <el-dropdown-item command="report" divided>举报频道</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -51,10 +55,17 @@
       </button>
     </div>
     <ChannelSearch v-model="searchOpen" :channel-id="channel.id" @locate="locate" />
+    <ChannelReportDialog v-model="reportOpen" :channel-id="channel.id" :message-id="reportMessageId" />
+    <ChannelBroadcastPlans v-if="canManage" v-model="plansOpen" :channel-id="channel.id" :owner="channel.role === 'OWNER'"
+      :paused="channel.status === 'SUSPENDED'" @locate="locate" />
+    <ChannelInsights v-model="insightsOpen" :mode="insightsMode" :channel-id="channel.id" @locate="locate" />
     <ChannelHistory v-if="channelStore.historyMessageId" :key="channelStore.historyMessageId"
-      :channel="channel" :message-id="channelStore.historyMessageId" @latest="switchTab(channelStore.activeTab)" />
-    <BroadcastStream v-show="!channelStore.historyMessageId && channelStore.activeTab === 'broadcast'" />
-    <DiscussionStream v-show="!channelStore.historyMessageId && channelStore.activeTab === 'discussion'" />
+      :channel="channel" :message-id="channelStore.historyMessageId" @latest="switchTab(channelStore.activeTab)"
+      @report="beginReport" @topic="openTopic" @source="locate" />
+    <BroadcastStream v-show="!channelStore.historyMessageId && !channelStore.topicMessageId && channelStore.activeTab === 'broadcast'"
+      @report="beginReport" @topic="openTopic" />
+    <DiscussionStream v-show="!channelStore.historyMessageId && channelStore.activeTab === 'discussion'" @report="beginReport"
+      @source="locate" @all="switchTab('discussion')" />
   </div>
 </template>
 
@@ -70,12 +81,20 @@ import BroadcastStream from './BroadcastStream.vue'
 import DiscussionStream from './DiscussionStream.vue'
 import ChannelSearch from './ChannelSearch.vue'
 import ChannelHistory from './ChannelHistory.vue'
+import ChannelReportDialog from './ChannelReportDialog.vue'
+import ChannelBroadcastPlans from './ChannelBroadcastPlans.vue'
+import ChannelInsights from './ChannelInsights.vue'
 
 defineEmits<{ 'manage-members': []; 'manage-settings': [] }>()
 
 const channelStore = useChannelStore()
 const router = useRouter()
 const searchOpen = ref(false)
+const reportOpen = ref(false)
+const reportMessageId = ref<number>()
+const plansOpen = ref(false)
+const insightsOpen = ref(false)
+const insightsMode = ref<'metrics' | 'summary'>('summary')
 const channel = computed(() => channelStore.currentChannel)
 const canManage = computed(() => channel.value?.role === 'OWNER' || channel.value?.role === 'ADMIN')
 const roleSuffix = computed(() => {
@@ -90,20 +109,47 @@ const avatarBg = computed(() =>
     : 'linear-gradient(135deg, #4F46E5, #7C3AED)')
 
 async function switchTab(tab: ChannelTab) {
-  if (channelStore.historyMessageId && channel.value) {
+  channelStore.activeTab = tab
+  if ((channelStore.historyMessageId || channelStore.topicMessageId) && channel.value) {
     await router.replace({ name: 'Channels', query: { channel: String(channel.value.id) } })
   }
-  channelStore.activeTab = tab
   if (tab === 'discussion' && channel.value) channelStore.clearDiscussionUnread(channel.value.id)
 }
 
-function locate(messageId: string) {
+function locate(messageId: string | number) {
   if (!channel.value) return
   searchOpen.value = false
-  void router.push({ name: 'Channels', query: { channel: String(channel.value.id), message: messageId } })
+  void router.push({ name: 'Channels', query: { channel: String(channel.value.id), message: String(messageId) } })
 }
 
-async function changePreference(field: 'pinned' | 'muted') {
+function openTopic(messageId: number) {
+  if (!channel.value) return
+  void router.push({ name: 'Channels', query: { channel: String(channel.value.id), topic: String(messageId) } })
+}
+
+watch(() => channelStore.topicMessageId, id => {
+  if (id) channelStore.activeTab = 'discussion'
+}, { immediate: true })
+
+function beginReport(messageId?: number) {
+  reportMessageId.value = messageId
+  reportOpen.value = true
+}
+
+async function changePreference(field: 'pinned' | 'muted' | 'report' | 'plans' | 'metrics' | 'summary') {
+  if (field === 'report') {
+    beginReport()
+    return
+  }
+  if (field === 'plans') {
+    plansOpen.value = true
+    return
+  }
+  if (field === 'metrics' || field === 'summary') {
+    insightsMode.value = field
+    insightsOpen.value = true
+    return
+  }
   const current = channel.value
   if (!current) return
   await channelStore.updatePreferences(current.id, { [field]: !current[field] }).catch(() => {})

@@ -24,6 +24,6 @@ public class WebMvcConfig implements WebMvcConfigurer {
         // 登录、SSO 回调和按图片 ID 读取头像的请求可匿名访问。
         registry.addInterceptor(jwtAuthInterceptor)
                 .addPathPatterns("/api/**")
-                .excludePathPatterns("/api/auth/**", "/api/upload/avatar/*");
+                .excludePathPatterns("/api/auth/**", "/api/upload/avatar/*", "/api/channel/invite/*/preview");
     }
 }

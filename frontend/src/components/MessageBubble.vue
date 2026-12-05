@@ -171,7 +171,7 @@ import { useRouter } from 'vue-router'
 import { safeHtml } from '@/utils/safeHtml'
 import { computed, onUnmounted, toRef, ref, type Component } from 'vue'
 import { ChatLineRound, Star, StarFilled, Finished, SuccessFilled, Promotion, CircleCheck, Bell, RefreshLeft,
-  RefreshRight, VideoPause, MoreFilled, EditPen, CirclePlus, Top } from '@element-plus/icons-vue'
+  RefreshRight, VideoPause, MoreFilled, EditPen, CirclePlus, Top, Warning } from '@element-plus/icons-vue'
 import ReactionBar from './ReactionBar.vue'
 import { desktopAvailable, downloadAsset, fileSize, parseMessageMeta, safeHttpLink, startReminder, savedSettingsRoute, type Asset } from '@/utils/desktop'
 import { splitReceiptMembers } from '@/utils/readReceipts'
@@ -191,8 +191,9 @@ marked.setOptions({ breaks: true })
 
 const props = withDefaults(defineProps<{ message: Message; isMine: boolean; selection?: boolean; selected?: boolean;
   stream?: 'BROADCAST' | 'DISCUSSION' | null; channelConversationId?: number; canReact?: boolean; canEdit?: boolean; canModerate?: boolean; canReply?: boolean;
-  historyOnly?: boolean; canPin?: boolean }>(), { canReply: true })
-const emit = defineEmits<{ reply: [msg: Message]; toggle: []; forward: []; react: [emoji: string]; edit: [content: string]; pin: [] }>()
+  historyOnly?: boolean; canPin?: boolean; canReport?: boolean; canOpenTopic?: boolean }>(), { canReply: true })
+const emit = defineEmits<{ reply: [msg: Message]; toggle: []; forward: []; react: [emoji: string]; edit: [content: string];
+  pin: []; report: []; topic: []; source: [messageId: number] }>()
 
 const router = useRouter()
 const message = toRef(props, 'message')
@@ -424,9 +425,17 @@ interface MessageAction {
 }
 
 const messageActions = computed<MessageAction[]>(() => {
-  if (props.historyOnly) return []
   const current = message.value
   const actions: MessageAction[] = []
+  if (props.canReport && !current.recall && !['SENDING', 'FAILED'].includes(current.status)) {
+    actions.push({ label: '举报消息', icon: Warning, run: () => emit('report') })
+  }
+  if (props.canOpenTopic && !current.recall && !['SENDING', 'FAILED'].includes(current.status)) {
+    if (props.stream === 'BROADCAST') actions.push({ label: '查看相关讨论', icon: ChatLineRound, run: () => emit('topic') })
+    const topic = current.broadcastTopicId
+    if (topic) actions.push({ label: '查看原广播', icon: ChatLineRound, run: () => emit('source', topic) })
+  }
+  if (props.historyOnly) return actions
   // 频道广播流为单向发布，不提供回复入口
   if (!current.recall && props.stream !== 'BROADCAST' && props.canReply) {
     actions.push({ label: '回复', icon: ChatLineRound, run: () => emit('reply', current) })

@@ -49,6 +49,9 @@ test('opens the invited channel after a lost signup response and keeps the accou
 
   await page.setViewportSize({ width: 420, height: 860 })
   await page.goto(`/channel/join/${channel.code}`)
+  await expect(page.getByRole('heading', { name: channel.name })).toBeVisible()
+  expect(signupData).toBeUndefined()
+  await page.getByRole('button', { name: '以访客身份加入' }).click()
   await page.getByRole('button', { name: '重试' }).click()
   await expect(page).toHaveURL(`/channels?channel=${channel.id}`)
   await expect(page.locator('.channel-header-name')).toContainText(channel.name)

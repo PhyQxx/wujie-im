@@ -14,6 +14,10 @@
       </svg>
       <span>发现频道</span>
     </button>
+    <button type="button" class="square-entry" @click="reportsOpen = true">
+      <el-icon><Warning /></el-icon><span>我的举报</span>
+    </button>
+    <ChannelReports v-model="reportsOpen" />
     <div class="channel-items">
       <button v-for="ch in orderedChannels" :key="ch.id" type="button" class="channel-item"
         :class="{ active: ch.id === channelStore.currentChannelId }" @click="$emit('select', ch)">
@@ -38,8 +42,9 @@
 
 <script setup lang="ts">
 import AvatarImage from '@/components/AvatarImage.vue'
-import { computed } from 'vue'
-import { MuteNotification, Top } from '@element-plus/icons-vue'
+import { computed, ref } from 'vue'
+import { MuteNotification, Top, Warning } from '@element-plus/icons-vue'
+import ChannelReports from './ChannelReports.vue'
 import { UNREAD_DISPLAY_MAX } from '@/utils/tabTitle'
 import { useChannelStore } from '@/stores/channel'
 import type { ChannelSummary } from '@/types'
@@ -47,6 +52,7 @@ import type { ChannelSummary } from '@/types'
 defineEmits<{ create: []; select: [channel: ChannelSummary] }>()
 
 const channelStore = useChannelStore()
+const reportsOpen = ref(false)
 const orderedChannels = computed(() => [...channelStore.channels].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)))
 
 function channelUnread(ch: ChannelSummary) {

@@ -35,14 +35,20 @@ export const useUserStore = defineStore('user', () => {
   }
 
   async function registerForChannel(code: string) {
+    const account = localStorage.getItem('userId')
     const storageKey = `channel-signup:${code}`
     const signupKey = sessionStorage.getItem(storageKey) || Array.from(crypto.getRandomValues(new Uint8Array(32)),
       byte => byte.toString(16).padStart(2, '0')).join('')
     sessionStorage.setItem(storageKey, signupKey)
     const res = await authApi.registerForChannel(code, signupKey)
+    if (account !== localStorage.getItem('userId')) throw new Error('当前账号已变化，请重新打开邀请链接')
     startSession(res.data)
     sessionStorage.removeItem(storageKey)
     return res.data.channelId as string
+  }
+
+  function hasPendingChannelSignup(code: string) {
+    return sessionStorage.getItem(`channel-signup:${code}`) !== null
   }
 
   async function completeAccountSetup(email: string, password: string) {
@@ -92,6 +98,6 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem('userRole')
   }
 
-  return { currentUser, token, login, register, registerForChannel, completeAccountSetup,
+  return { currentUser, token, login, register, registerForChannel, hasPendingChannelSignup, completeAccountSetup,
     fetchCurrentUser, updateProfile, updateAvatar, updateStatus, logout }
 })

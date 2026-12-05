@@ -81,8 +81,9 @@ public class AuthService {
         if (signupKey == null || !signupKey.matches("[0-9a-f]{64}")) {
             throw BusinessException.badRequest("注册请求无效，请重新打开邀请链接");
         }
-        var channel = channels.lockInviteChannel(code);
-        String key = hashChannelSignupKey(channel.getId(), signupKey);
+        var invite = channels.lockInvite(code);
+        Long channelId = invite.getChannelId();
+        String key = hashChannelSignupKey(channelId, signupKey);
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getChannelSignupKey, key));
         if (user == null) {
             String suffix = UUID.randomUUID().toString().replace("-", "");
@@ -100,9 +101,9 @@ public class AuthService {
         } else if (!user.requiresChannelSignupCompletion() || !Integer.valueOf(1).equals(user.getStatus())) {
             throw BusinessException.forbidden("请使用已有账号登录");
         }
-        channels.joinInvited(channel.getId(), user.getId());
+        channels.joinInvited(invite, user.getId());
         Map<String, String> session = issueSession(user);
-        session.put("channelId", channel.getId().toString());
+        session.put("channelId", channelId.toString());
         return session;
     }
 

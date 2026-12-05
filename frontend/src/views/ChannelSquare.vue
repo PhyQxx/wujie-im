@@ -52,7 +52,7 @@
         <el-button type="primary" :loading="joiningId != null" @click="submitApplication">提交申请</el-button>
       </template>
     </el-dialog>
-    <ChannelApplications v-model="applicationsOpen" />
+    <ChannelApplications v-model="applicationsOpen" @changed="doSearch()" />
   </div>
 </template>
 

@@ -10,6 +10,7 @@
           <time :datetime="item.updateTime || item.createTime">{{ formatMessageTime(item.updateTime || item.createTime) }}</time>
         </div>
         <el-button v-if="item.joined" link type="primary" @click="openChannel(item.channelId)">打开频道</el-button>
+        <el-button v-else-if="item.status === 'PENDING'" link :loading="withdrawing === item.id" @click="withdraw(item.id)">撤回申请</el-button>
       </li>
     </ul>
     <el-button v-if="cursor" :loading="loading" @click="load(cursor)">加载更多</el-button>
@@ -33,14 +34,16 @@ interface Application {
 }
 
 const statuses: Record<string, string> = {
-  PENDING: '待处理', AGREED: '已通过', REJECTED: '已拒绝', CANCELLED: '已终止', INVITED: '已通过邀请加入'
+  PENDING: '待处理', AGREED: '已通过', REJECTED: '已拒绝', CANCELLED: '已终止', INVITED: '已通过邀请加入', WITHDRAWN: '已撤回'
 }
 const open = defineModel<boolean>({ required: true })
+const emit = defineEmits<{ changed: [] }>()
 const router = useRouter()
 const items = ref<Application[]>([])
 const cursor = ref<string>()
 const failed = ref(false)
 const loading = ref(false)
+const withdrawing = ref<number>()
 let sequence = 0
 
 async function load(beforeId?: string) {
@@ -63,6 +66,17 @@ async function openChannel(channelId: number | null) {
   if (channelId === null) return
   open.value = false
   await router.push({ name: 'Channels', query: { channel: String(channelId) } })
+}
+
+async function withdraw(id: number) {
+  if (withdrawing.value) return
+  withdrawing.value = id
+  try {
+    await request.delete(`/channel/applications/${id}`)
+    emit('changed')
+    await load()
+  } catch { await load() }
+  finally { withdrawing.value = undefined }
 }
 </script>
 

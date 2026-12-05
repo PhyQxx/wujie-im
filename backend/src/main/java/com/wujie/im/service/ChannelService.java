@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
@@ -65,6 +64,8 @@ public class ChannelService {
     private MessageService messageService;
     @Autowired
     private NotificationService notifications;
+    @Autowired
+    private ChannelInviteService channelInvites;
 
     static String joinSystemMessage(Long userId, String username) {
         return (username == null || username.isBlank() ? "用户" + userId : username) + " 加入了频道";
@@ -109,8 +110,9 @@ public class ChannelService {
         channel.setModerationState("ACTIVE");
         channel.setModerationVersion(0L);
         channel.setOwnerId(ownerId);
-        channel.setInviteCode(generateInviteCode());
         channelMapper.insert(channel);
+        channel.setInviteCode(channelInvites.create(channel.getId(), ownerId, null, null, null).getCode());
+        channelMapper.updateById(channel);
 
         ChannelMember member = new ChannelMember();
         member.setChannelId(channel.getId());
@@ -119,11 +121,8 @@ public class ChannelService {
         channelMemberMapper.insert(member);
 
         getOrCreateChannelConversationLocked(ownerId, channel.getId());
+        channelMapper.recordMembership(channel.getId(), ownerId, "JOIN");
         return channel;
-    }
-
-    private String generateInviteCode() {
-        return UUID.randomUUID().toString().replace("-", "").substring(0, 16);
     }
 
     public Conversation getChannelConversation(Long userId, Long channelId) {
@@ -238,6 +237,7 @@ public class ChannelService {
         member.setRole(Constants.ROLE_MEMBER);
         channelMemberMapper.insert(member);
         getOrCreateChannelConversationLocked(userId, channelId);
+        channelMapper.recordMembership(channelId, userId, "JOIN");
         notifyMemberChange(channelId, "JOIN", userId);
         User joiner = userMapper.selectById(userId);
         messageService.sendChannelSystemBroadcast(channelId,
@@ -283,35 +283,28 @@ public class ChannelService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long joinByInviteCode(String code, Long userId) {
-        Channel channel = lockInviteChannel(code);
-        joinInvited(channel.getId(), userId);
-        return channel.getId();
+        ChannelInvite invite = lockInvite(code);
+        joinInvited(invite, userId);
+        return invite.getChannelId();
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void joinInvited(Long channelId, Long userId) {
+    void joinInvited(ChannelInvite invite, Long userId) {
+        Long channelId = invite.getChannelId();
+        if (getMemberRole(channelId, userId) == null) channelInvites.consume(invite);
         joinDirect(channelId, userId);
         channelJoinRequestMapper.closeJoinedByInvite(channelId, userId);
     }
 
-    Channel lockInviteChannel(String code) {
-        Channel channel = findByInviteCode(code);
-        if (channel == null) throw invalidInvite();
-        channel = channelMapper.lockById(channel.getId());
-        if (channel == null || "DISSOLVED".equals(channel.effectiveStatus()) || !code.equals(channel.getInviteCode())) {
-            throw invalidInvite();
-        }
-        requireActive(channel);
-        return channel;
+    ChannelInvite lockInvite(String code) {
+        return channelInvites.lock(code);
     }
 
     public static BusinessException invalidInvite() {
         return new BusinessException(404, "邀请链接无效", "CHANNEL_INVITE_UNAVAILABLE");
     }
 
-    public Channel findByInviteCode(String code) {
-        return channelMapper.selectOne(new LambdaQueryWrapper<Channel>()
-                .eq(Channel::getInviteCode, code));
+    public Channel previewInvite(String code) {
+        return channelInvites.preview(code);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -356,6 +349,19 @@ public class ChannelService {
         var rows = channelJoinRequestMapper.listForApplicant(userId, beforeId == null ? Long.MAX_VALUE : beforeId);
         if (rows.size() <= DIRECTORY_PAGE_SIZE) return new ApplicationPage(rows, null);
         return new ApplicationPage(rows.subList(0, DIRECTORY_PAGE_SIZE), rows.get(DIRECTORY_PAGE_SIZE - 1).getId().toString());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void withdrawApplication(Long requestId, Long userId) {
+        ChannelJoinRequest req = channelJoinRequestMapper.selectById(requestId);
+        if (req == null || !userId.equals(req.getUserId())) throw BusinessException.forbidden("申请不可访问");
+        lockAvailable(req.getChannelId());
+        req = channelJoinRequestMapper.lockById(requestId);
+        if (req == null) throw BusinessException.forbidden("申请不可访问");
+        if ("WITHDRAWN".equals(req.getStatus())) return;
+        if (!Constants.REQUEST_PENDING.equals(req.getStatus())) throw new BusinessException(409, "申请已处理");
+        req.setStatus("WITHDRAWN");
+        channelJoinRequestMapper.updateById(req);
     }
 
     public List<ChannelSummary> listForUser(Long userId) {
@@ -567,6 +573,7 @@ public class ChannelService {
             throw BusinessException.forbidden("频道主无法退出，请先转让或解散频道");
         }
         channelMemberMapper.deletePhysically(channelId, userId);
+        channelMapper.recordMembership(channelId, userId, "LEAVE");
         hideConversation(userId, channelId);
         notifyMemberChange(channelId, "LEAVE", userId);
     }
@@ -578,6 +585,7 @@ public class ChannelService {
         if (!canBroadcast(operator)) throw BusinessException.forbidden("无权操作该频道");
         requireHigherRole(operator, getMemberRole(channelId, targetUserId));
         channelMemberMapper.deletePhysically(channelId, targetUserId);
+        channelMapper.recordMembership(channelId, targetUserId, "REMOVED");
         hideConversation(targetUserId, channelId);
         notifyMemberChange(channelId, "REMOVED", targetUserId);
     }
@@ -649,11 +657,32 @@ public class ChannelService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public String regenerateInviteCode(Long channelId, Long operatorId) {
-        Channel channel = lockAvailable(channelId);
+        Channel channel = lockActive(channelId);
         requireChannelOwner(channelId, operatorId);
-        channel.setInviteCode(generateInviteCode());
+        channelInvites.revokePrimary(channelId, channel.getInviteCode());
+        channel.setInviteCode(channelInvites.create(channelId, operatorId, null, null, null).getCode());
         channelMapper.updateById(channel);
         return channel.getInviteCode();
+    }
+
+    public List<ChannelInviteService.Invitation> listInvites(Long channelId, Long userId) {
+        Channel channel = requireChannel(channelId);
+        requireChannelAdmin(channelId, userId);
+        return channelInvites.list(channel);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ChannelInviteService.Invitation createInvite(Long channelId, Long userId, String note, Integer validDays, Integer maxUses) {
+        Channel channel = lockActive(channelId);
+        requireChannelAdmin(channelId, userId);
+        return channelInvites.view(channel, channelInvites.create(channelId, userId, note, validDays, maxUses));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void revokeInvite(Long channelId, Long inviteId, Long userId) {
+        lockAvailable(channelId);
+        requireChannelAdmin(channelId, userId);
+        channelInvites.revoke(channelId, inviteId);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

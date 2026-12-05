@@ -105,6 +105,20 @@ public class MessageService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
                         String metaStr, Long replyId, List<Long> attachmentIds, Long stickerItemId, String stream, boolean systemBroadcast) {
+        return sendMessage(senderId, conversationId, content, contentType, metaStr, replyId, attachmentIds, stickerItemId,
+                stream, systemBroadcast, null);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Message sendTopicMessage(Long senderId, Long conversationId, String content, String contentType, String metaStr,
+                                    Long replyId, List<Long> attachmentIds, Long stickerItemId, String stream, Long topicId) {
+        return sendMessage(senderId, conversationId, content, contentType, metaStr, replyId, attachmentIds, stickerItemId,
+                stream, false, topicId);
+    }
+
+    private Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
+            String metaStr, Long replyId, List<Long> attachmentIds, Long stickerItemId, String stream,
+            boolean systemBroadcast, Long topicId) {
         if ("STICKER".equals(contentType) != (stickerItemId != null) || stickerItemId != null && !attachmentIds.isEmpty()) {
             throw BusinessException.badRequest("贴纸消息参数无效");
         }
@@ -136,6 +150,10 @@ public class MessageService {
             throw com.wujie.im.exception.BusinessException.forbidden("当前已被禁言");
         }
         if (replyId != null) requireMessageInConversation(target, replyId);
+        if (topicId != null) {
+            if (!Constants.STREAM_DISCUSSION.equals(effStream)) throw BusinessException.badRequest("只有讨论消息可关联广播");
+            requireBroadcastTopic(target, topicId);
+        }
         StickerMessages.Reference sticker = null;
         if (stickerItemId != null) {
             sticker = stickers.prepare(senderId, stickerItemId);
@@ -161,6 +179,7 @@ public class MessageService {
         msg.setMeta(metaStr);
         msg.setStatus("SENT");
         msg.setReplyId(replyId);
+        msg.setBroadcastTopicId(topicId);
         msg.setRecall(0);
         msg.setStream(effStream);
         messageMapper.insert(msg);
@@ -448,6 +467,7 @@ public class MessageService {
         pushMsg.setMeta(msg.getMeta());
         pushMsg.setStatus(msg.getStatus());
         pushMsg.setReplyId(msg.getReplyId());
+        pushMsg.setBroadcastTopicId(msg.getBroadcastTopicId());
         pushMsg.setReplyContent(msg.getReplyContent());
         pushMsg.setCreateTime(msg.getCreateTime());
         pushMsg.setRecall(msg.getRecall());
@@ -489,6 +509,30 @@ public class MessageService {
 
     public List<Message> getVisibleHistory(Conversation conversation, Long beforeId, int limit, String stream) {
         return getVisibleHistory(conversation, sourceConversationIds(conversation), beforeId, limit, stream);
+    }
+
+    public List<Message> getVisibleTopic(Conversation conversation, Long topicId, Long beforeId, int limit) {
+        requireBroadcastTopic(conversation, topicId);
+        var query = new LambdaQueryWrapper<Message>()
+                .in(Message::getConversationId, sourceConversationIds(conversation))
+                .eq(Message::getBroadcastTopicId, topicId)
+                .eq(Message::getStream, Constants.STREAM_DISCUSSION)
+                .eq(Message::getRecall, 0)
+                .gt(Message::getId, conversation.historyCutoff())
+                .lt(beforeId != null, Message::getId, beforeId)
+                .orderByDesc(Message::getId).last("LIMIT " + limit);
+        List<Message> rows = messageMapper.selectList(query);
+        Collections.reverse(rows);
+        fillReplyContent(rows, conversation.historyCutoff());
+        return rows;
+    }
+
+    private void requireBroadcastTopic(Conversation conversation, Long topicId) {
+        if (!Constants.CONV_CHANNEL.equals(conversation.getType())) throw BusinessException.badRequest("只有频道支持广播讨论");
+        Message topic = requireMessageInConversation(conversation, topicId);
+        if (!Constants.STREAM_BROADCAST.equals(topic.getStream()) || Integer.valueOf(1).equals(topic.getRecall())) {
+            throw BusinessException.forbidden("原广播不可查看");
+        }
     }
 
     public List<Message> getVisibleHistory(Conversation conversation, List<Long> sources, Long beforeId, int limit) {

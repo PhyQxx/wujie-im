@@ -74,11 +74,13 @@ class MigrationTest {
   assertEquals(80L,dbTemplate.queryForObject("SELECT last_read_id FROM message_read WHERE stream='DEFAULT'",Long.class));
   dbTemplate.update("INSERT INTO channel_member(channel_id,user_id,role) VALUES (1,1,'OWNER')");
   dbTemplate.update("INSERT INTO channel_join_request(channel_id,user_id,status) VALUES (1,2,'PENDING')");
+  dbTemplate.update("UPDATE channel SET invite_code='1234567890abcdef' WHERE id=1");
   var flyway=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load();
-  assertEquals(2,flyway.migrate().migrationsExecuted);
+  assertEquals(6,flyway.migrate().migrationsExecuted);
   assertEquals(1,dbTemplate.queryForObject("SELECT COUNT(*) FROM channel WHERE id=1 AND category='OTHER' AND pinned_message_id IS NULL",Integer.class));
   assertEquals(1,dbTemplate.queryForObject("SELECT COUNT(*) FROM channel_member WHERE channel_id=1 AND pinned=0 AND muted=0",Integer.class));
   assertEquals(1,dbTemplate.queryForObject("SELECT COUNT(*) FROM channel_join_request WHERE channel_id=1 AND status='PENDING'",Integer.class));
+  assertEquals(1,dbTemplate.queryForObject("SELECT COUNT(*) FROM channel_invite WHERE channel_id=1 AND code='1234567890abcdef' AND expires_at IS NULL AND max_uses IS NULL",Integer.class));
   assertEquals(0,flyway.migrate().migrationsExecuted);
   var attachments=new DesktopAttachmentService(dbTemplate,new ObjectMapper(),null,null,"unused", 1024);
   var tx=new TransactionTemplate(new DataSourceTransactionManager(dataSource));

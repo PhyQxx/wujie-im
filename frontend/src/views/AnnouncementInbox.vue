@@ -41,7 +41,7 @@
       </template>
     </el-dialog>
     <el-dialog :model-value="Boolean(channelNotice)" :title="channelNotice?.title" width="min(520px, 94vw)"
-      @update:model-value="open => { if (!open) channelNotice = undefined }">
+      @update:model-value="(open: boolean) => { if (!open) channelNotice = undefined }">
       <time v-if="channelNotice" :datetime="channelNotice.createTime">{{ formatTime(channelNotice.createTime) }}</time>
       <p class="channel-notice-content">{{ channelNotice?.content }}</p>
       <template v-if="channelNotice?.type === 'CHANNEL_JOIN_AGREED' && channelNotice.sourceId" #footer>
@@ -124,7 +124,7 @@ async function openEntry(entry: Entry) {
     return
   }
   const item = entry.item
-  if (['CHANNEL_MODERATION', 'CHANNEL_JOIN_AGREED', 'CHANNEL_JOIN_REJECTED'].includes(item.type)) channelNotice.value = item
+  if (['CHANNEL_MODERATION', 'CHANNEL_JOIN_AGREED', 'CHANNEL_JOIN_REJECTED', 'CHANNEL_PLAN_FAILED'].includes(item.type)) channelNotice.value = item
   try {
     if (!item.isRead) await notifications.markRead(item.id)
     if (item.type === 'MESSAGE_REMINDER' && item.sourceId) {

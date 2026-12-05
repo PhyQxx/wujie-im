@@ -57,14 +57,10 @@
         <div v-else class="section-empty">暂无待处理的加入申请</div>
       </section>
 
-      <section v-if="isManager && channel.inviteCode" class="settings-section">
+      <section v-if="isManager" class="settings-section">
         <h4>邀请链接</h4>
-        <div class="invite-row">
-          <code class="invite-code">{{ inviteLink }}</code>
-          <el-button size="small" @click="copyInvite">复制</el-button>
-          <el-button v-if="isOwner" size="small" :loading="regenerating" @click="regenerateInvite">重置</el-button>
-        </div>
-        <p class="section-hint">{{ channel.status === 'SUSPENDED' ? '频道恢复后，有效邀请链接可继续使用。' : '持链接的用户可加入频道，重置会使旧链接失效。' }}</p>
+        <ChannelInvitations :key="channel.id" :channel-id="channel.id" :open="open"
+          :member-count="channel.memberCount" :paused="channel.status === 'SUSPENDED'" />
       </section>
 
       <section v-if="isOwner" class="settings-section">
@@ -97,10 +93,13 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AvatarUpload from './AvatarUpload.vue'
+import ChannelInvitations from './ChannelInvitations.vue'
 import { useChannelStore } from '@/stores/channel'
 import { channelCategories } from '@/utils/channelCategories'
 import { useRobotStore } from '@/stores/robot'
 import type { ChannelMember, Robot } from '@/types'
+
+defineProps<{ open: boolean }>()
 
 interface JoinRequestRow {
   id: number
@@ -116,8 +115,6 @@ const robotStore = useRobotStore()
 const channel = computed(() => channelStore.currentChannel)
 const isOwner = computed(() => channel.value?.role === 'OWNER')
 const isManager = computed(() => channel.value?.role === 'OWNER' || channel.value?.role === 'ADMIN')
-const inviteLink = computed(() =>
-  channel.value?.inviteCode ? `${location.origin}/channel/join/${channel.value.inviteCode}` : '')
 
 const profileForm = ref({ name: '', description: '', category: 'OTHER' })
 const profileAuditOn = ref(false)
@@ -127,7 +124,6 @@ const savingAnnouncement = ref(false)
 const joinRequests = ref<JoinRequestRow[]>([])
 const joinRequestsLoading = ref(false)
 const handlingId = ref<number>()
-const regenerating = ref(false)
 const robotToAdd = ref<number>()
 const addingRobot = ref(false)
 const robots = ref<ChannelMember[]>([])
@@ -207,30 +203,6 @@ async function handle(req: JoinRequestRow, action: 'agree' | 'reject') {
   }
 }
 
-async function copyInvite() {
-  try {
-    await navigator.clipboard.writeText(inviteLink.value)
-    ElMessage.success('邀请链接已复制')
-  } catch {
-    ElMessage.warning('复制失败，请手动选择复制')
-  }
-}
-
-async function regenerateInvite() {
-  if (!channel.value) return
-  try {
-    await ElMessageBox.confirm('重置后旧邀请链接立即失效，确定重置？', '重置邀请链接',
-      { type: 'warning', confirmButtonText: '重置', cancelButtonText: '取消' })
-  } catch { return }
-  regenerating.value = true
-  try {
-    await channelStore.regenerateInviteCode(channel.value.id)
-    ElMessage.success('邀请链接已重置')
-  } catch { /* 请求层提示 */ } finally {
-    regenerating.value = false
-  }
-}
-
 async function addRobot() {
   if (!channel.value || !robotToAdd.value) return
   addingRobot.value = true
@@ -286,12 +258,6 @@ async function dissolve() {
 .settings-list { max-height: min(180px, 22dvh); overflow-y: auto; }
 .section-loading { display: flex; justify-content: center; padding: 20px; }
 .section-empty { font-size: 12px; color: var(--text-secondary, #6B7280); padding: 8px 0; }
-.invite-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.invite-code {
-  flex: 1; min-width: 0; font-size: 12px; padding: 6px 10px;
-  background: var(--surface-2, #F9FAFB); border: 1px solid var(--border, #E5E7EB);
-  border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
 .join-request-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
 .join-request-row + .join-request-row { border-top: 1px solid var(--border, #E5E7EB); }
 .join-request-info { flex: 1; min-width: 0; }

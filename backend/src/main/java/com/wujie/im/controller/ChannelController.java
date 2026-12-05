@@ -8,12 +8,18 @@ import com.wujie.im.entity.ChannelJoinRequest;
 import com.wujie.im.entity.ChannelMember;
 import com.wujie.im.exception.BusinessException;
 import com.wujie.im.service.ChannelService;
+import com.wujie.im.service.ChannelInviteService;
+import com.wujie.im.service.ChannelReportService;
+import com.wujie.im.service.ChannelBroadcastPlanService;
+import com.wujie.im.service.ChannelDiscussionSummaryService;
+import com.wujie.im.service.ChannelMetricsService;
 import com.wujie.im.service.DesktopSearchService;
 import com.wujie.im.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,6 +32,14 @@ public class ChannelController {
     private ChannelService channelService;
     @Autowired
     private DesktopSearchService desktopSearch;
+    @Autowired
+    private ChannelReportService reports;
+    @Autowired
+    private ChannelBroadcastPlanService broadcasts;
+    @Autowired
+    private ChannelMetricsService metrics;
+    @Autowired
+    private ChannelDiscussionSummaryService summaries;
     @Autowired
     private UserService userService;
     @Autowired
@@ -73,13 +87,10 @@ public class ChannelController {
         return Result.success(channelService.directory(currentUserId(request), keyword, category, cursor));
     }
 
-    @GetMapping("/invite/{code}")
-    public Result<Map<String, Object>> invitePreview(@PathVariable String code) {
-        Channel channel = channelService.findByInviteCode(code);
-        if (channel == null || "DISSOLVED".equals(channel.effectiveStatus()) || !code.equals(channel.getInviteCode())) {
-            throw ChannelService.invalidInvite();
-        }
-        ChannelService.requireActive(channel);
+    @GetMapping({"/invite/{code}", "/invite/{code}/preview"})
+    public Result<Map<String, Object>> invitePreview(@PathVariable String code, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        Channel channel = channelService.previewInvite(code);
         Map<String, Object> item = new HashMap<>();
         item.put("id", channel.getId());
         item.put("name", channel.getName());
@@ -153,6 +164,12 @@ public class ChannelController {
     public Result<ChannelService.ApplicationPage> myApplications(@RequestParam(required = false) Long beforeId,
             HttpServletRequest request) {
         return Result.success(channelService.myApplications(currentUserId(request), beforeId));
+    }
+
+    @DeleteMapping("/applications/{requestId}")
+    public Result<Void> withdrawApplication(@PathVariable Long requestId, HttpServletRequest request) {
+        channelService.withdrawApplication(requestId, currentUserId(request));
+        return Result.success();
     }
 
     @PostMapping("/joinRequest/{requestId}/handle")
@@ -246,6 +263,74 @@ public class ChannelController {
     @PostMapping("/{id}/invite/regenerate")
     public Result<String> regenerateInvite(@PathVariable Long id, HttpServletRequest request) {
         return Result.success(channelService.regenerateInviteCode(id, currentUserId(request)));
+    }
+
+    public record NewInvite(String note, Integer validDays, Integer maxUses) {}
+
+    @GetMapping("/{id}/invites")
+    public Result<List<ChannelInviteService.Invitation>> invites(@PathVariable Long id, HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return Result.success(channelService.listInvites(id, currentUserId(request)));
+    }
+
+    @PostMapping("/{id}/invites")
+    public Result<ChannelInviteService.Invitation> createInvite(@PathVariable Long id, @RequestBody NewInvite invite, HttpServletRequest request) {
+        return Result.success(channelService.createInvite(id, currentUserId(request), invite.note(), invite.validDays(), invite.maxUses()));
+    }
+
+    @DeleteMapping("/{id}/invites/{inviteId}")
+    public Result<Void> revokeInvite(@PathVariable Long id, @PathVariable Long inviteId, HttpServletRequest request) {
+        channelService.revokeInvite(id, inviteId, currentUserId(request));
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/reports")
+    public Result<String> report(@PathVariable Long id, @RequestBody ChannelReportService.Submission input, HttpServletRequest request) {
+        return Result.success(reports.submit(currentUserId(request), id, input).id());
+    }
+
+    @GetMapping("/reports/mine")
+    public Result<ChannelReportService.Page> myReports(@RequestParam(required = false) Long beforeId,
+            HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return Result.success(reports.mine(currentUserId(request), beforeId));
+    }
+
+    @GetMapping("/{id}/broadcast-plans")
+    public Result<ChannelBroadcastPlanService.Page> plans(@PathVariable Long id, @RequestParam(required = false) Long beforeId,
+            HttpServletRequest request) {
+        return Result.success(broadcasts.list(id, currentUserId(request), beforeId));
+    }
+
+    @PostMapping("/{id}/broadcast-plans")
+    public Result<ChannelBroadcastPlanService.Plan> createPlan(@PathVariable Long id,
+            @RequestBody ChannelBroadcastPlanService.Input input, HttpServletRequest request) {
+        return Result.success(broadcasts.create(id, currentUserId(request), input));
+    }
+
+    @PatchMapping("/{id}/broadcast-plans/{planId}")
+    public Result<ChannelBroadcastPlanService.Plan> changePlan(@PathVariable Long id, @PathVariable Long planId,
+            @RequestBody ChannelBroadcastPlanService.Change input, HttpServletRequest request) {
+        return Result.success(broadcasts.change(id, currentUserId(request), planId, input));
+    }
+
+    @GetMapping("/{id}/metrics")
+    public Result<ChannelMetricsService.Metrics> metrics(@PathVariable Long id, @RequestParam(defaultValue = "7") int days,
+            HttpServletRequest request) {
+        return Result.success(metrics.metrics(id, currentUserId(request), days));
+    }
+
+    @GetMapping("/{id}/discussion-summary")
+    public Result<ChannelDiscussionSummaryService.View> summary(@PathVariable Long id, HttpServletRequest request) {
+        return Result.success(summaries.view(id, currentUserId(request)));
+    }
+
+    public record SummaryRequest(String requestId) {}
+
+    @PostMapping("/{id}/discussion-summary")
+    public Result<ChannelDiscussionSummaryService.Published> generateSummary(@PathVariable Long id,
+            @RequestBody SummaryRequest input, HttpServletRequest request) {
+        return Result.success(summaries.generate(id, currentUserId(request), input.requestId()));
     }
 
     @PostMapping("/{id}/robot")

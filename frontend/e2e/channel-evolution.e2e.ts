@@ -203,3 +203,213 @@ test('persists application results and sends one approval notice after concurren
   const history = await ok<{ items: { status: string; channelName: string | null; joined: boolean }[] }>(request, '/channel/applications', applicant)
   expect(history.items[0]).toMatchObject({ status: 'CANCELLED', channelName: null, joined: false })
 })
+
+test('enforces invitation usage and returns an existing login to the invitation', async ({ request, page, browser }) => {
+  const owner = await account(request)
+  const credentials = { username: `returning_${randomUUID()}`, password: 'IntegrationOnly!123' }
+  const member = await ok<Session>(request, '/auth/register', undefined, credentials)
+  const channel = await ok<Channel>(request, '/channel', owner, { name: `可控邀请 ${randomUUID().slice(0, 8)}`, type: 'PRIVATE' })
+  type Invite = { id: number; code: string; status: string; usedCount: number; expiresAt: string | null }
+  const once = await ok<Invite>(request, `/channel/${channel.id}/invites`, owner, { note: '一次', validDays: 0, maxUses: 1 })
+  const spare = await ok<Invite>(request, `/channel/${channel.id}/invites`, owner, { note: '备用' })
+  expect(once.expiresAt).toBeNull()
+  expect(new Date(spare.expiresAt!).getTime() - Date.now()).toBeGreaterThan(6 * 86400000)
+  expect((await api(request, `/channel/${channel.id}/invites`, member)).code).toBe(403)
+  const keys = [randomUUID().replaceAll('-', '').repeat(2), randomUUID().replaceAll('-', '').repeat(2)]
+  const joins = await Promise.all(keys.map(signupKey => api<Session>(request, '/auth/channel-signup', undefined, { code: once.code, signupKey })))
+  const winner = joins.findIndex(result => result.code === 200)
+  expect(joins.filter(result => result.code === 200)).toHaveLength(1)
+  const retry = await ok<Session>(request, '/auth/channel-signup', undefined, { code: once.code, signupKey: keys[winner] })
+  expect(retry.userId).toBe(joins[winner].data.userId)
+  expect((await ok<Invite[]>(request, `/channel/${channel.id}/invites`, owner)).find(row => row.id === once.id)).toMatchObject({
+    status: 'EXHAUSTED', usedCount: 1
+  })
+  const settingsPage = await browser.newPage({ baseURL })
+  try {
+    await install(settingsPage, owner)
+    await settingsPage.goto(`/channels?channel=${channel.id}`)
+    await settingsPage.getByRole('button', { name: '频道设置' }).click()
+    const settings = settingsPage.getByRole('dialog', { name: '频道设置' })
+    await expect(settings.getByText(/次数已用尽 · 1 次使用/)).toBeVisible()
+    await settings.getByRole('button', { name: '新建邀请链接' }).click()
+    const newInvite = settingsPage.getByRole('dialog', { name: '新建邀请链接' })
+    await newInvite.getByRole('textbox', { name: '内部备注' }).fill('设置面板邀请')
+    await newInvite.getByRole('button', { name: '创建链接' }).click()
+    await expect(settings.getByText('设置面板邀请', { exact: true })).toBeVisible()
+  } finally {
+    await settingsPage.close()
+  }
+  await ok(request, `/channel/${channel.id}/invites/${once.id}`, owner, undefined, 'DELETE')
+  expect((await api(request, `/channel/invite/${once.code}/preview`)).code).toBe(404)
+
+  await page.goto('/channel/join/' + spare.code)
+  await expect(page.getByRole('heading', { name: channel.name })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('userId'))).toBeNull()
+  await page.getByRole('button', { name: '登录已有账号' }).click()
+  await page.getByPlaceholder('请输入用户名或邮箱').fill(credentials.username)
+  await page.getByPlaceholder('请输入密码').fill(credentials.password)
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp('/channel/join/' + spare.code + '$'))
+  await page.getByRole('button', { name: '加入频道', exact: true }).click()
+  await expect(page.locator('.channel-header-name')).toContainText(channel.name)
+  expect(await page.evaluate(() => localStorage.getItem('userId'))).toBe(String(member.userId))
+})
+
+test('keeps private reports scoped to the reporter and platform review and permits a withdrawn application to be resubmitted', async ({ request, page }) => {
+  const [owner, member] = await Promise.all([account(request), account(request)])
+  const admin = await ok<Session>(request, '/auth/login', undefined, {
+    username: process.env.WUJIE_CHANNEL_ADMIN_USER || 'channel_admin_verify',
+    password: process.env.WUJIE_CHANNEL_ADMIN_PASSWORD || 'IntegrationOnly!123'
+  })
+  const requested = await ok<Channel>(request, '/channel', owner, { name: '撤回申请', type: 'PUBLIC', needAudit: 1 })
+  await ok(request, `/channel/${requested.id}/join`, member, {})
+  const firstRequest = await ok<{ items: { id: number }[] }>(request, '/channel/applications', member)
+  await ok(request, `/channel/applications/${firstRequest.items[0].id}`, member, undefined, 'DELETE')
+  expect(await ok(request, `/channel/${requested.id}/join`, member, {})).toBe('REQUESTED')
+  await ok(request, `/channel/${requested.id}`, owner, { needAudit: 0 }, 'PUT')
+  expect(await ok(request, `/channel/${requested.id}/join`, member, {})).toBe('PENDING')
+  const channel = await ok<Channel>(request, '/channel', owner, { name: '私密举报验收', type: 'PRIVATE' })
+  await ok(request, '/channel/join/invite/' + channel.inviteCode, member, {})
+  const { conversationId } = await membership(request, owner, channel.id)
+  const message = await ok<{ id: number }>(request, '/message/send', owner,
+    { conversationId, stream: 'DISCUSSION', content: '私密原文只供频道成员查看' })
+  const submission = { requestId: randomUUID(), reason: 'SPAM', explanation: '用户主动填写的说明', messageId: message.id }
+  const [first, second] = await Promise.all([
+    ok<string>(request, `/channel/${channel.id}/reports`, member, submission),
+    ok<string>(request, `/channel/${channel.id}/reports`, member, submission)
+  ])
+  expect(first).toBe(second)
+  expect((await api(request, '/admin/channel-reports', owner)).code).toBe(403)
+  const queue = await ok<{ items: Record<string, unknown>[] }>(request, '/admin/channel-reports', admin)
+  const report = queue.items.find(row => row.id === first)
+  expect(report).toMatchObject({ explanation: submission.explanation, messageId: String(message.id) })
+  expect(JSON.stringify(report)).not.toContain('私密原文')
+  expect(report).not.toHaveProperty('members')
+  await ok(request, `/admin/channel-reports/${first}`, admin, { status: 'RESOLVED', resolution: '已记录并完成处理' }, 'PUT')
+  await ok(request, `/channel/${channel.id}/member/${member.userId}`, owner, undefined, 'DELETE')
+  expect((await api(request, `/channel/${channel.id}/reports`, member, { ...submission, requestId: randomUUID() })).code).toBe(403)
+  await install(page, member)
+  await page.goto('/channels')
+  await page.getByRole('button', { name: '我的举报' }).click()
+  await expect(page.getByRole('dialog', { name: '我的举报' }).getByText('已记录并完成处理')).toBeVisible()
+})
+
+test('publishes scheduled code once and opens related discussion with source and metrics', async ({ request, page, browser }) => {
+  const [owner, member] = await Promise.all([account(request), account(request)])
+  const channel = await ok<Channel>(request, '/channel', owner, { name: '定时广播验收', type: 'PUBLIC' })
+  await ok(request, `/channel/${channel.id}/join`, member, {})
+  const endpoint = `/channel/${channel.id}/broadcast-plans`
+  type Plan = { id: string; state: string; version: number; messageId: string }
+  const requestId = randomUUID()
+  const original = await ok<Plan>(request, endpoint, owner, { requestId, content: 'hello()', contentType: 'CODE' })
+  expect(original.state).toBe('DRAFT')
+  expect((await ok<Plan>(request, endpoint, owner, { requestId, content: 'hello()', contentType: 'CODE' })).id).toBe(original.id)
+  expect((await api(request, endpoint, member)).code).toBe(403)
+  const scheduled = await ok<Plan>(request, `${endpoint}/${original.id}`, owner, {
+    action: 'SAVE', version: original.version, content: 'hello()', contentType: 'CODE', dueAt: new Date(Date.now() + 3200).toISOString()
+  }, 'PATCH')
+  expect(scheduled.state).toBe('SCHEDULED')
+  const list = () => ok<{ items: Plan[] }>(request, endpoint, owner)
+  await expect.poll(async () => (await list()).items[0].state, { timeout: 12500 }).toBe('SENT')
+  const plan = (await list()).items[0]
+  const matches = await ok<{ items: { messageId: string }[] }>(request, `/channel/${channel.id}/search?keyword=hello()`, owner)
+  expect(matches.items.map(row => row.messageId)).toEqual([plan.messageId])
+
+  await install(page, member)
+  await page.goto(`/channels?channel=${channel.id}&topic=${plan.messageId}`)
+  await expect(page.getByText('相关讨论', { exact: true })).toBeVisible()
+  const discussion = page.getByPlaceholder('参与讨论，@ 成员或引用回复…')
+  await discussion.fill('我从广播进入讨论')
+  await discussion.press('Enter')
+  await expect(page.getByText('我从广播进入讨论', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '查看原广播', exact: true }).first().click()
+  await expect(page.locator('.channel-history .anchor')).toContainText('hello()')
+  const stats = await ok(request, `/channel/${channel.id}/metrics?days=7`, owner)
+  expect(stats).toMatchObject({ days: 7, joined: 2, left: 0, discussionMessages: 1 })
+  expect((await api(request, `/channel/${channel.id}/metrics`, member)).code).toBe(403)
+  const separate = await ok<Channel>(request, '/channel', owner, { name: '另一个频道', type: 'PRIVATE' })
+  const { conversationId } = await membership(request, owner, separate.id)
+  expect((await api(request, '/message/send', owner, {
+    conversationId, stream: 'DISCUSSION', content: '跨频道关联', broadcastTopicId: plan.messageId
+  })).code).toBe(403)
+  const publisherPage = await browser.newPage({ baseURL })
+  try {
+    await install(publisherPage, owner)
+    await publisherPage.goto(`/channels?channel=${channel.id}`)
+    await publisherPage.getByRole('button', { name: '频道操作' }).click()
+    await publisherPage.getByText('广播计划', { exact: true }).click()
+    const plans = publisherPage.getByRole('dialog', { name: '广播计划' })
+    await plans.getByRole('button', { name: '新建计划' }).click()
+    const editor = publisherPage.getByRole('dialog', { name: '新建广播计划' })
+    await editor.getByRole('textbox', { name: '广播内容' }).fill('设置面板草稿')
+    await editor.getByRole('button', { name: '存为草稿' }).click()
+    await expect(plans.getByText('设置面板草稿', { exact: true })).toBeVisible()
+  } finally {
+    await publisherPage.close()
+  }
+})
+
+test('keeps invitations paused and records an unpublished schedule outcome until the owner reschedules', async ({ request }) => {
+  const owner = await account(request)
+  const admin = await ok<Session>(request, '/auth/login', undefined, {
+    username: process.env.WUJIE_CHANNEL_ADMIN_USER || 'channel_admin_verify',
+    password: process.env.WUJIE_CHANNEL_ADMIN_PASSWORD || 'IntegrationOnly!123'
+  })
+  const channel = await ok<Channel>(request, '/channel', owner, { name: '暂停时的广播计划', type: 'PRIVATE' })
+  type Plan = { id: string; state: string; version: number; errorText: string }
+  const endpoint = `/channel/${channel.id}/broadcast-plans`
+  const plan = await ok<Plan>(request, endpoint, owner, {
+    requestId: randomUUID(), content: '暂停后应等待重新安排', contentType: 'TEXT', dueAt: new Date(Date.now() + 3000).toISOString()
+  })
+  const moderationPath = `/api/admin/channels/${channel.id}`
+  const headers = { Authorization: `Bearer ${admin.accessToken}` }
+  async function moderate(action: string) {
+    const detail = await request.get(moderationPath, { headers })
+    const expectedVersion = detail.headers()['x-channel-moderation-version']
+    const response = await request.post(moderationPath + '/actions', {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() },
+      data: { action, expectedVersion, internalReason: '隔离测试', publicExplanation: '隔离环境的状态测试' }
+    })
+    const result = await response.json()
+    expect(result.code, result.msg).toBe(200)
+  }
+  await moderate('SUSPEND')
+  expect((await api<{ reason?: string }>(request, `/channel/invite/${channel.inviteCode}/preview`)).data.reason).toBe('CHANNEL_SUSPENDED')
+  const list = () => ok<{ items: Plan[] }>(request, endpoint, owner)
+  await expect.poll(async () => (await list()).items[0].state, { timeout: 12500 }).toBe('FAILED')
+  expect((await list()).items[0].errorText).toBe('频道已暂停')
+  const notices = await ok<{ type: string }[]>(request, `/notification/unread/${owner.userId}`, owner)
+  expect(notices.filter(row => row.type === 'CHANNEL_PLAN_FAILED')).toHaveLength(1)
+  await moderate('RESTORE')
+  expect((await api(request, `/channel/invite/${channel.inviteCode}/preview`)).code).toBe(200)
+  expect((await list()).items[0]).toMatchObject({ id: plan.id, state: 'FAILED' })
+})
+
+test('shares a source-checked channel summary and charges only its creator once', async ({ request, page }) => {
+  test.skip(process.env.WUJIE_CHANNEL_SUMMARY_MOCK_ENABLED !== '1', 'Requires the local model fixture and growth ledger')
+  const [owner, member] = await Promise.all([account(request), account(request)])
+  const channel = await ok<Channel>(request, '/channel', owner, { name: '小结验收', type: 'PRIVATE' })
+  await ok(request, '/channel/join/invite/' + channel.inviteCode, member, {})
+  const { conversationId } = await membership(request, owner, channel.id)
+  const note = await ok<{ id: number }>(request, '/message/send', owner,
+    { conversationId, stream: 'DISCUSSION', content: '明天完成频道验收' })
+  const balance = (viewer: Session) => ok<{ balance: string }>(request, '/ai-credits/me', viewer).then(data => Number(data.balance))
+  const initial = await balance(owner)
+  const memberInitial = await balance(member)
+  const endpoint = `/channel/${channel.id}/discussion-summary`
+  const requestId = randomUUID()
+  expect((await api(request, endpoint, member, { requestId })).code).toBe(403)
+  const generated = await ok<{ id: string; summary: { points: { text: string; citations: string[] }[] } }>(request, endpoint, owner, { requestId })
+  expect(generated.summary.points[0].citations).toEqual([String(note.id)])
+  expect((await ok<{ id: string }>(request, endpoint, owner, { requestId })).id).toBe(generated.id)
+  expect(await balance(owner)).toBe(initial - 1)
+  expect(await balance(member)).toBe(memberInitial)
+  await install(page, member)
+  await page.goto(`/channels?channel=${channel.id}`)
+  await page.getByRole('button', { name: '频道操作' }).click()
+  await page.getByText('讨论小结', { exact: true }).click()
+  await page.getByRole('button', { name: '原消息 1' }).click()
+  await expect(page.locator('.channel-history .anchor')).toContainText('明天完成频道验收')
+  await ok(request, `/message/recall/${note.id}?userId=${owner.userId}`, owner, undefined, 'PUT')
+  expect((await ok<{ latest: unknown }>(request, endpoint, member)).latest).toBeNull()
+})

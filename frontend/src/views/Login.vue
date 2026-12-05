@@ -96,6 +96,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
 import PasswordResetDialog from '@/components/PasswordResetDialog.vue'
+import { channelInviteCode, ssoChannelInviteKey } from '@/utils/channelInvite'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -123,7 +124,9 @@ async function handleLogin() {
   try {
     await userStore.login(form.value.username, form.value.password)
     ElMessage.success('登录成功')
-    router.push('/')
+    const code = continuation()
+    sessionStorage.removeItem(ssoChannelInviteKey)
+    await router.replace(code ? { name: 'JoinChannel', params: { code } } : '/')
   } catch (_e) {
     // handled by interceptor
   } finally {
@@ -139,7 +142,15 @@ onMounted(() => {
 
 // 跳转后端发起 pnkx OIDC 授权码流程，完成后回跳 /sso/callback#access_token=...
 function loginWithPnkx() {
+  const code = continuation()
+  if (code) sessionStorage.setItem(ssoChannelInviteKey, code)
+  else sessionStorage.removeItem(ssoChannelInviteKey)
   window.location.href = '/api/auth/sso/login'
+}
+
+function continuation() {
+  return channelInviteCode(route.query.channelInvite)
+    || (route.query.sso_error ? channelInviteCode(sessionStorage.getItem(ssoChannelInviteKey)) : undefined)
 }
 </script>
 

@@ -1,18 +1,25 @@
 <template>
   <div class="stream-container">
+    <div v-if="topic" class="topic-bar">
+      <strong>相关讨论</strong>
+      <el-button link type="primary" @click="emit('source', Number(topic))">查看原广播</el-button>
+      <el-button link @click="emit('all')">全部讨论</el-button>
+    </div>
     <div class="stream-messages" ref="listRef" @scroll="onScroll">
       <div v-if="loadingMore" class="loading-more"><span class="loading-spinner"></span>加载中…</div>
       <div v-else-if="!hasMore && messages.length" class="loading-more no-more">— 已加载全部讨论 —</div>
       <div v-if="initialLoading" class="stream-loading"><span class="loading-spinner"></span></div>
+      <div v-else-if="topicUnavailable" class="stream-empty" role="status">原广播不可查看</div>
       <div v-else-if="!messages.length" class="stream-empty">
         <div class="stream-empty-icon">💬</div>
         <p>还没有人发言，来说点什么吧</p>
       </div>
       <MessageBubble v-for="msg in messages" :key="msg.id" :message="msg" :is-mine="Number(msg.senderId) === myUserId"
         stream="DISCUSSION" :channel-conversation-id="channel?.conversationId" :can-moderate="canModerate" :can-react="true" :can-reply="!paused"
+        can-report can-open-topic @report="emit('report', msg.id)" @source="id => emit('source', id)"
         @react="emoji => toggleReaction(msg, emoji)" @reply="startReply" />
     </div>
-    <div v-if="!paused" class="discussion-composer">
+    <div v-if="!paused && !topicUnavailable" class="discussion-composer">
       <div v-if="replyingTo" class="reply-banner">
         <span class="reply-label">回复 {{ Number(replyingTo.senderId) === myUserId ? '自己' : senderLabel(replyingTo) }}</span>
         <span class="reply-content">{{ replyingTo.content }}</span>
@@ -41,16 +48,30 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import request from '@/utils/request'
+import wsClient from '@/utils/websocket'
 import { useChannelStore } from '@/stores/channel'
 import MessageBubble from './MessageBubble.vue'
 import type { Message } from '@/types'
 
 const channelStore = useChannelStore()
+const emit = defineEmits<{ report: [messageId: number]; source: [messageId: number]; all: [] }>()
 const channel = computed(() => channelStore.currentChannel)
 const paused = computed(() => channel.value?.status === 'SUSPENDED')
-const messages = computed(() => channel.value ? channelStore.discussionMessages[channel.value.id] || [] : [])
+const topic = computed(() => channelStore.topicMessageId)
+const topicHistory = ref<Message[]>([])
+const topicUnavailable = ref(false)
+const messages = computed(() => {
+  const live = channel.value ? channelStore.discussionMessages[channel.value.id] || [] : []
+  if (!topic.value) return live
+  if (topicUnavailable.value) return []
+  const byId = new Map(topicHistory.value.map(row => [row.id, row]))
+  for (const message of live) {
+    if (String(message.broadcastTopicId) === topic.value) byId.set(message.id, message)
+  }
+  return [...byId.values()].sort((a, b) => Number(a.id) - Number(b.id))
+})
 const myUserId = Number(localStorage.getItem('userId'))
 const canModerate = computed(() => channel.value?.role === 'OWNER' || channel.value?.role === 'ADMIN')
 // 与群聊口径一致：仅管理员可 @全体成员
@@ -201,7 +222,33 @@ function autoGrow() {
   target.style.height = `${Math.min(target.scrollHeight, 120)}px`
 }
 
-watch(() => channelStore.currentChannelId, () => {
+function onRecall(event: { messageId?: number; channelId?: number }) {
+  if (!topic.value || (event.channelId && Number(event.channelId) !== channel.value?.id)) return
+  if (String(event.messageId) === topic.value) {
+    topicUnavailable.value = true
+    topicHistory.value = []
+  } else {
+    topicHistory.value = topicHistory.value.filter(row => Number(row.id) !== Number(event.messageId))
+  }
+}
+function onVisibility(event: { conversationId?: number; historyClearedThrough?: number }) {
+  if (!topic.value || Number(event.conversationId) !== Number(channel.value?.conversationId)) return
+  const cutoff = Number(event.historyClearedThrough) || 0
+  if (Number(topic.value) <= cutoff) {
+    topicUnavailable.value = true
+    topicHistory.value = []
+  } else topicHistory.value = topicHistory.value.filter(row => row.id > cutoff)
+}
+wsClient.on('message_recalled', onRecall)
+wsClient.on('conversation_visibility_changed', onVisibility)
+onBeforeUnmount(() => {
+  wsClient.off('message_recalled', onRecall)
+  wsClient.off('conversation_visibility_changed', onVisibility)
+})
+
+watch([() => channelStore.currentChannelId, topic], () => {
+  topicHistory.value = []
+  topicUnavailable.value = false
   hasMore.value = true
   nearBottom.value = true
   draft.value = ''
@@ -213,8 +260,8 @@ watch(() => channelStore.currentChannelId, () => {
 }, { immediate: true })
 
 // 切到讨论 Tab（或留在讨论 Tab 换频道）时推进讨论已读水位
-watch([() => channelStore.currentChannelId, () => channelStore.activeTab, () => channelStore.historyMessageId], async ([, tab, history]) => {
-  if (history || tab !== 'discussion') return
+watch([() => channelStore.currentChannelId, () => channelStore.activeTab, () => channelStore.historyMessageId, topic], async ([, tab, history, topicId]) => {
+  if (history || topicId || tab !== 'discussion') return
   await nextTick()
   if (messages.value.length) {
     scrollToBottom()
@@ -234,14 +281,16 @@ async function loadHistory(beforeId?: number) {
   const ch = channel.value
   if (!ch?.conversationId) return
   const channelId = ch.id
+  const topicId = topic.value
   if (beforeId) loadingMore.value = true
   else initialLoading.value = true
   try {
     const res = await request.get(`/conversation/${ch.conversationId}/messages`, {
-      params: { limit: PAGE_SIZE, stream: 'DISCUSSION', ...(beforeId ? { beforeId } : {}) }
+      silent: Boolean(topicId), params: { limit: PAGE_SIZE, stream: 'DISCUSSION', topicId, ...(beforeId ? { beforeId } : {}) }
     })
-    if (channelStore.currentChannelId !== channelId) return
-    const bucket = channelStore.discussionMessages[channelId] || (channelStore.discussionMessages[channelId] = [])
+    if (channelStore.currentChannelId !== channelId || topic.value !== topicId || topicUnavailable.value) return
+    const bucket = topicId ? topicHistory.value
+      : channelStore.discussionMessages[channelId] || (channelStore.discussionMessages[channelId] = [])
     for (const m of (res.data || []) as Message[]) {
       if (!bucket.some(row => Number(row.id) === Number(m.id))) bucket.push(m)
     }
@@ -252,6 +301,11 @@ async function loadHistory(beforeId?: number) {
       scrollToBottom()
       markDiscussionRead()
     }
+  } catch (error) {
+    if (topicId && topic.value === topicId && channelStore.currentChannelId === channelId) {
+      topicUnavailable.value = true
+      topicHistory.value = []
+    } else throw error
   } finally {
     initialLoading.value = false
     loadingMore.value = false
@@ -265,7 +319,7 @@ function scrollToBottom() {
 
 function markDiscussionRead() {
   const ch = channel.value
-  if (!ch?.conversationId || channelStore.historyMessageId || channelStore.activeTab !== 'discussion') return
+  if (!ch?.conversationId || channelStore.historyMessageId || topic.value || channelStore.activeTab !== 'discussion') return
   const last = messages.value[messages.value.length - 1]
   if (!last) return
   void request.put('/message/read', { conversationId: ch.conversationId, messageId: Number(last.id), stream: 'DISCUSSION' }).catch(() => {})
@@ -290,7 +344,8 @@ async function toggleReaction(msg: Message, emoji: string) {
 async function send() {
   const ch = channel.value
   const text = draft.value.trim()
-  if (!ch?.conversationId || !text || sending.value || paused.value) return
+  if (!ch?.conversationId || !text || sending.value || paused.value || topicUnavailable.value) return
+  const topicId = topic.value
   // 组装 @ 元数据：过滤掉文本中已被删除的 @；引用回复带 replyId
   const metaObj: Record<string, any> = {}
   if (atAllActive.value && canAtAll.value && text.includes('@全体成员')) metaObj.atAll = true
@@ -306,8 +361,10 @@ async function send() {
     await request.post('/message/send', {
       conversationId: ch.conversationId, content: text, contentType: 'TEXT', stream: 'DISCUSSION',
       meta: Object.keys(metaObj).length ? JSON.stringify(metaObj) : undefined,
+      broadcastTopicId: topicId,
       ...(replyId ? { replyId } : {}),
     })
+    if (topic.value !== topicId || channelStore.currentChannelId !== ch.id) return
     draft.value = ''
     cancelReply()
     atUserIds.value = []
@@ -324,6 +381,7 @@ async function send() {
 
 <style scoped>
 .stream-container { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+.topic-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--el-border-color-light); }
 .stream-messages {
   flex: 1; overflow-y: auto; padding: 16px;
   display: flex; flex-direction: column; gap: 12px;

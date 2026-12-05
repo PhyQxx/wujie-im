@@ -17,6 +17,7 @@ public class Message {
     private String status;
     private Integer recall;
     private Long replyId;
+    private Long broadcastTopicId;
     private String stream; // DEFAULT/BROADCAST/DISCUSSION
     private Integer edited;
     private LocalDateTime editedAt;

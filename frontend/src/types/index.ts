@@ -25,6 +25,7 @@ export interface Message {
   status: 'SENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'RECALLED' | 'FAILED'
   recall?: boolean
   replyId?: number
+  broadcastTopicId?: number
   replyContent?: string
   createTime: string
   stream?: MessageStream
