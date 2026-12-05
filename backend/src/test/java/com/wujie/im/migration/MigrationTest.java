@@ -4,12 +4,17 @@ import org.junit.jupiter.api.Assumptions;
 import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DuplicateKeyException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wujie.im.config.ChannelSchemaValidation;
 import com.wujie.im.service.DesktopAttachmentService;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import db.migration.V11__message_read_stream_unique;
+import org.flywaydb.core.api.migration.Context;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 class MigrationTest {
  @Test void initializesAndUpgradesWithoutRemovingExistingUsers() throws Exception {
   String url=System.getenv("WUJIE_TEST_MYSQL_URL");
@@ -45,16 +50,48 @@ class MigrationTest {
   assertEquals(2,dbTemplate.queryForObject("SELECT COUNT(*) FROM notification WHERE source_id=1 AND channel_admin_action_id IS NULL",Integer.class));
   assertEquals(0,dbTemplate.queryForObject("SELECT COUNT(*) FROM sticker_pack",Integer.class));
   dbTemplate.update("UPDATE channel SET avatar=? WHERE id=1", "https://example.invalid/existing.png");
-  var flyway=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load();
-  assertEquals(1,flyway.migrate().migrationsExecuted);
+  var v10=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").target("10").load();
+  assertEquals(1,v10.migrate().migrationsExecuted);
   assertEquals(0,dbTemplate.queryForObject("SELECT COUNT(*) FROM avatar_image",Integer.class));
   assertEquals("https://example.invalid/existing.png",
       dbTemplate.queryForObject("SELECT avatar FROM channel WHERE id=1",String.class));
+  dbTemplate.execute("ALTER TABLE message_read ADD UNIQUE KEY uk_user_conv (user_id, conversation_id)");
+  dbTemplate.update("""
+      INSERT INTO message_read(user_id, conversation_id, stream, last_read_id)
+      VALUES (1, 25, 'BROADCAST', 100), (1, 26, 'DEFAULT', 80)
+      """);
+  String insertDiscussion = """
+      INSERT INTO message_read(user_id, conversation_id, stream, last_read_id) VALUES (1, 25, 'DISCUSSION', 150)
+      """;
+  assertThrows(DuplicateKeyException.class, () -> dbTemplate.update(insertDiscussion));
+  var flyway=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load();
+  assertEquals(1,flyway.migrate().migrationsExecuted);
+  assertEquals(1,dbTemplate.update(insertDiscussion));
+  assertThrows(DuplicateKeyException.class, () -> dbTemplate.update(insertDiscussion));
+  assertEquals(100L,dbTemplate.queryForObject("SELECT last_read_id FROM message_read WHERE stream='BROADCAST'",Long.class));
+  assertEquals(80L,dbTemplate.queryForObject("SELECT last_read_id FROM message_read WHERE stream='DEFAULT'",Long.class));
   assertEquals(0,flyway.migrate().migrationsExecuted);
   var attachments=new DesktopAttachmentService(dbTemplate,new ObjectMapper(),null,null,"unused", 1024);
   var tx=new TransactionTemplate(new DataSourceTransactionManager(dataSource));
   tx.executeWithoutResult(status -> attachments.backfill());
   tx.executeWithoutResult(status -> attachments.backfill());
   assertEquals("旧附件.pdf", dbTemplate.queryForObject("SELECT name FROM message_asset WHERE message_id=1",String.class));
+  verifyReadCursorDeduplication(dataSource, dbTemplate);
+ }
+
+ private void verifyReadCursorDeduplication(DriverManagerDataSource source, JdbcTemplate db) throws Exception {
+  db.execute("ALTER TABLE message_read DROP INDEX uk_message_read_user_conv_stream");
+  db.update("""
+      INSERT INTO message_read(user_id, conversation_id, stream, last_read_id)
+      VALUES (1, 25, 'BROADCAST', 90), (1, 25, 'BROADCAST', 100), (1, 25, 'DISCUSSION', 200)
+      """);
+  try (var connection = source.getConnection()) {
+   var context = mock(Context.class);
+   when(context.getConnection()).thenReturn(connection);
+   new V11__message_read_stream_unique().migrate(context);
+  }
+  assertEquals(3, db.queryForObject("SELECT COUNT(*) FROM message_read", Integer.class));
+  assertEquals(100L, db.queryForObject("SELECT last_read_id FROM message_read WHERE stream='BROADCAST'", Long.class));
+  assertEquals(200L, db.queryForObject("SELECT last_read_id FROM message_read WHERE stream='DISCUSSION'", Long.class));
  }
 }
