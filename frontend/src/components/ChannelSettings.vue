@@ -1,85 +1,90 @@
 <template>
   <div v-if="channel" class="settings-panel">
-    <section v-if="isOwner" class="settings-section">
-      <h4>频道资料</h4>
-      <el-form label-width="80px" label-position="left">
-        <el-form-item label="频道头像">
-          <el-avatar :size="44" :src="channel.avatar">{{ channel.name[0] }}</el-avatar>
-          <AvatarUpload class="avatar-upload" :key="channel.id" :target-id="channel.id" :save="saveAvatar" />
-        </el-form-item>
-        <el-form-item label="名称">
-          <el-input v-model="profileForm.name" maxlength="30" />
-        </el-form-item>
-        <el-form-item label="简介">
-          <el-input v-model="profileForm.description" type="textarea" :rows="2" maxlength="200" />
-        </el-form-item>
-        <el-form-item label="加入审批">
-          <el-switch v-model="profileAuditOn" />
-          <span class="section-hint">{{ profileAuditOn ? '新成员需管理员审批' : '任何人可直接加入' }}</span>
-        </el-form-item>
-      </el-form>
-      <el-button type="primary" size="small" :loading="savingProfile" @click="saveProfile">保存资料</el-button>
-    </section>
+    <div class="settings-column">
+      <section v-if="isOwner" class="settings-section">
+        <h4>频道资料</h4>
+        <el-form label-width="80px" label-position="left">
+          <el-form-item label="频道头像">
+            <el-avatar :size="44" :src="channel.avatar">{{ channel.name[0] }}</el-avatar>
+            <AvatarUpload class="avatar-upload" :key="channel.id" :target-id="channel.id" :save="saveAvatar" />
+          </el-form-item>
+          <el-form-item label="名称">
+            <el-input v-model="profileForm.name" maxlength="30" />
+          </el-form-item>
+          <el-form-item label="简介">
+            <el-input v-model="profileForm.description" type="textarea" :rows="2" maxlength="200" />
+          </el-form-item>
+          <el-form-item label="加入审批" class="audit-field">
+            <el-switch v-model="profileAuditOn" />
+            <span class="section-hint">{{ profileAuditOn ? '新成员需管理员审批' : '任何人可直接加入' }}</span>
+          </el-form-item>
+        </el-form>
+        <el-button type="primary" size="small" :loading="savingProfile" @click="saveProfile">保存资料</el-button>
+      </section>
 
-    <section v-if="isManager" class="settings-section">
-      <h4>频道公告</h4>
-      <el-input v-model="announcementDraft" type="textarea" :rows="3" maxlength="500" show-word-limit
-        placeholder="发布频道公告，全体成员可见" />
-      <div class="section-actions">
-        <el-button type="primary" size="small" :loading="savingAnnouncement" @click="saveAnnouncement">保存公告</el-button>
-        <el-button v-if="announcementDraft !== (channel.announcement || '')" size="small" text
-          @click="announcementDraft = channel.announcement || ''">还原</el-button>
-      </div>
-    </section>
-
-    <section v-if="isManager" class="settings-section">
-      <h4>加入申请（{{ joinRequests.length }}）</h4>
-      <div v-if="joinRequestsLoading" class="section-loading"><span class="loading-spinner"></span></div>
-      <template v-else>
-        <div v-for="req in joinRequests" :key="req.id" class="join-request-row">
-          <div class="join-request-info">
-            <div class="join-request-name">{{ req.username || `用户${req.userId}` }}</div>
-            <div class="join-request-reason">{{ req.reason || '未填写申请理由' }}</div>
-          </div>
-          <div class="join-request-actions">
-            <el-button size="small" type="primary" :disabled="channel.status === 'SUSPENDED'" :loading="handlingId === req.id" @click="handle(req, 'agree')">同意</el-button>
-            <el-button size="small" :loading="handlingId === req.id" @click="handle(req, 'reject')">拒绝</el-button>
+      <section v-if="isManager" class="settings-section">
+        <h4>频道公告</h4>
+        <el-input v-model="announcementDraft" type="textarea" :rows="3" maxlength="500" show-word-limit
+          placeholder="发布频道公告，全体成员可见" />
+        <div class="section-actions">
+          <el-button type="primary" size="small" :loading="savingAnnouncement" @click="saveAnnouncement">保存公告</el-button>
+          <el-button v-if="announcementDraft !== (channel.announcement || '')" size="small" text
+            @click="announcementDraft = channel.announcement || ''">还原</el-button>
+        </div>
+      </section>
+    </div>
+    <div class="settings-column">
+      <section v-if="isManager" class="settings-section">
+        <h4>加入申请（{{ joinRequests.length }}）</h4>
+        <div v-if="joinRequestsLoading" class="section-loading"><span class="loading-spinner"></span></div>
+        <div v-else-if="joinRequests.length" class="settings-list">
+          <div v-for="req in joinRequests" :key="req.id" class="join-request-row">
+            <div class="join-request-info">
+              <div class="join-request-name">{{ req.username || `用户${req.userId}` }}</div>
+              <div class="join-request-reason">{{ req.reason || '未填写申请理由' }}</div>
+            </div>
+            <div class="join-request-actions">
+              <el-button size="small" type="primary" :disabled="channel.status === 'SUSPENDED'" :loading="handlingId === req.id" @click="handle(req, 'agree')">同意</el-button>
+              <el-button size="small" :loading="handlingId === req.id" @click="handle(req, 'reject')">拒绝</el-button>
+            </div>
           </div>
         </div>
-        <div v-if="!joinRequests.length" class="section-empty">暂无待处理的加入申请</div>
-      </template>
-    </section>
+        <div v-else class="section-empty">暂无待处理的加入申请</div>
+      </section>
 
-    <section v-if="isManager && channel.inviteCode" class="settings-section">
-      <h4>邀请链接</h4>
-      <div class="invite-row">
-        <code class="invite-code">{{ inviteLink }}</code>
-        <el-button size="small" @click="copyInvite">复制</el-button>
-        <el-button v-if="isOwner" size="small" :loading="regenerating" @click="regenerateInvite">重置</el-button>
-      </div>
-      <p class="section-hint">{{ channel.status === 'SUSPENDED' ? '频道恢复后，有效邀请链接可继续使用。' : '持链接的用户可加入频道，重置会使旧链接失效。' }}</p>
-    </section>
+      <section v-if="isManager && channel.inviteCode" class="settings-section">
+        <h4>邀请链接</h4>
+        <div class="invite-row">
+          <code class="invite-code">{{ inviteLink }}</code>
+          <el-button size="small" @click="copyInvite">复制</el-button>
+          <el-button v-if="isOwner" size="small" :loading="regenerating" @click="regenerateInvite">重置</el-button>
+        </div>
+        <p class="section-hint">{{ channel.status === 'SUSPENDED' ? '频道恢复后，有效邀请链接可继续使用。' : '持链接的用户可加入频道，重置会使旧链接失效。' }}</p>
+      </section>
 
-    <section v-if="isOwner" class="settings-section">
-      <h4>频道机器人（{{ robots.length }}）</h4>
-      <div v-for="robot in robots" :key="robot.userId" class="robot-row">
-        <div class="member-avatar robot-avatar">🤖</div>
-        <div class="robot-name">{{ robot.nickname || robot.username || `机器人${robot.userId}` }}</div>
-        <el-button size="small" @click="removeRobot(robot)">移除</el-button>
-      </div>
-      <div class="section-actions">
-        <el-select v-model="robotToAdd" placeholder="选择要入驻的机器人" size="small" style="width:220px">
-          <el-option v-for="r in availableRobots" :key="r.id" :value="r.id" :label="r.name" />
-        </el-select>
-        <el-button type="primary" size="small" :disabled="!robotToAdd || addingRobot || channel.status === 'SUSPENDED'" :loading="addingRobot" @click="addRobot">添加入驻</el-button>
-      </div>
-    </section>
+      <section v-if="isOwner" class="settings-section">
+        <h4>频道机器人（{{ robots.length }}）</h4>
+        <div v-if="robots.length" class="settings-list">
+          <div v-for="robot in robots" :key="robot.userId" class="robot-row">
+            <div class="member-avatar robot-avatar">🤖</div>
+            <div class="robot-name">{{ robot.nickname || robot.username || `机器人${robot.userId}` }}</div>
+            <el-button size="small" @click="removeRobot(robot)">移除</el-button>
+          </div>
+        </div>
+        <div class="section-actions">
+          <el-select v-model="robotToAdd" placeholder="选择要入驻的机器人" size="small" class="robot-select">
+            <el-option v-for="r in availableRobots" :key="r.id" :value="r.id" :label="r.name" />
+          </el-select>
+          <el-button type="primary" size="small" :disabled="!robotToAdd || addingRobot || channel.status === 'SUSPENDED'" :loading="addingRobot" @click="addRobot">添加入驻</el-button>
+        </div>
+      </section>
 
-    <section v-if="isOwner" class="settings-section danger-section">
-      <h4>危险操作</h4>
-      <el-button type="danger" size="small" @click="dissolve">解散频道</el-button>
-      <p class="section-hint">解散后所有成员的频道会话将被移除，且无法恢复。</p>
-    </section>
+      <section v-if="isOwner" class="settings-section danger-section">
+        <h4>危险操作</h4>
+        <el-button type="danger" size="small" @click="dissolve">解散频道</el-button>
+        <p class="section-hint">解散后所有成员的频道会话将被移除，且无法恢复。</p>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -263,16 +268,20 @@ async function dissolve() {
   margin-left: 12px;
 }
 
-.settings-panel { display: flex; flex-direction: column; gap: 18px; }
+.settings-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.settings-column { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .settings-section { border: 1px solid var(--border, #E5E7EB); border-radius: 12px; padding: 14px 16px; }
 .settings-section h4 { margin: 0 0 10px; font-size: 13px; color: var(--text-primary, #111827); }
+.settings-section :deep(.el-form-item) { margin-bottom: 14px; }
+.audit-field .section-hint { margin: 0 0 0 8px; }
 .section-hint { font-size: 11px; color: var(--text-muted, #9CA3AF); margin: 6px 0 0; }
 .section-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.settings-list { max-height: min(180px, 22dvh); overflow-y: auto; }
 .section-loading { display: flex; justify-content: center; padding: 20px; }
 .section-empty { font-size: 12px; color: var(--text-secondary, #6B7280); padding: 8px 0; }
 .invite-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .invite-code {
-  flex: 1; min-width: 200px; font-size: 12px; padding: 6px 10px;
+  flex: 1; min-width: 0; font-size: 12px; padding: 6px 10px;
   background: var(--surface-2, #F9FAFB); border: 1px solid var(--border, #E5E7EB);
   border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -289,6 +298,7 @@ async function dissolve() {
 }
 .robot-avatar { background: linear-gradient(135deg, #10B981, #059669); }
 .robot-name { flex: 1; font-size: 13px; font-weight: 500; }
+.robot-select { width: 220px; min-width: 0; }
 .danger-section { border-color: #FECACA; background: #FEF2F2; }
 .loading-spinner {
   display: inline-block; width: 16px; height: 16px;
@@ -296,4 +306,7 @@ async function dissolve() {
   border-radius: 50%; animation: spin 0.8s linear infinite;
 }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (max-width: 760px) {
+  .settings-panel { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

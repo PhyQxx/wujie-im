@@ -42,7 +42,8 @@
     <el-dialog v-model="showMembers" title="频道成员" width="440px">
       <ChannelMemberList v-if="channelStore.currentChannel" />
     </el-dialog>
-    <el-dialog v-model="showSettings" title="频道设置" width="520px">
+    <el-dialog v-model="showSettings" title="频道设置" class="channel-settings-dialog"
+      width="min(960px, calc(100vw - 24px))" top="clamp(12px, 3vh, 28px)" append-to-body>
       <ChannelSettings v-if="channelStore.currentChannel" />
     </el-dialog>
   </div>
@@ -116,6 +117,18 @@ async function createChannel() {
 .channel-empty-icon { font-size: 56px; }
 .channel-empty p { font-size: 13px; margin: 0 0 8px; }
 .audit-hint { margin-left: 10px; font-size: 12px; color: var(--text-secondary, #6B7280); }
+:global(.channel-settings-dialog.el-dialog) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--el-dialog-margin-top) - 12px);
+  margin-bottom: 12px;
+}
+:global(.channel-settings-dialog .el-dialog__header) { flex-shrink: 0; }
+:global(.channel-settings-dialog .el-dialog__body) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 @media (max-width: 700px) {
   .channel-sidebar { width: 100%; }
   .channel-main { display: none; }
