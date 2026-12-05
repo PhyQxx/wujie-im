@@ -6,14 +6,14 @@
       <div v-if="initialLoading" class="stream-loading"><span class="loading-spinner"></span></div>
       <div v-else-if="!messages.length" class="stream-empty">
         <div class="stream-empty-icon">📢</div>
-        <p v-if="canModerate">还没有广播，发布第一条公告吧</p>
+        <p v-if="canPublish">还没有广播，发布第一条公告吧</p>
         <p v-else>暂无广播消息</p>
       </div>
       <MessageBubble v-for="msg in messages" :key="msg.id" :message="msg" :is-mine="Number(msg.senderId) === myUserId"
         stream="BROADCAST" :channel-conversation-id="channel?.conversationId" :can-edit="canModerate" :can-moderate="canModerate" :can-react="true"
         @react="emoji => toggleReaction(msg, emoji)" @edit="content => openEdit(msg, content)" />
     </div>
-    <div v-if="canModerate" class="broadcast-composer">
+    <div v-if="canPublish" class="broadcast-composer">
       <ul v-if="queuedFiles.length" class="broadcast-attachments" aria-label="待发附件">
         <li v-for="entry in queuedFiles" :key="entry.id">
           <span>{{ entry.file.name }} <small v-if="entry.error" role="alert">{{ entry.error }}</small>
@@ -35,21 +35,21 @@
         <el-button type="primary" :loading="busy" :disabled="!draft.trim() && !queuedFiles.length" @click="publish">发布</el-button>
       </div>
     </div>
-    <div v-else-if="messages.length" class="broadcast-readonly-hint">仅频道主与管理员可发布广播</div>
-    <el-dialog v-model="codeOpen" title="发布代码" width="min(480px, 90vw)">
+    <div v-else-if="!canModerate && messages.length && channel?.status !== 'SUSPENDED'" class="broadcast-readonly-hint">仅频道主与管理员可发布广播</div>
+    <el-dialog v-if="canPublish" v-model="codeOpen" title="发布代码" width="min(480px, 90vw)">
       <el-input v-model="codeDraft" type="textarea" :rows="8" maxlength="8000" placeholder="输入代码" />
       <template #footer>
         <el-button @click="codeOpen = false">取消</el-button>
         <el-button type="primary" :loading="busy" :disabled="!codeDraft.trim()" @click="publishCode">发布代码</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-if="canModerate && stickers.availability?.enabled" v-model="stickerOpen" title="发布贴纸" width="min(440px, 90vw)">
+    <el-dialog v-if="canPublish && stickers.availability?.enabled" v-model="stickerOpen" title="发布贴纸" width="min(440px, 90vw)">
       <StickerPicker :open="stickerOpen" :emojis="broadcastEmojis" initial="personal"
         @close="stickerOpen = false" @emoji="addEmoji" @sticker="publishSticker" @market="openStickerMarket"
         @personal="stickerOpen = false; personalStickerOpen = true" @library="stickerOpen = false; stickerLibraryOpen = true" />
     </el-dialog>
-    <StickerPersonalEditor v-if="canModerate && stickers.availability?.enabled" v-model="personalStickerOpen" @saved="stickerOpen = true" />
-    <StickerLibraryDrawer v-if="canModerate && stickers.availability?.enabled" v-model="stickerLibraryOpen" @pack="openStickerMarket" />
+    <StickerPersonalEditor v-if="canPublish && stickers.availability?.enabled" v-model="personalStickerOpen" @saved="stickerOpen = true" />
+    <StickerLibraryDrawer v-if="canPublish && stickers.availability?.enabled" v-model="stickerLibraryOpen" @pack="openStickerMarket" />
     <el-dialog v-model="editOpen" title="编辑广播消息" width="480px">
       <el-input v-model="editDraft" type="textarea" :rows="4" maxlength="2000" show-word-limit />
       <template #footer>
@@ -82,6 +82,7 @@ const channel = computed(() => channelStore.currentChannel)
 const messages = computed(() => channel.value ? channelStore.broadcastMessages[channel.value.id] || [] : [])
 const myUserId = Number(localStorage.getItem('userId'))
 const canModerate = computed(() => channel.value?.role === 'OWNER' || channel.value?.role === 'ADMIN')
+const canPublish = computed(() => canModerate.value && channel.value?.status !== 'SUSPENDED')
 
 const PAGE_SIZE = 30
 const initialLoading = ref(false)
@@ -107,6 +108,15 @@ const editOpen = ref(false)
 const editDraft = ref('')
 const editingId = ref<number>()
 const saving = ref(false)
+
+watch(canPublish, enabled => {
+  if (!enabled) {
+    codeOpen.value = false
+    stickerOpen.value = false
+    personalStickerOpen.value = false
+    stickerLibraryOpen.value = false
+  }
+})
 
 watch(() => channelStore.currentChannelId, () => {
   hasMore.value = true
@@ -214,7 +224,7 @@ async function saveEdit() {
 async function publish() {
   const ch = channel.value
   const text = draft.value.trim()
-  if (!ch?.conversationId || !canModerate.value || busy.value) return
+  if (!ch?.conversationId || !canPublish.value || busy.value) return
   if (queuedFiles.value.length) {
     const name = queuedFiles.value.map(entry => entry.file.name).join('、').slice(0, 450)
     const contentType = text ? 'TEXT' : queuedFiles.value.every(entry => entry.image) ? 'IMAGE' : 'FILE'
@@ -226,7 +236,7 @@ async function publish() {
         }, { signal })
         if (channel.value?.id === ch.id) draft.value = ''
       })
-    } catch { /* 保留队列供重试。 */ }
+    } catch (error: any) { channelStore.refreshAfterGovernanceError(error) }
     return
   }
   if (text && await sendBroadcast(text, 'TEXT') && channel.value?.id === ch.id) draft.value = ''
@@ -246,12 +256,15 @@ function publishOnEnter(event: KeyboardEvent) {
 
 async function sendBroadcast(content: string, contentType: Message['contentType'], stickerItemId?: number) {
   const conversationId = channel.value?.conversationId
-  if (!conversationId || !canModerate.value || busy.value) return false
+  if (!conversationId || !canPublish.value || busy.value) return false
   publishing.value = true
   try {
     await request.post('/message/send', { conversationId, content, contentType, stickerItemId, stream: 'BROADCAST' })
     return true
-  } catch { return false } finally {
+  } catch (error: any) {
+    channelStore.refreshAfterGovernanceError(error)
+    return false
+  } finally {
     publishing.value = false
   }
 }

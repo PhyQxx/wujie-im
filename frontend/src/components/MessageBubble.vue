@@ -185,8 +185,8 @@ import type { Message } from '@/types'
 
 marked.setOptions({ breaks: true })
 
-const props = defineProps<{ message: Message; isMine: boolean; selection?: boolean; selected?: boolean;
-  stream?: 'BROADCAST' | 'DISCUSSION' | null; channelConversationId?: number; canReact?: boolean; canEdit?: boolean; canModerate?: boolean }>()
+const props = withDefaults(defineProps<{ message: Message; isMine: boolean; selection?: boolean; selected?: boolean;
+  stream?: 'BROADCAST' | 'DISCUSSION' | null; channelConversationId?: number; canReact?: boolean; canEdit?: boolean; canModerate?: boolean; canReply?: boolean }>(), { canReply: true })
 const emit = defineEmits<{ reply: [msg: Message]; toggle: []; forward: []; react: [emoji: string]; edit: [content: string] }>()
 
 const router = useRouter()
@@ -421,7 +421,7 @@ const messageActions = computed<MessageAction[]>(() => {
   const current = message.value
   const actions: MessageAction[] = []
   // 频道广播流为单向发布，不提供回复入口
-  if (!current.recall && props.stream !== 'BROADCAST') {
+  if (!current.recall && props.stream !== 'BROADCAST' && props.canReply) {
     actions.push({ label: '回复', icon: ChatLineRound, run: () => emit('reply', current) })
   }
   if (!current.recall && !['SENDING', 'FAILED'].includes(current.status)) {

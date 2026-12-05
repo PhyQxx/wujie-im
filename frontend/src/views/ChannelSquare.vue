@@ -73,10 +73,10 @@ async function join(ch: SquareChannel) {
   joiningId.value = ch.id
   try {
     const outcome = await channelStore.joinChannel(ch.id)
-    if (outcome === 'JOIN') {
+    if (outcome === 'JOINED') {
       ch.joined = true
       ElMessage.success(`已加入「${ch.name}」`)
-    } else if (outcome === 'REQUEST' || outcome === 'PENDING') {
+    } else if (outcome === 'REQUESTED' || outcome === 'PENDING') {
       ElMessage.success('申请已提交，等待频道管理员审批')
     } else if (outcome === 'ALREADY') {
       ch.joined = true
@@ -84,7 +84,9 @@ async function join(ch: SquareChannel) {
     } else {
       ElMessage.warning('该频道为私密频道，需通过邀请链接加入')
     }
-  } catch { /* 请求层提示 */ } finally {
+  } catch (error: any) {
+    if (error?.data?.reason === 'CHANNEL_SUSPENDED' || error?.data?.reason === 'CHANNEL_UNAVAILABLE') void doSearch()
+  } finally {
     joiningId.value = undefined
   }
 }

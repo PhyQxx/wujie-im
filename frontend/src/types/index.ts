@@ -58,6 +58,8 @@ export interface ChannelSummary {
   memberCount: number
   unreadCount: number
   discussionUnread: number
+  status?: 'ACTIVE' | 'SUSPENDED' | 'DISSOLVED'
+  moderationVersion?: string
 }
 
 export interface ChannelMember {

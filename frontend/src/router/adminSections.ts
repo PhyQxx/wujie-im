@@ -10,12 +10,13 @@ export const adminSections = [
     ]
   },
   {
-    label: '用户与群组',
+    label: '用户与社群',
     icon: User,
     tabs: [
       { name: 'users', label: '用户管理' },
       { name: 'registrations', label: '注册与邀请' },
-      { name: 'groups', label: '群组管理' }
+      { name: 'groups', label: '群组管理' },
+      { name: 'channels', label: '频道管理' }
     ]
   },
   {

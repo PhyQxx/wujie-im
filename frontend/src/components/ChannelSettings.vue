@@ -38,7 +38,7 @@
             <div class="join-request-reason">{{ req.reason || '未填写申请理由' }}</div>
           </div>
           <div class="join-request-actions">
-            <el-button size="small" type="primary" :loading="handlingId === req.id" @click="handle(req, 'agree')">同意</el-button>
+            <el-button size="small" type="primary" :disabled="channel.status === 'SUSPENDED'" :loading="handlingId === req.id" @click="handle(req, 'agree')">同意</el-button>
             <el-button size="small" :loading="handlingId === req.id" @click="handle(req, 'reject')">拒绝</el-button>
           </div>
         </div>
@@ -53,7 +53,7 @@
         <el-button size="small" @click="copyInvite">复制</el-button>
         <el-button v-if="isOwner" size="small" :loading="regenerating" @click="regenerateInvite">重置</el-button>
       </div>
-      <p class="section-hint">任何人通过此链接可加入频道；重置后旧链接立即失效。</p>
+      <p class="section-hint">{{ channel.status === 'SUSPENDED' ? '频道恢复后，有效邀请链接可继续使用。' : '持链接的用户可加入频道，重置会使旧链接失效。' }}</p>
     </section>
 
     <section v-if="isOwner" class="settings-section">
@@ -67,7 +67,7 @@
         <el-select v-model="robotToAdd" placeholder="选择要入驻的机器人" size="small" style="width:220px">
           <el-option v-for="r in availableRobots" :key="r.id" :value="r.id" :label="r.name" />
         </el-select>
-        <el-button type="primary" size="small" :disabled="!robotToAdd || addingRobot" :loading="addingRobot" @click="addRobot">添加入驻</el-button>
+        <el-button type="primary" size="small" :disabled="!robotToAdd || addingRobot || channel.status === 'SUSPENDED'" :loading="addingRobot" @click="addRobot">添加入驻</el-button>
       </div>
     </section>
 

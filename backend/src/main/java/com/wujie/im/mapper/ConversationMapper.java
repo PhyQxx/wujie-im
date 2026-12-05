@@ -11,6 +11,13 @@ import java.time.LocalDateTime;
 @Mapper
 public interface ConversationMapper extends BaseMapper<Conversation> {
     @Update("""
+        UPDATE conversation SET visibility = 'DELETED', unread_count = 0, last_message_id = NULL,
+                                last_message_content = NULL, last_message_time = NULL
+        WHERE type = 'CHANNEL' AND type_id = #{channelId} AND deleted = 0
+        """)
+    void hideChannelConversations(@Param("channelId") Long channelId);
+
+    @Update("""
         UPDATE conversation
         SET visibility = IF(visibility = 'DELETED', 'OPEN', visibility),
             last_message_content = IF(COALESCE(last_message_id, 0) < #{messageId}, #{preview}, last_message_content),

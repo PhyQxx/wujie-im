@@ -1,6 +1,7 @@
 package com.wujie.im.controller;
 
 import com.wujie.im.common.Result;
+import com.wujie.im.service.AdminChannelService;
 import com.wujie.im.entity.Notification;
 import com.wujie.im.service.NotificationService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +43,9 @@ public class NotificationController {
 
     @PostMapping("/send")
     public Result<Void> sendNotification(@RequestBody Map<String, Object> params) {
+        if (params.get("type") instanceof String type && AdminChannelService.NOTIFICATION_TYPE.equalsIgnoreCase(type.strip())) {
+            throw com.wujie.im.exception.BusinessException.forbidden("频道处置通知由系统生成");
+        }
         if ("MESSAGE_REMINDER".equals(params.get("type"))) {
             throw com.wujie.im.exception.BusinessException.forbidden("消息提醒由系统生成");
         }

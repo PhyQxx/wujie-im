@@ -9,10 +9,10 @@
         <p>还没有人发言，来说点什么吧</p>
       </div>
       <MessageBubble v-for="msg in messages" :key="msg.id" :message="msg" :is-mine="Number(msg.senderId) === myUserId"
-        stream="DISCUSSION" :channel-conversation-id="channel?.conversationId" :can-moderate="canModerate" :can-react="true"
+        stream="DISCUSSION" :channel-conversation-id="channel?.conversationId" :can-moderate="canModerate" :can-react="true" :can-reply="!paused"
         @react="emoji => toggleReaction(msg, emoji)" @reply="startReply" />
     </div>
-    <div class="discussion-composer">
+    <div v-if="!paused" class="discussion-composer">
       <div v-if="replyingTo" class="reply-banner">
         <span class="reply-label">回复 {{ Number(replyingTo.senderId) === myUserId ? '自己' : senderLabel(replyingTo) }}</span>
         <span class="reply-content">{{ replyingTo.content }}</span>
@@ -49,6 +49,7 @@ import type { Message } from '@/types'
 
 const channelStore = useChannelStore()
 const channel = computed(() => channelStore.currentChannel)
+const paused = computed(() => channel.value?.status === 'SUSPENDED')
 const messages = computed(() => channel.value ? channelStore.discussionMessages[channel.value.id] || [] : [])
 const myUserId = Number(localStorage.getItem('userId'))
 const canModerate = computed(() => channel.value?.role === 'OWNER' || channel.value?.role === 'ADMIN')
@@ -288,7 +289,7 @@ async function toggleReaction(msg: Message, emoji: string) {
 async function send() {
   const ch = channel.value
   const text = draft.value.trim()
-  if (!ch?.conversationId || !text || sending.value) return
+  if (!ch?.conversationId || !text || sending.value || paused.value) return
   // 组装 @ 元数据：过滤掉文本中已被删除的 @；引用回复带 replyId
   const metaObj: Record<string, any> = {}
   if (atAllActive.value && canAtAll.value && text.includes('@全体成员')) metaObj.atAll = true
@@ -314,7 +315,7 @@ async function send() {
     autoGrow()
     await nextTick()
     scrollToBottom()
-  } catch { /* 请求层提示 */ } finally {
+  } catch (error: any) { channelStore.refreshAfterGovernanceError(error) } finally {
     sending.value = false
   }
 }

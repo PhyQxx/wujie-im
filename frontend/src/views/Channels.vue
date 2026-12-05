@@ -49,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useChannelStore } from '@/stores/channel'
 import ChannelList from '@/components/ChannelList.vue'
@@ -65,6 +65,13 @@ const showSettings = ref(false)
 const creating = ref(false)
 const auditOn = ref(false)
 const createForm = ref({ name: '', description: '', type: 'PUBLIC' as 'PUBLIC' | 'PRIVATE' })
+
+watch(() => channelStore.currentChannelId, id => {
+  if (id === null) {
+    showMembers.value = false
+    showSettings.value = false
+  }
+})
 
 function selectChannel(ch: ChannelSummary) {
   channelStore.setCurrent(ch.id, 'broadcast')

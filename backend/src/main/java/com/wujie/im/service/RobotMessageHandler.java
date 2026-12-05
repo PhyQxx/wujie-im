@@ -134,10 +134,18 @@ public class RobotMessageHandler {
     }
 
     private void channelReply(long robotId, long channelId, long sender, String input, boolean mentioned, AiCallBilling.Context context) {
+        try {
+            sendChannelReply(robotId, channelId, sender, input, mentioned, context);
+        } catch (BusinessException e) {
+            if (!ChannelService.isGovernanceDenial(e)) throw e;
+        }
+    }
+
+    private void sendChannelReply(long robotId, long channelId, long sender, String input, boolean mentioned, AiCallBilling.Context context) {
         Robot robot = robotService.getRobotByVirtualUserId(robotId);
         if (robot == null || !"ACTIVE".equals(robot.getStatus())) return;
         if (!shouldRespond(robot.getResponseMode(), mentioned)) return;
-        var conversation = channelService.getOrCreateChannelConversation(robotId, channelId);
+        var conversation = channelService.openRobotConversation(robotId, channelId);
         String rule = robotService.matchRule(robot.getId(), input);
         var config = rule == null ? robotService.getAiConfig(robot.getId()) : null;
         Outcome result;

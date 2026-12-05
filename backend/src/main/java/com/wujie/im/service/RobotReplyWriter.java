@@ -17,7 +17,7 @@ public class RobotReplyWriter {
     private final AiCreditRequests credits;
     private final RewardTasks tasks;
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void save(long robotUser, long conversation, long requester, String streamId, Long source,
                      AiCallBilling.Response reply, boolean validKind, String reason) {
         var metadata = new LinkedHashMap<String, String>();

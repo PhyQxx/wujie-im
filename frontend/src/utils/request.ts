@@ -6,6 +6,7 @@ declare module 'axios' {
   interface AxiosRequestConfig {
     silent?: boolean
     accountId?: string
+    includeHeaders?: boolean
   }
 }
 
@@ -81,7 +82,7 @@ request.interceptors.response.use(
       if (!response.config.silent) ElMessage.error(res.msg || '请求失败')
       return Promise.reject(res)
     }
-    return res
+    return response.config.includeHeaders ? { result: res, headers: response.headers } : res
   },
   async (error) => {
     const config = error.config
@@ -117,6 +118,10 @@ request.interceptors.response.use(
 const api = {
   get: <T = any>(url: string, config?: AxiosRequestConfig) =>
     request.get<T>(url, config),
+
+  getWithHeaders: <T>(url: string, config?: AxiosRequestConfig) =>
+    request.get<T, { result: { code: number; msg: string; data: T }; headers: AxiosResponse['headers'] }>(
+      url, { ...config, includeHeaders: true }),
 
   post: <T = any>(url: string, data?: any, config?: AxiosRequestConfig) =>
     request.post<T>(url, data, config),

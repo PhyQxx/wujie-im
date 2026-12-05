@@ -40,6 +40,11 @@
         <el-button type="primary" :loading="markingAnnouncement" @click="confirmAnnouncement">我知道了</el-button>
       </template>
     </el-dialog>
+    <el-dialog :model-value="Boolean(channelNotice)" :title="channelNotice?.title" width="min(520px, 94vw)"
+      @update:model-value="open => { if (!open) channelNotice = undefined }">
+      <time v-if="channelNotice" :datetime="channelNotice.createTime">{{ formatTime(channelNotice.createTime) }}</time>
+      <p class="channel-notice-content">{{ channelNotice?.content }}</p>
+    </el-dialog>
   </main>
 </template>
 
@@ -61,6 +66,7 @@ const route = useRoute()
 const router = useRouter()
 const announcements = useAnnouncementStore()
 const notifications = useNotificationStore()
+const channelNotice = ref<Notification>()
 const activeTab = computed<Tab>(() => route.query.tab === 'notifications' ? 'notifications' : 'announcements')
 const tabs = computed<{ key: Tab; label: string; empty: string; unread: number }[]>(() => [
   { key: 'announcements', label: '平台公告', empty: '暂无公告', unread: announcements.unreadList.length },
@@ -115,6 +121,7 @@ async function openEntry(entry: Entry) {
     return
   }
   const item = entry.item
+  if (item.type === 'CHANNEL_MODERATION') channelNotice.value = item
   try {
     if (!item.isRead) await notifications.markRead(item.id)
     if (item.type === 'MESSAGE_REMINDER' && item.sourceId) {
@@ -150,6 +157,7 @@ async function markAllNotificationsRead() {
 </script>
 
 <style scoped>
+.channel-notice-content { white-space: pre-wrap; overflow-wrap: anywhere; }
 .inbox-page {
   flex: 1;
   min-height: 0;

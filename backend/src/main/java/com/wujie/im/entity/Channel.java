@@ -1,6 +1,7 @@
 package com.wujie.im.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -23,6 +24,19 @@ public class Channel {
     private LocalDateTime updateTime;
     @TableLogic
     private Integer deleted;
+    @JsonIgnore
+    private String moderationState;
+    @JsonIgnore
+    private Long moderationVersion;
+
+    public String effectiveStatus() {
+        if (Integer.valueOf(1).equals(deleted)) return "DISSOLVED";
+        return "SUSPENDED".equals(moderationState) ? "SUSPENDED" : "ACTIVE";
+    }
+
+    public long version() {
+        return moderationVersion == null ? 0L : moderationVersion;
+    }
     @TableField(exist = false)
     private Integer memberCount;
 }

@@ -16,7 +16,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -36,6 +40,8 @@ public class MessageService {
     private WsHandler wsHandler;
     @Autowired
     private ConversationService conversationService;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
     @Autowired
     private GroupService groupService;
     @Autowired
@@ -63,45 +69,46 @@ public class MessageService {
     @Autowired private com.wujie.im.service.growth.GrowthSettings growthSettings;
     @Autowired private com.wujie.im.service.growth.GrowthOutbox growthOutbox;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType) {
         return sendMessage(senderId, conversationId, content, contentType, null, null);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType, String metaStr) {
         return sendMessage(senderId, conversationId, content, contentType, metaStr, null);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType, String metaStr, Long replyId) {
         return sendMessage(senderId, conversationId, content, contentType, metaStr, replyId, List.of());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
                                String metaStr, Long replyId, List<Long> attachmentIds) {
         return sendMessage(senderId, conversationId, content, contentType, metaStr, replyId, attachmentIds, null);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
                                String metaStr, Long replyId, List<Long> attachmentIds, Long stickerItemId) {
         return sendMessage(senderId, conversationId, content, contentType, metaStr, replyId, attachmentIds, stickerItemId, null);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
                                String metaStr, Long replyId, List<Long> attachmentIds, Long stickerItemId, String stream) {
         return sendMessage(senderId, conversationId, content, contentType, metaStr, replyId, attachmentIds, stickerItemId, stream, false);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     Message sendMessage(Long senderId, Long conversationId, String content, String contentType,
                         String metaStr, Long replyId, List<Long> attachmentIds, Long stickerItemId, String stream, boolean systemBroadcast) {
         if ("STICKER".equals(contentType) != (stickerItemId != null) || stickerItemId != null && !attachmentIds.isEmpty()) {
             throw BusinessException.badRequest("贴纸消息参数无效");
         }
+        conversationService.lockChannelConversation(senderId, conversationId, true);
         conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, conversationId).eq(Conversation::getUserId, senderId).last("FOR UPDATE"));
         Conversation target = conversationService.requireAccess(senderId, conversationId);
@@ -258,14 +265,15 @@ public class MessageService {
     }
 
     /** 频道系统广播：以频道主身份落库并推送，绕过「仅 ADMIN 可广播」校验，仅供频道成员变动等系统事件使用。 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Message sendChannelSystemBroadcast(Long channelId, String content) {
-        var channel = channelService.requireChannel(channelId);
-        var ownerConv = channelService.getOrCreateChannelConversation(channel.getOwnerId(), channelId);
+        var channel = channelService.lockActive(channelId);
+        var ownerConv = channelService.getOrCreateChannelConversationLocked(channel.getOwnerId(), channelId);
         return sendMessage(channel.getOwnerId(), ownerConv.getId(), content, "SYSTEM", null, null, List.of(), null,
                 Constants.STREAM_BROADCAST, true);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Message editBroadcastMessage(Long operatorId, Long messageId, String content) {
         if (content == null || content.isBlank()) throw BusinessException.badRequest("内容不能为空");
         Message msg = messageMapper.selectById(messageId);
@@ -276,6 +284,7 @@ public class MessageService {
                 || !Constants.STREAM_BROADCAST.equals(msg.getStream())) {
             throw BusinessException.badRequest("仅频道广播消息支持编辑");
         }
+        channelService.lockAvailable(source.getTypeId());
         channelService.requireChannelAdmin(source.getTypeId(), operatorId);
         content = sensitiveWordFilter.filter(content);
         msg.setContent(content);
@@ -361,25 +370,43 @@ public class MessageService {
                 }
             }
         } else if (Constants.CONV_CHANNEL.equals(conv.getType())) {
-            if (msg.getReplyId() != null) fillReplyContent(List.of(msg), 0);
-            for (com.wujie.im.entity.ChannelMember m : channelService.getMembers(conv.getTypeId())) {
-                Conversation memberConv = channelService.getOrCreateChannelConversation(m.getUserId(), conv.getTypeId());
-                if (memberConv == null) continue;
-                Message pushMsg = createPushMessage(msg, memberConv.getId(), senderName);
-                if (Constants.STREAM_BROADCAST.equals(msg.getStream()) && !m.getUserId().equals(excludeUserId)) {
-                    // 广播流计入会话未读；讨论流只推送 WS 事件，未读由 countDiscussionUnread 聚合
-                    receiveMessage(memberConv, pushMsg);
-                } else {
-                    pushVisibleMessage(memberConv, pushMsg);
+            deliverChannelMessage(conv.getTypeId(), msg, senderName, excludeUserId);
+        }
+    }
+
+    private record ChannelDelivery(Conversation conversation, Message message) {}
+
+    private void deliverChannelMessage(Long channelId, Message message, String senderName, Long senderId) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        List<ChannelDelivery> deliveries;
+        try {
+            deliveries = transaction.execute(status -> {
+                channelService.lockAvailable(channelId);
+                if (message.getReplyId() != null) fillReplyContent(List.of(message), 0);
+                List<ChannelDelivery> pending = new ArrayList<>();
+                for (ChannelMember member : channelService.getMembers(channelId)) {
+                    Conversation target = channelService.getOrCreateChannelConversationLocked(member.getUserId(), channelId);
+                    Message payload = createPushMessage(message, target.getId(), senderName);
+                    if (Constants.STREAM_BROADCAST.equals(message.getStream()) && !member.getUserId().equals(senderId)
+                            && conversationMapper.recordIncomingMessage(target.getId(), payload.getId(),
+                               extractPreviewContent(payload.getContent()), payload.getCreateTime()) == 0) continue;
+                    pending.add(new ChannelDelivery(target, payload));
                 }
-            }
-            if (growthEnabled()) return;
-            for (com.wujie.im.entity.ChannelMember m : channelService.getMembers(conv.getTypeId())) {
-                if (m.getUserId().equals(excludeUserId)) continue;
-                User memberUser = userMapper.selectById(m.getUserId());
-                if (memberUser != null && "ROBOT".equals(memberUser.getRole()) && !hasStickerContent(msg)) {
-                    boolean isMentioned = isUserMentioned(msg, m.getUserId());
-                    robotMessageHandler.handleChannelDiscussion(m.getUserId(), conv.getTypeId(), excludeUserId, msg.getContent(), isMentioned);
+                return pending;
+            });
+        } catch (BusinessException e) {
+            if (ChannelService.isGovernanceDenial(e)) return;
+            throw e;
+        }
+        for (ChannelDelivery delivery : Objects.requireNonNull(deliveries)) {
+            Long userId = delivery.conversation().getUserId();
+            if (channelService.getMemberRole(channelId, userId) == null) continue;
+            pushVisibleMessage(delivery.conversation(), delivery.message());
+            if (!growthEnabled() && !userId.equals(senderId) && !hasStickerContent(message)) {
+                User user = userMapper.selectById(userId);
+                if (user != null && "ROBOT".equals(user.getRole()) && !"AI".equals(message.getContentType())) {
+                    robotMessageHandler.handleChannelDiscussion(userId, channelId, senderId, message.getContent(), isUserMentioned(message, userId));
                 }
             }
         }
@@ -577,14 +604,15 @@ public class MessageService {
         return messageMapper.selectGroupReadWatermarks(conv.getTypeId());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void markAsRead(Long userId, Long conversationId, Long messageId) {
         markAsRead(userId, conversationId, messageId, null);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void markAsRead(Long userId, Long conversationId, Long messageId, String stream) {
         // Serialize read cursor updates for the same user's conversation.
+        conversationService.lockChannelConversation(userId, conversationId, false);
         conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, conversationId).eq(Conversation::getUserId, userId).last("FOR UPDATE"));
         Conversation target = conversationService.requireAccess(userId, conversationId);
@@ -635,11 +663,13 @@ public class MessageService {
         }
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void recallMessage(Long userId, Long messageId) {
         Message msg = messageMapper.selectById(messageId);
         if (msg == null) throw new RuntimeException("消息不存在");
 
         Conversation conv = conversationMapper.selectById(msg.getConversationId());
+        if (conv != null && Constants.CONV_CHANNEL.equals(conv.getType())) channelService.lockAvailable(conv.getTypeId());
         boolean canRecall = false;
         if (conv != null && Constants.CONV_CHANNEL.equals(conv.getType()) && Constants.STREAM_BROADCAST.equals(msg.getStream())) {
             channelService.requireChannelAdmin(conv.getTypeId(), userId);

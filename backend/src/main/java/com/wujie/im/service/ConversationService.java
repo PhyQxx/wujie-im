@@ -74,6 +74,17 @@ public class ConversationService {
         channelService.requireChannelAdmin(conversation.getTypeId(), userId);
     }
 
+    public void lockChannelConversation(Long userId, Long conversationId, boolean active) {
+        Conversation conversation = conversationMapper.selectById(conversationId);
+        if (conversation == null || !"CHANNEL".equals(conversation.getType())) return;
+        if (!java.util.Objects.equals(userId, conversation.getUserId())) {
+            throw com.wujie.im.exception.BusinessException.forbidden("无权访问该会话");
+        }
+        var channel = channelService.lockAvailable(conversation.getTypeId());
+        channelService.requireChannelMember(channel.getId(), userId);
+        if (active) ChannelService.requireActive(channel);
+    }
+
     public Conversation findSingleConversation(Long userId, Long otherUserId) {
         List<Conversation> list = conversationMapper.selectList(
                 new LambdaQueryWrapper<Conversation>()
@@ -115,6 +126,7 @@ public class ConversationService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Conversation changeVisibility(Long userId, Long id, Visibility visibility) {
+        lockChannelConversation(userId, id, false);
         Conversation conversation = conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, id).eq(Conversation::getUserId, userId).last("FOR UPDATE"));
         if (conversation == null) throw com.wujie.im.exception.BusinessException.forbidden("无权操作该会话");

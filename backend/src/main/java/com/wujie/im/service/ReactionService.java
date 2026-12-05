@@ -62,16 +62,17 @@ public class ReactionService {
         if (source == null || !Constants.CONV_CHANNEL.equals(source.getType())) {
             throw BusinessException.badRequest("仅频道消息支持表情回应");
         }
-        ChannelMember member = channelService.getMemberRole(source.getTypeId(), userId);
-        if (member == null) throw BusinessException.forbidden("不是频道成员");
+        channelService.requireChannelMember(source.getTypeId(), userId);
         return msg;
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Map<String, Object> toggleReaction(Long userId, Long messageId, String emoji) {
         if (!isValidEmoji(emoji)) throw BusinessException.badRequest("不支持的表情");
         Message msg = requireChannelMessage(userId, messageId);
         Conversation source = conversationMapper.selectById(msg.getConversationId());
+        channelService.lockAvailable(source.getTypeId());
+        channelService.requireChannelMember(source.getTypeId(), userId);
         MessageReaction existing = messageReactionMapper.selectOne(new LambdaQueryWrapper<MessageReaction>()
                 .eq(MessageReaction::getMessageId, messageId)
                 .eq(MessageReaction::getUserId, userId)

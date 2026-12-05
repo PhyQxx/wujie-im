@@ -18,6 +18,7 @@
         </button>
       </div>
     </div>
+    <div v-if="channel.status === 'SUSPENDED'" class="channel-paused" role="status">频道已暂停，仍可查看历史消息。</div>
     <div v-if="channel.announcement" class="announcement-bar">
       <span class="announcement-label">公告</span>
       <span class="announcement-text">{{ channel.announcement }}</span>
@@ -86,6 +87,7 @@ function fillSenderName(m: Message) {
 </script>
 
 <style scoped>
+.channel-paused { margin: 10px 16px 0; padding: 8px 12px; border-radius: 8px; color: var(--el-color-warning-dark-2); background: var(--el-color-warning-light-9); }
 .channel-view { display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--surface-1, #fff); }
 .channel-header {
   height: 56px; padding: 0 16px; border-bottom: 1px solid var(--border, #E5E7EB);

@@ -20,7 +20,9 @@ public interface MessageMapper extends BaseMapper<Message> {
           OR (source.user_id = target.type_id AND source.type_id = target.user_id))))
         WHERE m.deleted = 0 AND m.recall = 0 AND m.id &gt; target.history_cleared_through
         AND (target.type != 'GROUP' OR EXISTS (SELECT 1 FROM group_member gm WHERE gm.group_id = target.type_id AND gm.user_id = #{userId} AND gm.deleted = 0))
-        AND (target.type != 'CHANNEL' OR EXISTS (SELECT 1 FROM channel_member cm WHERE cm.channel_id = target.type_id AND cm.user_id = #{userId} AND cm.deleted = 0))
+        AND (target.type != 'CHANNEL' OR EXISTS (SELECT 1 FROM channel_member cm JOIN channel ch
+          ON ch.id = cm.channel_id AND ch.deleted = 0
+          WHERE cm.channel_id = target.type_id AND cm.user_id = #{userId} AND cm.deleted = 0))
         <if test="keyword != null and keyword != ''">AND m.content LIKE CONCAT('%', #{keyword}, '%')</if>
         <if test="senderId != null">AND m.sender_id = #{senderId}</if>
         <if test="contentType != null and contentType != ''">AND m.content_type = #{contentType}</if>

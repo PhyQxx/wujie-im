@@ -11,8 +11,8 @@
       </template>
       <template v-else>
         <div class="join-error-icon">🔗</div>
-        <h2>邀请链接无效</h2>
-        <p class="join-desc">链接可能已失效或被重置，请联系频道主获取新链接</p>
+        <h2>{{ paused ? '频道已暂停' : '邀请链接无效' }}</h2>
+        <p class="join-desc">{{ paused ? '频道恢复后可使用有效链接加入。' : '链接可能已失效或被重置，请联系频道主获取新链接。' }}</p>
         <el-button @click="$router.push('/channels')">返回频道</el-button>
       </template>
     </div>
@@ -40,6 +40,7 @@ const channelStore = useChannelStore()
 const channel = ref<InvitePreview>()
 const loading = ref(true)
 const joining = ref(false)
+const paused = ref(false)
 
 onMounted(async () => {
   const code = String(route.params.code || '')
@@ -49,7 +50,8 @@ onMounted(async () => {
   }
   try {
     channel.value = await channelStore.fetchInviteInfo(code)
-  } catch {
+  } catch (error: any) {
+    paused.value = error?.data?.reason === 'CHANNEL_SUSPENDED'
     channel.value = undefined
   } finally {
     loading.value = false
@@ -64,7 +66,12 @@ async function join() {
     await channelStore.joinByInviteCode(code)
     ElMessage.success(`已加入「${channel.value?.name || '频道'}」`)
     void router.push('/channels')
-  } catch { /* 请求层提示 */ } finally {
+  } catch (error: any) {
+    if (['CHANNEL_SUSPENDED', 'CHANNEL_UNAVAILABLE', 'CHANNEL_INVITE_UNAVAILABLE'].includes(error?.data?.reason)) {
+      paused.value = error.data.reason === 'CHANNEL_SUSPENDED'
+      channel.value = undefined
+    }
+  } finally {
     joining.value = false
   }
 }

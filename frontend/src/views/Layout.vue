@@ -152,6 +152,7 @@ const resyncUnread = () => {
   refreshNotifications()
   void announcementStore.fetchUnread().catch(() => {})
 }
+const resyncAfterAuth = (data: { code?: number }) => { if (data?.code === 200) resyncUnread() }
 function handleVisibilityChange() {
   if (document.visibilityState === 'visible') resyncUnread()
 }
@@ -177,6 +178,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', searchShortcut)
   wsClient.off('message_reminder', handleReminder)
   wsClient.off('notification', refreshNotifications)
+  wsClient.off('auth', resyncAfterAuth)
   window.removeEventListener('focus', refreshNotifications)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('online', resyncUnread)
@@ -203,6 +205,7 @@ onMounted(async () => {
   void channelStore.fetchChannels().catch(() => {})
   wsClient.on('message_reminder', handleReminder)
   wsClient.on('notification', refreshNotifications)
+  wsClient.on('auth', resyncAfterAuth)
   window.addEventListener('focus', refreshNotifications)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   window.addEventListener('online', resyncUnread)

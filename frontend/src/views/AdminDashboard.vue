@@ -337,6 +337,7 @@
           <AdminAiConfig v-if="activeTab === 'ai'" :configs="aiConfigs" :loading="listLoading.ai" @refresh="loadAiConfigs" />
           <AiUsage v-if="activeTab === 'ai-usage'" />
           <AdminRegistrations v-if="activeTab === 'registrations'" />
+          <AdminChannels v-if="activeTab === 'channels'" />
           <AdminAudit v-if="activeTab === 'audit'" />
 
           <!-- 系统配置 -->
@@ -430,6 +431,7 @@
 import StickerModeration from '@/views/StickerModeration.vue'
 import { useStickerStore } from '@/stores/sticker'
 import AdminAudit from '@/components/AdminAudit.vue'
+import AdminChannels from '@/components/AdminChannels.vue'
 import AiUsage from '@/components/AiUsage.vue'
 import AdminRegistrations from '@/components/AdminRegistrations.vue'
 import { growthApi } from '@/api/growth'

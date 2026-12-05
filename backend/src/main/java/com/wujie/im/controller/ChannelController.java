@@ -65,7 +65,8 @@ public class ChannelController {
     @GetMapping("/invite/{code}")
     public Result<Map<String, Object>> invitePreview(@PathVariable String code) {
         Channel channel = channelService.findByInviteCode(code);
-        if (channel == null) return Result.error("邀请链接无效");
+        if (channel == null) throw ChannelService.invalidInvite();
+        ChannelService.requireActive(channel);
         Map<String, Object> item = new HashMap<>();
         item.put("id", channel.getId());
         item.put("name", channel.getName());

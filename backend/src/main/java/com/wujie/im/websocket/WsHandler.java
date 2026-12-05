@@ -101,8 +101,12 @@ public class WsHandler implements WebSocketHandler {
                 break;
         }
         } catch (com.wujie.im.exception.BusinessException e) {
+            var error = new java.util.HashMap<String, Object>();
+            error.put("code", e.getCode());
+            error.put("msg", e.getMessage());
+            if (e.getReason() != null) error.put("reason", e.getReason());
             session.sendMessage(new TextMessage(JSONUtil.toJsonStr(Map.of(
-                    "type", "error", "data", Map.of("code", e.getCode(), "msg", e.getMessage())))));
+                    "type", "error", "data", error))));
         }
     }
 

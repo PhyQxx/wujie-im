@@ -40,6 +40,7 @@ const router = createRouter({
         { path: '/admin/users', name: 'AdminUsers', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'users', requiresAdmin: true } },
         { path: '/admin/content', name: 'AdminContent', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'content', requiresAdmin: true } },
         { path: '/admin/groups', name: 'AdminGroups', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'groups', requiresAdmin: true } },
+        { path: '/admin/channels', name: 'AdminChannels', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'channels', requiresAdmin: true } },
         { path: '/admin/robots', name: 'AdminRobots', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'robots', requiresAdmin: true } },
         { path: '/admin/ai', name: 'AdminAI', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'ai', requiresAdmin: true } },
         { path: '/admin/ai-usage', name: 'AdminAiUsage', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'ai-usage', requiresAdmin: true } },

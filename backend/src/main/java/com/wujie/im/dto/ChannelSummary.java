@@ -18,4 +18,6 @@ public class ChannelSummary {
     private Integer memberCount;
     private Integer unreadCount;
     private Integer discussionUnread;
+    private String status;
+    private String moderationVersion;
 }

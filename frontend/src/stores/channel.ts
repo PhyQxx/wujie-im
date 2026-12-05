@@ -38,6 +38,8 @@ export const useChannelStore = defineStore('channel', () => {
     wsClient.on('message_recalled', (data: any) => onRecalled(data))
     wsClient.on('channel_update', (data: any) => onChannelUpdate(data))
     wsClient.on('channel_member_update', (data: any) => onMemberUpdate(data))
+    wsClient.on('channel_moderation_update', onModerationUpdate)
+    wsClient.on('error', refreshAfterGovernanceError)
   }
 
   async function fetchChannels() {
@@ -46,7 +48,16 @@ export const useChannelStore = defineStore('channel', () => {
     loading.value = true
     try {
       const res = await request.get('/channel/list')
-      if (version === fetchVersion && account === localStorage.getItem('userId')) channels.value = res.data || []
+      if (version === fetchVersion && account === localStorage.getItem('userId')) {
+        const rows = (res.data || []) as ChannelSummary[]
+        const visibleIds = new Set(rows.map(row => row.id))
+        for (const row of channels.value) if (!visibleIds.has(row.id)) clearMessages(row.id)
+        if (currentChannelId.value !== null && !visibleIds.has(currentChannelId.value)) {
+          currentChannelId.value = null
+          members.value = []
+        }
+        channels.value = rows
+      }
     } finally {
       if (version === fetchVersion) loading.value = false
     }
@@ -69,7 +80,7 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   async function fetchInviteInfo(code: string) {
-    const res = await request.get(`/channel/invite/${code}`)
+    const res = await request.get(`/channel/invite/${code}`, { silent: true })
     return res.data
   }
 
@@ -245,6 +256,32 @@ export const useChannelStore = defineStore('channel', () => {
     if (currentChannelId.value === channelId) void fetchMembers(channelId).catch(() => {})
   }
 
+  function onModerationUpdate(data: { channelId: string; status: ChannelSummary['status']; version: string }) {
+    const id = Number(data?.channelId)
+    const version = data?.version
+    if (!id || typeof version !== 'string' || !/^\d+$/.test(version)) return
+    if (data.status === 'DISSOLVED') {
+      forgetChannel(id)
+      return
+    }
+    if (data.status !== 'ACTIVE' && data.status !== 'SUSPENDED') return
+    const channel = channels.value.find(row => row.id === id)
+    if (channel) {
+      const old = channel.moderationVersion || '0'
+      if (version.length < old.length || (version.length === old.length && version <= old)) return
+      channel.status = data.status
+      channel.moderationVersion = version
+    }
+    void fetchChannels().catch(() => {})
+  }
+
+  function refreshAfterGovernanceError(error: { reason?: string; data?: { reason?: string } } | undefined) {
+    const reason = error?.data?.reason || error?.reason
+    if (reason === 'CHANNEL_SUSPENDED' || reason === 'CHANNEL_UNAVAILABLE') {
+      void fetchChannels().catch(() => {})
+    }
+  }
+
   function clearUnread(channelId: number) {
     const ch = channels.value.find(c => c.id === channelId)
     if (ch?.unreadCount) {
@@ -280,7 +317,7 @@ export const useChannelStore = defineStore('channel', () => {
     fetchMembers, updateChannel, updateAnnouncement, leaveChannel, removeMember, setAdmin, transferOwnership,
     dissolveChannel, regenerateInviteCode, addRobot, fetchJoinRequests, handleJoinRequest,
     setCurrent, onBroadcastMessage, onDiscussionMessage, onEdited, onReactionUpdate, onRecalled, onChannelUpdate,
-    onMemberUpdate, clearUnread, clearDiscussionUnread, clearMessages, toggleReaction, editBroadcastMessage,
+    onMemberUpdate, onModerationUpdate, refreshAfterGovernanceError, clearUnread, clearDiscussionUnread, clearMessages, toggleReaction, editBroadcastMessage,
     refreshMemberCount
   }
 })

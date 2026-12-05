@@ -87,7 +87,7 @@ public class DesktopWorkflowService {
                 (stmt, id) -> { stmt.setBoolean(1, handled); stmt.setLong(2, user); stmt.setLong(3, id); });
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public List<String> forward(long user, long sourceId, long targetId, List<Long> ids, String mode, String requestId) {
         validRequest(requestId);
         if (ids == null || ids.isEmpty() || ids.size() > 30 || new HashSet<>(ids).size() != ids.size()
@@ -95,6 +95,11 @@ public class DesktopWorkflowService {
             throw BusinessException.badRequest("请选择 1 到 30 条消息及转发方式");
         }
         Conversation target = conversations.requireAccess(user, targetId);
+        Conversation source = conversations.requireAccess(user, sourceId);
+        var channelConversations = java.util.stream.Stream.of(source, target)
+                .filter(row -> "CHANNEL".equals(row.getType()))
+                .sorted(Comparator.comparing(Conversation::getTypeId)).toList();
+        channelConversations.forEach(row -> conversations.lockChannelConversation(user, row.getId(), row.getId() == targetId));
         // Serialize all writes for this target, including retries.
         db.queryForList("SELECT id FROM conversation WHERE id=? FOR UPDATE", Long.class, target.getId());
         String prefix = "forward-" + requestId + "-";
@@ -107,7 +112,6 @@ public class DesktopWorkflowService {
                 """, String.class, targetId, user, prefix + i));
         }
         if (existing.size() == expected) return existing;
-        Conversation source = conversations.requireAccess(user, sourceId);
         List<Message> sorted = ids.stream().map(id -> requireActive(source, id)).sorted(Comparator.comparing(Message::getId)).toList();
         List<Map<String, Object>> snapshots = new ArrayList<>();
         var stickerReferences = new HashMap<Long, com.wujie.im.service.sticker.StickerMessages.Reference>();
