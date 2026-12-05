@@ -3,7 +3,7 @@ server:
 
 spring:
   flyway:
-    enabled: ${DB_MIGRATIONS_ENABLED:false}
+    enabled: ${DB_MIGRATIONS_ENABLED:true}
     baseline-on-migrate: ${DB_BASELINE_ON_MIGRATE:false}
     baseline-version: 0
     clean-disabled: true

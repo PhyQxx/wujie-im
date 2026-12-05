@@ -166,11 +166,11 @@ MIT
 
 迁移文件位于 `backend/src/main/resources/db/migration`，Java 增量迁移位于 `backend/src/main/java/db/migration`。新增 V1 初始化当前实体对应的表，V2 补齐 SSO 字段与查询索引。已有表不重建，重复迁移由 Flyway 历史表管理；禁止 clean。
 
-- 新数据库：设置 `DB_MIGRATIONS_ENABLED=true` 后启动。
-- 已有数据库首次接入：先备份并确认 MYSQL_URL，再设置 `DB_MIGRATIONS_ENABLED=true`、`DB_BASELINE_ON_MIGRATE=true`。基线版本为 0，执行非破坏性建表与增量迁移；成功后关闭 baseline-on-migrate。
-- 默认不开启迁移，避免更新代码后直接更改未核对的业务库。不要修改已执行的迁移文件，后续变更新增版本。
+- 应用默认在启动时执行 Flyway 迁移。新数据库会初始化，已有 Flyway 历史的数据库会应用待执行迁移。
+- 已有数据库首次接入 Flyway 时，先核对 `MYSQL_URL` 和备份，再设置 `DB_BASELINE_ON_MIGRATE=true`。基线版本为 0，迁移成功后关闭该选项。
+- 由部署流程独立迁移的环境可设置 `DB_MIGRATIONS_ENABLED=false` 或 `SPRING_FLYWAY_ENABLED=false` 停用应用启动迁移。后续结构变更用新的迁移版本记录。
 - 上线会话关闭与删除功能前，使用 Flyway 将目标数据库迁移到 V4。
-- 频道后台管理要求目标库已应用 V9。已有 Flyway 历史且停在 V8 的数据库，确认连接地址并完成备份后，可为一次启动显式传入 `--spring.flyway.enabled=true --spring.flyway.target=9`。IDE 中把这两个参数填到程序参数，部署前核对启动日志中的 V9 成功记录。使用独立的迁移流程时，先应用 V9 再启动新版后端。
+- 频道后台管理要求目标库已应用 V9。已有 Flyway 历史且停在 V8 的数据库，确认连接地址并完成备份后，默认随新版后端启动升级到 V9。使用独立迁移流程时，先应用 V9，再启动新版后端。
 - 已有数据若存在重复 SSO 标识，唯一索引会拒绝创建，需要先人工核对重复数据，不会自动删除或合并账号。
 
 隔离 SQL 验证：`python3 backend/scripts/verify_message_sql.py`，需要 Docker 与 MySQL 8 镜像。迁移集成测试通过 `WUJIE_TEST_MYSQL_URL` 指向本机临时 `wujie_verify` 数据库启用；测试会改动这个临时库，不可指向业务库。
