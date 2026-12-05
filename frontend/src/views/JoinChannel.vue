@@ -3,7 +3,7 @@
     <div class="join-card">
       <div v-if="loading" class="join-loading"><span class="loading-spinner"></span></div>
       <template v-else-if="channel">
-        <div class="join-avatar">{{ (channel.name || '频')[0] }}</div>
+        <div class="join-avatar"><AvatarImage :src="channel.avatar">{{ (channel.name || '频')[0] }}</AvatarImage></div>
         <h2>{{ channel.name }}</h2>
         <p class="join-desc">{{ channel.description || '暂无简介' }}</p>
         <p class="join-meta">{{ channel.memberCount }} 名成员 · {{ channel.type === 'PRIVATE' ? '私密频道' : '公开频道' }}</p>
@@ -20,6 +20,7 @@
 </template>
 
 <script setup lang="ts">
+import AvatarImage from '@/components/AvatarImage.vue'
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

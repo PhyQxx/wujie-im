@@ -3,6 +3,10 @@
     <section v-if="isOwner" class="settings-section">
       <h4>频道资料</h4>
       <el-form label-width="80px" label-position="left">
+        <el-form-item label="频道头像">
+          <el-avatar :size="44" :src="channel.avatar">{{ channel.name[0] }}</el-avatar>
+          <AvatarUpload class="avatar-upload" :key="channel.id" :target-id="channel.id" :save="saveAvatar" />
+        </el-form-item>
         <el-form-item label="名称">
           <el-input v-model="profileForm.name" maxlength="30" />
         </el-form-item>
@@ -82,6 +86,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import AvatarUpload from './AvatarUpload.vue'
 import { useChannelStore } from '@/stores/channel'
 import { useRobotStore } from '@/stores/robot'
 import type { ChannelMember, Robot } from '@/types'
@@ -133,6 +138,10 @@ function loadRobots() {
 }
 
 watch(() => channelStore.members, loadRobots, { deep: true })
+
+function saveAvatar(id: number, avatar: string) {
+  return channelStore.updateChannelAvatar(id, avatar)
+}
 
 async function saveProfile() {
   if (!channel.value) return
@@ -250,6 +259,10 @@ async function dissolve() {
 </script>
 
 <style scoped>
+.avatar-upload {
+  margin-left: 12px;
+}
+
 .settings-panel { display: flex; flex-direction: column; gap: 18px; }
 .settings-section { border: 1px solid var(--border, #E5E7EB); border-radius: 12px; padding: 14px 16px; }
 .settings-section h4 { margin: 0 0 10px; font-size: 13px; color: var(--text-primary, #111827); }

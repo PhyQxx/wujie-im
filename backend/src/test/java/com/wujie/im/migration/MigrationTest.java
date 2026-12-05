@@ -35,8 +35,8 @@ class MigrationTest {
   dbTemplate.update("INSERT INTO notification(user_id,type,source_id) VALUES (1,'STICKER',1), (1,'STICKER',1)");
   var schema = new ChannelSchemaValidation(dbTemplate);
   assertTrue(assertThrows(IllegalStateException.class,schema::afterPropertiesSet).getMessage().contains("V9"));
-  var flyway=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load();
-  assertEquals(1,flyway.migrate().migrationsExecuted);
+  var v9=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").target("9").load();
+  assertEquals(1,v9.migrate().migrationsExecuted);
   assertDoesNotThrow(schema::afterPropertiesSet);
   assertEquals(1,dbTemplate.queryForObject("""
       SELECT COUNT(*) FROM channel WHERE id=1 AND deleted=0 AND moderation_state='ACTIVE' AND moderation_version=0
@@ -44,6 +44,12 @@ class MigrationTest {
   assertEquals(1,dbTemplate.queryForObject("SELECT COUNT(*) FROM channel WHERE id=2 AND deleted=1",Integer.class));
   assertEquals(2,dbTemplate.queryForObject("SELECT COUNT(*) FROM notification WHERE source_id=1 AND channel_admin_action_id IS NULL",Integer.class));
   assertEquals(0,dbTemplate.queryForObject("SELECT COUNT(*) FROM sticker_pack",Integer.class));
+  dbTemplate.update("UPDATE channel SET avatar=? WHERE id=1", "https://example.invalid/existing.png");
+  var flyway=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load();
+  assertEquals(1,flyway.migrate().migrationsExecuted);
+  assertEquals(0,dbTemplate.queryForObject("SELECT COUNT(*) FROM avatar_image",Integer.class));
+  assertEquals("https://example.invalid/existing.png",
+      dbTemplate.queryForObject("SELECT avatar FROM channel WHERE id=1",String.class));
   assertEquals(0,flyway.migrate().migrationsExecuted);
   var attachments=new DesktopAttachmentService(dbTemplate,new ObjectMapper(),null,null,"unused", 1024);
   var tx=new TransactionTemplate(new DataSourceTransactionManager(dataSource));

@@ -72,7 +72,7 @@
       <!-- 用户头像 -->
       <div class="sidebar-footer">
         <div class="user-avatar" @click="$router.push('/settings')">
-          {{ (userStore.currentUser?.nickname || userStore.currentUser?.username)?.[0] || '用' }}
+          <AvatarImage :src="userStore.currentUser?.avatar">{{ (userStore.currentUser?.nickname || userStore.currentUser?.username)?.[0] || '用' }}</AvatarImage>
         </div>
       </div>
     </div>
@@ -104,6 +104,7 @@
 </template>
 
 <script setup lang="ts">
+import AvatarImage from '@/components/AvatarImage.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Bell, Search as SearchIcon } from '@element-plus/icons-vue'
 import { adminSections, getAdminSection } from '@/router/adminSections'

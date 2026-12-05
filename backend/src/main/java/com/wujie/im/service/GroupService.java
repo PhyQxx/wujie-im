@@ -2,6 +2,7 @@ package com.wujie.im.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wujie.im.entity.*;
+import com.wujie.im.exception.BusinessException;
 import com.wujie.im.mapper.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -185,17 +186,18 @@ public class GroupService {
 
     @Transactional
     public void updateGroup(Long groupId, String name, String avatar, String announcement, Integer needAudit, Long operatorId) {
-        GroupInfo group = groupInfoMapper.selectById(groupId);
-        if (group == null) throw new RuntimeException("群不存在");
+        if (groupInfoMapper.selectById(groupId) == null) throw BusinessException.notFound("群不存在");
         GroupMember member = getMemberRole(groupId, operatorId);
         if (member == null || (!"OWNER".equals(member.getRole()) && !"ADMIN".equals(member.getRole()))) {
-            throw new RuntimeException("无权限操作");
+            throw BusinessException.forbidden("无权限操作");
         }
-        if (name != null) group.setName(name);
-        if (avatar != null) group.setAvatar(avatar);
-        if (announcement != null) group.setAnnouncement(announcement);
-        if (needAudit != null) group.setNeedAudit(needAudit);
-        groupInfoMapper.updateById(group);
+        GroupInfo changes = new GroupInfo();
+        changes.setId(groupId);
+        changes.setName(name);
+        changes.setAvatar(avatar);
+        changes.setAnnouncement(announcement);
+        changes.setNeedAudit(needAudit);
+        groupInfoMapper.updateById(changes);
     }
 
     @Transactional

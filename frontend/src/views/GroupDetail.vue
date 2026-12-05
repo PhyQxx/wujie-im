@@ -22,7 +22,7 @@
           class="member-item"
         >
           <div class="member-avatar" :style="{ background: getAvatarBg(m) }">
-            {{ (m.user?.nickname || m.user?.username)?.[0] || '?' }}
+            <AvatarImage :src="m.user?.avatar">{{ (m.user?.nickname || m.user?.username)?.[0] || '?' }}</AvatarImage>
           </div>
           <div class="member-info">
             <div class="member-name">
@@ -83,6 +83,13 @@
       </div>
       <div v-else-if="infoTab === 'info'" class="info-content">
         <div class="info-section">
+          <div v-if="group" class="info-item">
+            <span class="info-label">群头像</span>
+            <div class="info-avatar">
+              <el-avatar :size="44" :src="group.avatar">{{ group.name[0] }}</el-avatar>
+              <AvatarUpload v-if="canManage" :key="group.id" :target-id="group.id" :save="saveAvatar" />
+            </div>
+          </div>
           <div class="info-item">
             <span class="info-label">群公告</span>
             <span class="info-value announcement">{{ group?.announcement || '暂无公告' }}</span>
@@ -140,7 +147,7 @@
         <div class="member-manage-list">
           <div v-for="m in members" :key="m.userId" class="member-manage-item">
             <div class="member-avatar small" :style="{ background: getAvatarBg(m) }">
-              {{ (m.user?.nickname || m.user?.username)?.[0] || '?' }}
+              <AvatarImage :src="m.user?.avatar">{{ (m.user?.nickname || m.user?.username)?.[0] || '?' }}</AvatarImage>
             </div>
             <div class="member-info">
               <div class="member-name">
@@ -192,11 +199,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGroupStore } from '@/stores/group'
 import { useUserStore } from '@/stores/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import AvatarImage from '@/components/AvatarImage.vue'
+import AvatarUpload from '@/components/AvatarUpload.vue'
 import request from '@/utils/request'
 import type { GroupMember } from '@/types'
 
@@ -217,7 +226,7 @@ const inviteUrl = ref('')
 const newOwnerId = ref<number | null>(null)
 
 const groupId = computed(() => Number(route.params.id))
-const members = computed(() => groupStore.members)
+const members = computed(() => groupStore.membersGroupId === groupId.value ? groupStore.members : [])
 const group = computed(() => groupStore.groups.find(g => g.id === groupId.value))
 
 const currentUserId = computed(() => userStore.currentUser?.id)
@@ -235,17 +244,24 @@ const filteredMembers = computed(() => {
   )
 })
 
-onMounted(async () => {
-  await groupStore.fetchGroups()
-  await groupStore.fetchMembers(groupId.value)
-  if (canManage.value) {
-    loadJoinRequests()
-  }
-})
+watch(groupId, id => {
+  joinRequests.value = []
+  void groupStore.fetchGroups().catch(() => {})
+  void groupStore.fetchMembers(id).catch(() => {})
+}, { immediate: true })
+
+watch([groupId, canManage], ([, allowed]) => {
+  if (allowed) void loadJoinRequests().catch(() => {})
+}, { immediate: true })
+
+function saveAvatar(id: number, avatar: string) {
+  return groupStore.updateGroup(id, { avatar })
+}
 
 async function loadJoinRequests() {
-  const res = await groupStore.getJoinRequests(groupId.value)
-  joinRequests.value = res.data || []
+  const id = groupId.value
+  const res = await groupStore.getJoinRequests(id)
+  if (id === groupId.value) joinRequests.value = res.data || []
 }
 
 async function handleJoinRequest(requestId: number, action: 'agree' | 'reject') {
@@ -397,6 +413,12 @@ async function handleRemoveMember(m: GroupMember) {
 </script>
 
 <style scoped>
+.info-avatar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .group-detail {
   display: flex;
   flex: 1;

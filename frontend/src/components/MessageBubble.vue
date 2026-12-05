@@ -12,7 +12,9 @@
     <el-dialog v-if="previewUrl" v-model="previewOpen" title="图片预览" width="min(800px, 94vw)" append-to-body @closed="closePreview">
       <img :src="previewUrl" alt="聊天图片" class="managed-preview" />
     </el-dialog>
-    <div class="msg-avatar" :style="avatarStyle">{{ avatarText }}</div>
+    <div class="msg-avatar" :style="avatarStyle">
+      <AvatarImage :src="senderAvatar">{{ avatarText }}</AvatarImage>
+    </div>
     <div ref="messageBody" class="msg-body">
       <div v-if="showSenderName" class="msg-sender">
         <span v-if="isAiMessage" class="ai-badge">AI</span>
@@ -163,6 +165,7 @@
 
 <script setup lang="ts">
 import { actionId } from '@/api/growth'
+import AvatarImage from './AvatarImage.vue'
 import StickerChatMessage from './sticker/StickerChatMessage.vue'
 import { useRouter } from 'vue-router'
 import { safeHtml } from '@/utils/safeHtml'
@@ -180,6 +183,7 @@ import { useConversationStore } from '@/stores/conversation'
 import { useMessageStore } from '@/stores/message'
 import { useUserStore } from '@/stores/user'
 import { useGroupStore } from '@/stores/group'
+import { useChannelStore } from '@/stores/channel'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { Message } from '@/types'
 
@@ -195,6 +199,7 @@ const conversationStore = useConversationStore()
 const messageStore = useMessageStore()
 const userStore = useUserStore()
 const groupStore = useGroupStore()
+const channelStore = useChannelStore()
 
 const messageBody = ref<HTMLElement>()
 const messageBubble = ref<HTMLElement>()
@@ -524,6 +529,20 @@ function getImageUrlFromJson(jsonStr: string): string {
   } catch { /* ignore */ }
   return jsonStr
 }
+
+const senderAvatar = computed(() => {
+  if (props.isMine) return userStore.currentUser?.avatar
+  const senderId = props.message.senderId
+  if (props.stream && channelStore.currentChannel?.conversationId === props.message.conversationId) {
+    return channelStore.members.find(member => member.userId === senderId)?.avatar
+  }
+  const conversation = conversationStore.currentConversation
+  if (conversation?.id !== props.message.conversationId) return
+  if (conversation.targetUser?.id === senderId) return conversation.targetUser.avatar
+  if (conversation.type === 'GROUP' && groupStore.membersGroupId === conversation.typeId) {
+    return groupStore.members.find(member => member.userId === senderId)?.user?.avatar
+  }
+})
 
 const avatarText = computed(() => {
   if (props.isMine) return '我'

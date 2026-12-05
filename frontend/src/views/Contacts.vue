@@ -91,7 +91,7 @@
             >
               <div class="contact-avatar-wrap">
                 <div class="contact-avatar" :style="{ background: getAvatarBg(friend), color: getAvatarColor(friend) }">
-                  {{ (friend.nickname || friend.username)?.[0] }}
+                  <AvatarImage :src="friend.avatar">{{ (friend.nickname || friend.username)?.[0] }}</AvatarImage>
                 </div>
                 <span class="online-dot" :class="friend.userStatus === 'ONLINE' ? 'online' : 'offline'"></span>
               </div>
@@ -113,7 +113,7 @@
             >
               <div class="contact-avatar-wrap">
                 <div class="contact-avatar" :style="{ background: '#DBEAFE', color: '#2563EB' }">
-                  {{ group.name?.[0] }}
+                  <AvatarImage :src="group.avatar">{{ group.name?.[0] }}</AvatarImage>
                 </div>
               </div>
               <div class="contact-info">
@@ -130,7 +130,7 @@
             <div class="contact-item">
               <div class="contact-avatar-wrap">
                 <div class="contact-avatar" :style="{ background: getAvatarBg(user), color: getAvatarColor(user) }">
-                  {{ (user.nickname || user.username)?.[0] }}
+                  <AvatarImage :src="user.avatar">{{ (user.nickname || user.username)?.[0] }}</AvatarImage>
                 </div>
               </div>
               <div class="contact-info">
@@ -151,7 +151,7 @@
       <template v-if="selectedFriend && tab === 'friends'">
         <div class="detail-header">
           <div class="detail-avatar" :style="{ background: getAvatarBg(selectedFriend), color: getAvatarColor(selectedFriend) }">
-            {{ (selectedFriend.nickname || selectedFriend.username)?.[0] }}
+            <AvatarImage :src="selectedFriend.avatar">{{ (selectedFriend.nickname || selectedFriend.username)?.[0] }}</AvatarImage>
           </div>
           <div class="detail-info">
             <h2>{{ selectedFriend.nickname || selectedFriend.username }}</h2>
@@ -202,13 +202,14 @@
       <template v-else-if="selectedGroup && tab === 'groups'">
         <div class="detail-header">
           <div class="detail-avatar" style="background:#DBEAFE;color:#2563EB;">
-            {{ selectedGroup.name?.[0] }}
+            <AvatarImage :src="selectedGroup.avatar">{{ selectedGroup.name?.[0] }}</AvatarImage>
           </div>
           <div class="detail-info">
             <h2>{{ selectedGroup.name }}</h2>
             <p>{{ groupMembers.length }} 位成员</p>
           </div>
           <div class="detail-actions">
+            <button class="btn-sm" @click="router.push(`/group/${selectedGroup.id}`)">群详情</button>
             <button class="btn-sm btn-primary-sm" @click="enterGroupChat">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
               发消息
@@ -323,6 +324,7 @@
 </template>
 
 <script setup lang="ts">
+import AvatarImage from '@/components/AvatarImage.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useFriendStore } from '@/stores/friend'

@@ -21,9 +21,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(rateLimitInterceptor)
                 .addPathPatterns("/api/**");
         // 全局鉴权：/api/** 必须携带有效 Bearer token，身份从 token 解析
-        // （/api/auth/** 为登录注册与 SSO 回调，放行）
+        // 登录、SSO 回调和按图片 ID 读取头像的请求可匿名访问。
         registry.addInterceptor(jwtAuthInterceptor)
                 .addPathPatterns("/api/**")
-                .excludePathPatterns("/api/auth/**");
+                .excludePathPatterns("/api/auth/**", "/api/upload/avatar/*");
     }
 }

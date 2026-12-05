@@ -37,8 +37,8 @@ export const useUserStore = defineStore('user', () => {
   async function fetchCurrentUser() {
     const userId = localStorage.getItem('userId')
     if (!userId) return
-    const res = await request.get(`/user/${userId}`)
-    currentUser.value = res.data
+    const res = await request.get(`/user/${userId}`, { accountId: userId })
+    if (userId === localStorage.getItem('userId')) currentUser.value = res.data
   }
 
   async function updateProfile(data: Partial<User>) {
@@ -46,6 +46,13 @@ export const useUserStore = defineStore('user', () => {
     await request.put('/user/profile', { userId: Number(userId), ...data })
     // 重新获取用户信息以反映更新
     await fetchCurrentUser()
+  }
+
+  async function updateAvatar(avatar: string) {
+    const accountId = localStorage.getItem('userId')
+    if (!accountId) return
+    await request.put('/user/profile', { avatar }, { accountId })
+    if (accountId === localStorage.getItem('userId') && currentUser.value) currentUser.value.avatar = avatar
   }
 
   async function updateStatus(status: string) {
@@ -65,5 +72,5 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem('userRole')
   }
 
-  return { currentUser, token, login, register, fetchCurrentUser, updateProfile, updateStatus, logout }
+  return { currentUser, token, login, register, fetchCurrentUser, updateProfile, updateAvatar, updateStatus, logout }
 })

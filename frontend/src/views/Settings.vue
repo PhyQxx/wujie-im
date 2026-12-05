@@ -32,9 +32,12 @@
       <div v-if="activeSetting === 'profile'" class="settings-panel">
         <h3 class="panel-title">个人资料</h3>
         <div class="profile-avatar">
-          <div class="avatar-circle" :style="{ background: avatarBg }">
-            {{ (userStore.currentUser?.nickname || userStore.currentUser?.username)?.[0] }}
+          <div class="avatar-circle">
+            <AvatarImage :src="userStore.currentUser?.avatar">
+              {{ (userStore.currentUser?.nickname || userStore.currentUser?.username)?.[0] }}
+            </AvatarImage>
           </div>
+          <AvatarUpload v-if="userStore.currentUser" :target-id="userStore.currentUser.id" :save="saveAvatar" />
         </div>
         <div class="form-group">
           <label>用户名</label>
@@ -199,6 +202,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useStickerStore } from '@/stores/sticker'
 import { ElMessage } from 'element-plus'
+import AvatarImage from '@/components/AvatarImage.vue'
+import AvatarUpload from '@/components/AvatarUpload.vue'
 import request from '@/utils/request'
 
 const userStore = useUserStore()
@@ -272,8 +277,6 @@ function selectSetting(key: string) {
   void router.replace({ name: 'Settings', query })
 }
 
-const avatarBg = ref('#4F46E5')
-
 onMounted(async () => {
   await userStore.fetchCurrentUser()
   const u = userStore.currentUser
@@ -289,6 +292,10 @@ onMounted(async () => {
 async function saveProfile() {
   await userStore.updateProfile(profileForm.value)
   ElMessage.success('资料已更新')
+}
+
+function saveAvatar(_userId: number, avatar: string) {
+  return userStore.updateAvatar(avatar)
 }
 
 async function changePwd() {
@@ -384,10 +391,14 @@ function logout() {
   margin-bottom: 24px;
 }
 .profile-avatar {
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   margin-bottom: 24px;
 }
 .avatar-circle {
+  background: #4F46E5;
   width: 80px;
   height: 80px;
   border-radius: 50%;

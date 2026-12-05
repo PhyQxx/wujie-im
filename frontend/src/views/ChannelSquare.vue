@@ -16,7 +16,7 @@
     <div v-if="loading" class="square-loading"><span class="loading-spinner"></span></div>
     <div v-else class="square-list">
       <div v-for="ch in results" :key="ch.id" class="square-card">
-        <div class="square-avatar">{{ (ch.name || '频')[0] }}</div>
+        <div class="square-avatar"><AvatarImage :src="ch.avatar">{{ (ch.name || '频')[0] }}</AvatarImage></div>
         <div class="square-info">
           <div class="square-name">
             {{ ch.name }}
@@ -36,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import AvatarImage from '@/components/AvatarImage.vue'
 import { onMounted, ref } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'

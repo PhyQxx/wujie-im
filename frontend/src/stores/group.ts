@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import type { GroupInfo } from '@/types'
 import request from '@/utils/request'
 import { useUserStore } from './user'
+import { useConversationStore } from './conversation'
 
 export interface GroupMember {
   id: number
@@ -18,6 +19,8 @@ export const useGroupStore = defineStore('group', () => {
   const groups = ref<GroupInfo[]>([])
   const currentGroup = ref<GroupInfo | null>(null)
   const members = ref<GroupMember[]>([])
+  const membersGroupId = ref<number>()
+  let membersRequest = 0
   const recommendedGroups = ref<GroupInfo[]>([])
   const loading = ref(false)
 
@@ -61,8 +64,12 @@ export const useGroupStore = defineStore('group', () => {
   }
 
   async function fetchMembers(groupId: number) {
-    const res = await request.get(`/group/members/${groupId}`)
+    const version = ++membersRequest
+    const accountId = localStorage.getItem('userId') ?? undefined
+    const res = await request.get(`/group/members/${groupId}`, { accountId })
+    if (version !== membersRequest || accountId !== localStorage.getItem('userId')) return
     members.value = res.data || []
+    membersGroupId.value = groupId
   }
 
   async function fetchGroupDetail(groupId: number) {
@@ -72,11 +79,18 @@ export const useGroupStore = defineStore('group', () => {
   }
 
   async function updateGroup(groupId: number, data: { name?: string; avatar?: string; announcement?: string; needAudit?: number }) {
-    const userStore = useUserStore()
-    await request.put(`/group/update/${groupId}?operatorId=${userStore.currentUser?.id}`, data)
+    const accountId = localStorage.getItem('userId') ?? undefined
+    await request.put(`/group/update/${groupId}?operatorId=${accountId}`, data, { accountId })
+    if (accountId !== localStorage.getItem('userId')) return
     const idx = groups.value.findIndex(g => g.id === groupId)
     if (idx > -1) Object.assign(groups.value[idx], data)
     if (currentGroup.value?.id === groupId) Object.assign(currentGroup.value, data)
+    if (data.avatar !== undefined) {
+      const store = useConversationStore()
+      for (const row of [...store.conversations, store.currentConversation]) {
+        if (row?.groupInfo?.id === groupId) row.groupInfo.avatar = data.avatar
+      }
+    }
   }
 
   async function inviteMembers(groupId: number, userIds: number[]) {
@@ -158,6 +172,7 @@ export const useGroupStore = defineStore('group', () => {
   }
 
   return {
+    membersGroupId,
     groups, currentGroup, members, recommendedGroups, loading,
     fetchGroups, fetchRecommendedGroups, joinGroup, createGroup, fetchMembers, fetchGroupDetail,
     updateGroup, inviteMembers, removeMember, leaveGroup, dissolveGroup,

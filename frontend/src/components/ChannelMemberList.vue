@@ -7,7 +7,7 @@
     <div v-if="loading" class="member-loading"><span class="loading-spinner"></span></div>
     <div v-else class="member-items">
       <div v-for="member in members" :key="member.id" class="member-row">
-        <div class="member-avatar" :style="{ background: avatarBg(member) }">{{ displayName(member)[0] }}</div>
+        <div class="member-avatar" :style="{ background: avatarBg(member) }"><AvatarImage :src="member.avatar">{{ displayName(member)[0] }}</AvatarImage></div>
         <div class="member-info">
           <div class="member-name">
             {{ displayName(member) }}
@@ -41,6 +41,7 @@
 </template>
 
 <script setup lang="ts">
+import AvatarImage from '@/components/AvatarImage.vue'
 import { computed, onMounted, ref } from 'vue'
 import { MoreFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'

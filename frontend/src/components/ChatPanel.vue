@@ -10,7 +10,7 @@
     <template v-if="currentConversation">
       <div class="chat-window-header">
         <div class="chat-target-avatar" :style="{ background: getAvatarBg(currentConversation) }">
-          {{ getAvatarInitial(currentConversation) }}
+          <AvatarImage :src="currentConversation.groupInfo?.avatar || currentConversation.targetUser?.avatar">{{ getAvatarInitial(currentConversation) }}</AvatarImage>
         </div>
         <div class="chat-target-info">
           <div class="chat-target-name">{{ getConvName(currentConversation) }}</div>
@@ -252,6 +252,7 @@
 </template>
 
 <script setup lang="ts">
+import AvatarImage from '@/components/AvatarImage.vue'
 import { Star as StarIcon } from '@element-plus/icons-vue'
 import ChatAssets from './ChatAssets.vue'
 import DesktopForward from './DesktopForward.vue'

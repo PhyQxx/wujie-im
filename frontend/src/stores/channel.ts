@@ -110,6 +110,12 @@ export const useChannelStore = defineStore('channel', () => {
     if (ch) ch.announcement = announcement
   }
 
+  async function updateChannelAvatar(channelId: number, avatar: string) {
+    const accountId = localStorage.getItem('userId') ?? undefined
+    await request.put(`/channel/${channelId}`, { avatar }, { accountId })
+    if (accountId === localStorage.getItem('userId')) onChannelUpdate({ channelId, avatar })
+  }
+
   async function leaveChannel(channelId: number) {
     await request.post(`/channel/${channelId}/leave`, {})
     forgetChannel(channelId)
@@ -314,7 +320,7 @@ export const useChannelStore = defineStore('channel', () => {
     channels, currentChannelId, activeTab, members, broadcastMessages, discussionMessages, loading,
     currentChannel, totalBroadcastUnread, totalDiscussionUnread,
     initWsListener, fetchChannels, searchSquare, joinChannel, joinByInviteCode, fetchInviteInfo, createChannel,
-    fetchMembers, updateChannel, updateAnnouncement, leaveChannel, removeMember, setAdmin, transferOwnership,
+    fetchMembers, updateChannel, updateChannelAvatar, updateAnnouncement, leaveChannel, removeMember, setAdmin, transferOwnership,
     dissolveChannel, regenerateInviteCode, addRobot, fetchJoinRequests, handleJoinRequest,
     setCurrent, onBroadcastMessage, onDiscussionMessage, onEdited, onReactionUpdate, onRecalled, onChannelUpdate,
     onMemberUpdate, onModerationUpdate, refreshAfterGovernanceError, clearUnread, clearDiscussionUnread, clearMessages, toggleReaction, editBroadcastMessage,

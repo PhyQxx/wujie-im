@@ -24,7 +24,7 @@
       >
         <div class="chat-avatar-wrap">
           <div class="chat-avatar" :style="{ background: getAvatarBg(conv) }">
-            {{ getInitial(conv) }}
+            <AvatarImage :src="conv.groupInfo?.avatar || conv.targetUser?.avatar">{{ getInitial(conv) }}</AvatarImage>
           </div>
           <span v-if="conv.type === 'SINGLE'" class="online-dot" :class="{ online: conv.targetUser?.userStatus === 'ONLINE' }"></span>
         </div>
@@ -59,6 +59,7 @@
 </template>
 
 <script setup lang="ts">
+import AvatarImage from '@/components/AvatarImage.vue'
 import { computed, shallowRef, type ComponentPublicInstance } from 'vue'
 import { ElMessage, ElMessageBox, type DropdownInstance } from 'element-plus'
 import { conversationPreference, saveConversationPreference } from '@/utils/personalChatState'

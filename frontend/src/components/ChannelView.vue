@@ -1,7 +1,7 @@
 <template>
   <div v-if="channel" class="channel-view">
     <div class="channel-header">
-      <div class="channel-header-avatar" :style="{ background: avatarBg }">{{ initial }}</div>
+      <div class="channel-header-avatar" :style="{ background: avatarBg }"><AvatarImage :src="channel.avatar">{{ initial }}</AvatarImage></div>
       <div class="channel-header-info">
         <div class="channel-header-name">
           {{ channel.name }}
@@ -38,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import AvatarImage from '@/components/AvatarImage.vue'
 import { computed, watch, watchEffect } from 'vue'
 import { UNREAD_DISPLAY_MAX } from '@/utils/tabTitle'
 import { useChannelStore, type ChannelTab } from '@/stores/channel'

@@ -17,7 +17,7 @@
     <div class="channel-items">
       <button v-for="ch in channelStore.channels" :key="ch.id" type="button" class="channel-item"
         :class="{ active: ch.id === channelStore.currentChannelId }" @click="$emit('select', ch)">
-        <div class="channel-avatar" :style="{ background: avatarBg(ch) }">{{ (ch.name || '频')[0] }}</div>
+        <div class="channel-avatar" :style="{ background: avatarBg(ch) }"><AvatarImage :src="ch.avatar">{{ (ch.name || '频')[0] }}</AvatarImage></div>
         <div class="channel-info">
           <div class="channel-name">
             <span class="channel-name-text">{{ ch.name }}</span>
@@ -35,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+import AvatarImage from '@/components/AvatarImage.vue'
 import { UNREAD_DISPLAY_MAX } from '@/utils/tabTitle'
 import { useChannelStore } from '@/stores/channel'
 import type { ChannelSummary } from '@/types'
