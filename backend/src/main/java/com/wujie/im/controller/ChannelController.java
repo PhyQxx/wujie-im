@@ -6,7 +6,9 @@ import com.wujie.im.dto.ChannelSummary;
 import com.wujie.im.entity.Channel;
 import com.wujie.im.entity.ChannelJoinRequest;
 import com.wujie.im.entity.ChannelMember;
+import com.wujie.im.exception.BusinessException;
 import com.wujie.im.service.ChannelService;
+import com.wujie.im.service.DesktopSearchService;
 import com.wujie.im.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -23,6 +25,8 @@ public class ChannelController {
     @Autowired
     private ChannelService channelService;
     @Autowired
+    private DesktopSearchService desktopSearch;
+    @Autowired
     private UserService userService;
     @Autowired
     private com.wujie.im.mapper.UserProfileMapper userProfileMapper;
@@ -35,7 +39,7 @@ public class ChannelController {
                 (String) params.get("description"),
                 (String) params.get("avatar"),
                 (String) params.get("type"),
-                needAudit));
+                needAudit, (String) params.get("category")));
     }
 
     @GetMapping("/list")
@@ -60,6 +64,13 @@ public class ChannelController {
             result.add(item);
         }
         return Result.success(result);
+    }
+
+    @GetMapping("/directory")
+    public Result<ChannelService.DirectoryPage> directory(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String category, @RequestParam(required = false) String cursor,
+            HttpServletRequest request) {
+        return Result.success(channelService.directory(currentUserId(request), keyword, category, cursor));
     }
 
     @GetMapping("/invite/{code}")
@@ -90,6 +101,27 @@ public class ChannelController {
         return Result.success(channel);
     }
 
+    @GetMapping("/{id}/search")
+    public Result<DesktopSearchService.Page> search(@PathVariable Long id, @RequestParam String keyword,
+            @RequestParam(required = false) String stream, @RequestParam(required = false) String cursor,
+            HttpServletRequest request) {
+        Long userId = currentUserId(request);
+        return Result.success(desktopSearch.searchChannel(userId, channelConversationId(userId, id), keyword, stream, cursor));
+    }
+
+    @GetMapping("/{id}/context/{messageId}")
+    public Result<DesktopSearchService.Context> context(@PathVariable Long id, @PathVariable Long messageId,
+            HttpServletRequest request) {
+        Long userId = currentUserId(request);
+        return Result.success(desktopSearch.context(userId, channelConversationId(userId, id), messageId));
+    }
+
+    private Long channelConversationId(Long userId, Long channelId) {
+        var conversation = channelService.getChannelConversation(userId, channelId);
+        if (conversation == null) throw BusinessException.forbidden("频道不可访问");
+        return conversation.getId();
+    }
+
     @PostMapping("/{id}/join")
     public Result<String> join(@PathVariable Long id,
                                @RequestBody(required = false) Map<String, Object> params,
@@ -117,6 +149,12 @@ public class ChannelController {
         return Result.success(requests);
     }
 
+    @GetMapping("/applications")
+    public Result<ChannelService.ApplicationPage> myApplications(@RequestParam(required = false) Long beforeId,
+            HttpServletRequest request) {
+        return Result.success(channelService.myApplications(currentUserId(request), beforeId));
+    }
+
     @PostMapping("/joinRequest/{requestId}/handle")
     public Result<Void> handleJoinRequest(@PathVariable Long requestId,
                                           @RequestParam String action,
@@ -141,6 +179,7 @@ public class ChannelController {
                 (String) params.get("description"),
                 (String) params.get("avatar"),
                 needAudit,
+                (String) params.get("category"),
                 currentUserId(request));
         return Result.success();
     }
@@ -150,6 +189,21 @@ public class ChannelController {
                                            @RequestBody Map<String, Object> params,
                                            HttpServletRequest request) {
         channelService.updateAnnouncement(id, (String) params.get("announcement"), currentUserId(request));
+        return Result.success();
+    }
+
+    public record Preferences(Boolean pinned, Boolean muted) {}
+    public record Pin(Long messageId) {}
+
+    @PatchMapping("/{id}/preferences")
+    public Result<Void> updatePreferences(@PathVariable Long id, @RequestBody Preferences preferences, HttpServletRequest request) {
+        channelService.updatePreferences(id, currentUserId(request), preferences.pinned(), preferences.muted());
+        return Result.success();
+    }
+
+    @PutMapping("/{id}/pin")
+    public Result<Void> pin(@PathVariable Long id, @RequestBody Pin pin, HttpServletRequest request) {
+        channelService.pinBroadcast(id, currentUserId(request), pin.messageId());
         return Result.success();
     }
 

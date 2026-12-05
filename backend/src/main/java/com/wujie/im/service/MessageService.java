@@ -148,6 +148,10 @@ public class MessageService {
             content = sticker.description();
         }
         if (desktopEnabled && "GROUP".equals(target.getType())) desktopWorkflow.validateMentions(target, senderId, metaStr);
+        boolean channelDiscussion = Constants.CONV_CHANNEL.equals(target.getType()) && Constants.STREAM_DISCUSSION.equals(effStream);
+        if (channelDiscussion && metaStr != null && JSONUtil.parseObj(metaStr).getBool("atAll", false)) {
+            channelService.requireChannelAdmin(target.getTypeId(), senderId);
+        }
         if (contentType == null || "TEXT".equals(contentType)) content = sensitiveWordFilter.filter(content);
         Message msg = new Message();
         msg.setConversationId(conversationId);
@@ -167,7 +171,7 @@ public class MessageService {
         }
         if (desktopEnabled) {
             attachments.index(msg);
-            if ("GROUP".equals(target.getType())) desktopWorkflow.recordMentions(target, msg);
+            if ("GROUP".equals(target.getType()) || channelDiscussion) desktopWorkflow.recordMentions(target, msg);
         }
 
         // 更新会话最后一条消息
@@ -403,6 +407,9 @@ public class MessageService {
             Long userId = delivery.conversation().getUserId();
             if (channelService.getMemberRole(channelId, userId) == null) continue;
             pushVisibleMessage(delivery.conversation(), delivery.message());
+            if (desktopEnabled && Constants.STREAM_DISCUSSION.equals(message.getStream()) && !userId.equals(senderId)) {
+                checkAndPushMention(userId, delivery.message(), senderName, channelId);
+            }
             if (!growthEnabled() && !userId.equals(senderId) && !hasStickerContent(message)) {
                 User user = userMapper.selectById(userId);
                 if (user != null && "ROBOT".equals(user.getRole()) && !"AI".equals(message.getContentType())) {
@@ -461,16 +468,18 @@ public class MessageService {
     }
 
     private void checkAndPushMention(Long targetUserId, Message msg, String senderName) {
+        checkAndPushMention(targetUserId, msg, senderName, null);
+    }
+
+    private void checkAndPushMention(Long targetUserId, Message msg, String senderName, Long channelId) {
         if (isUserMentioned(msg, targetUserId)) {
-            Map<String, Object> atNotif = new HashMap<>();
-            atNotif.put("type", "mention");
-            atNotif.put("data", Map.of(
-                "messageId", msg.getId(),
-                "conversationId", msg.getConversationId(),
-                "senderName", senderName != null ? senderName : "有人",
-                "content", msg.getContent()
-            ));
-            wsHandler.sendToUser(targetUserId, JSONUtil.toJsonStr(atNotif));
+            Map<String, Object> data = new HashMap<>();
+            data.put("messageId", msg.getId());
+            data.put("conversationId", msg.getConversationId());
+            data.put("senderName", senderName != null ? senderName : "有人");
+            if (channelId != null) data.put("channelId", channelId);
+            else data.put("content", msg.getContent());
+            wsHandler.sendToUser(targetUserId, "mention", data);
         }
     }
 
@@ -669,7 +678,7 @@ public class MessageService {
         if (msg == null) throw new RuntimeException("消息不存在");
 
         Conversation conv = conversationMapper.selectById(msg.getConversationId());
-        if (conv != null && Constants.CONV_CHANNEL.equals(conv.getType())) channelService.lockAvailable(conv.getTypeId());
+        Channel channel = conv != null && Constants.CONV_CHANNEL.equals(conv.getType()) ? channelService.lockAvailable(conv.getTypeId()) : null;
         boolean canRecall = false;
         if (conv != null && Constants.CONV_CHANNEL.equals(conv.getType()) && Constants.STREAM_BROADCAST.equals(msg.getStream())) {
             channelService.requireChannelAdmin(conv.getTypeId(), userId);
@@ -705,6 +714,7 @@ public class MessageService {
         msg.setStatus("RECALLED");
         msg.setContent("消息已撤回");
         messageMapper.updateById(msg);
+        if (channel != null) channelService.clearPinForRecall(channel, messageId);
 
         if (conv != null) {
             String pushJson = JSONUtil.toJsonStr(Map.of(

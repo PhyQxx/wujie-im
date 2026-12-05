@@ -12,6 +12,7 @@ import { messageApi } from '@/api/message'
 import wsClient from '@/utils/websocket'
 import { notifyUnreadChanged } from '@/utils/crossTabUnread'
 import { useConversationStore } from './conversation'
+import { useChannelStore } from './channel'
 
 export const useMessageStore = defineStore('message', () => {
   const conversationStore = useConversationStore()
@@ -66,7 +67,12 @@ export const useMessageStore = defineStore('message', () => {
     wsClient.on('message', (msg: any) => {
       if (!msg || !msg.conversationId) return
       // 频道广播/讨论流由 channelStore 接管，不进普通会话流
-      if (msg.stream === 'BROADCAST' || msg.stream === 'DISCUSSION') return
+      if (msg.stream === 'BROADCAST' || msg.stream === 'DISCUSSION') {
+        const channel = useChannelStore().channels.find(row => Number(row.conversationId) === Number(msg.conversationId))
+        if (msg.stream === 'BROADCAST' && msg.contentType !== 'SYSTEM' && channel && !channel.muted
+            && Number(msg.senderId) !== Number(localStorage.getItem('userId'))) sendBrowserNotification(msg)
+        return
+      }
       if (messageWasDeleted(Number(msg.conversationId), Number(msg.id))) return
 
       const conversationStore = useConversationStore()
@@ -161,7 +167,7 @@ export const useMessageStore = defineStore('message', () => {
     wsClient.on('mention', (data: any) => {
       if (conversationPreference(Number(data.conversationId)).muted || !readUserPreferences().message) return
       ElMessage({
-        message: `${data.senderName} 在群聊中 @ 了你`,
+        message: `${data.senderName} 在${data.channelId ? '频道讨论' : '群聊'}中 @ 了你`,
         type: 'warning',
         duration: 5000,
         showClose: true

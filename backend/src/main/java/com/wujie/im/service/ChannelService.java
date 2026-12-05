@@ -2,6 +2,8 @@ package com.wujie.im.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wujie.im.common.Constants;
+import com.wujie.im.dto.ChannelApplication;
+import com.wujie.im.dto.ChannelDirectoryItem;
 import com.wujie.im.dto.ChannelSummary;
 import com.wujie.im.entity.*;
 import com.wujie.im.exception.BusinessException;
@@ -22,8 +24,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -31,6 +36,11 @@ import java.time.ZoneOffset;
 @Slf4j
 @Service
 public class ChannelService {
+    private static final Set<String> CATEGORIES = Set.of("TECH", "PRODUCT", "LEARNING", "INTEREST", "OTHER");
+    private static final int DIRECTORY_PAGE_SIZE = 30;
+
+    public record DirectoryPage(List<ChannelDirectoryItem> items, String nextCursor) {}
+    public record ApplicationPage(List<ChannelApplication> items, String nextCursor) {}
     @Autowired
     private ChannelMapper channelMapper;
     @Autowired
@@ -53,6 +63,8 @@ public class ChannelService {
     @Autowired
     @Lazy
     private MessageService messageService;
+    @Autowired
+    private NotificationService notifications;
 
     static String joinSystemMessage(Long userId, String username) {
         return (username == null || username.isBlank() ? "用户" + userId : username) + " 加入了频道";
@@ -79,6 +91,12 @@ public class ChannelService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Channel createChannel(Long ownerId, String name, String description, String avatar, String type, Integer needAudit) {
+        return createChannel(ownerId, name, description, avatar, type, needAudit, null);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Channel createChannel(Long ownerId, String name, String description, String avatar, String type, Integer needAudit,
+                                 String category) {
         if (name == null || name.isBlank()) throw BusinessException.badRequest("频道名称不能为空");
         String finalType = Constants.GROUP_PUBLIC.equals(type) || Constants.GROUP_PRIVATE.equals(type) ? type : Constants.GROUP_PUBLIC;
         Channel channel = new Channel();
@@ -86,6 +104,7 @@ public class ChannelService {
         channel.setDescription(description);
         channel.setAvatar(avatar);
         channel.setType(finalType);
+        channel.setCategory(category == null ? "OTHER" : requireCategory(category));
         channel.setNeedAudit(needAudit != null ? needAudit : 0);
         channel.setModerationState("ACTIVE");
         channel.setModerationVersion(0L);
@@ -253,6 +272,7 @@ public class ChannelService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void requestJoin(Long channelId, Long userId, String reason) {
         lockActive(channelId);
+        if (reason != null && reason.length() > 500) throw BusinessException.badRequest("申请理由最多 500 字");
         ChannelJoinRequest req = new ChannelJoinRequest();
         req.setChannelId(channelId);
         req.setUserId(userId);
@@ -264,8 +284,14 @@ public class ChannelService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long joinByInviteCode(String code, Long userId) {
         Channel channel = lockInviteChannel(code);
-        joinDirect(channel.getId(), userId);
+        joinInvited(channel.getId(), userId);
         return channel.getId();
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void joinInvited(Long channelId, Long userId) {
+        joinDirect(channelId, userId);
+        channelJoinRequestMapper.closeJoinedByInvite(channelId, userId);
     }
 
     Channel lockInviteChannel(String code) {
@@ -293,7 +319,7 @@ public class ChannelService {
         ChannelJoinRequest req = channelJoinRequestMapper.selectById(requestId);
         if (req == null) throw BusinessException.badRequest("申请不存在");
         Channel channel = lockAvailable(req.getChannelId());
-        req = channelJoinRequestMapper.selectById(requestId);
+        req = channelJoinRequestMapper.lockById(requestId);
         if (req == null) throw BusinessException.badRequest("申请不存在");
         requireChannelAdmin(req.getChannelId(), reviewerId);
         if (!Constants.REQUEST_PENDING.equals(req.getStatus())) throw BusinessException.badRequest("申请已处理");
@@ -310,12 +336,26 @@ public class ChannelService {
         } else {
             throw BusinessException.badRequest("无效操作");
         }
+        boolean agreed = Constants.REQUEST_AGREED.equals(req.getStatus());
+        String noticeType = agreed ? "CHANNEL_JOIN_AGREED" : "CHANNEL_JOIN_REJECTED";
+        Long applicant = req.getUserId();
+        notifications.sendNotification(applicant, noticeType, agreed ? "频道申请已通过" : "频道申请未通过",
+                "你加入「" + channel.getName() + "」的申请" + (agreed ? "已通过。" : "未通过。"),
+                agreed ? channel.getId() : null);
+        afterCommit(() -> wsHandler.sendToUser(applicant, "notification", Map.of("type", noticeType)));
     }
 
     public List<ChannelJoinRequest> getJoinRequests(Long channelId) {
         return channelJoinRequestMapper.selectList(new LambdaQueryWrapper<ChannelJoinRequest>()
                 .eq(ChannelJoinRequest::getChannelId, channelId)
                 .orderByDesc(ChannelJoinRequest::getCreateTime));
+    }
+
+    public ApplicationPage myApplications(Long userId, Long beforeId) {
+        if (beforeId != null && beforeId < 1) throw BusinessException.badRequest("分页游标无效");
+        var rows = channelJoinRequestMapper.listForApplicant(userId, beforeId == null ? Long.MAX_VALUE : beforeId);
+        if (rows.size() <= DIRECTORY_PAGE_SIZE) return new ApplicationPage(rows, null);
+        return new ApplicationPage(rows.subList(0, DIRECTORY_PAGE_SIZE), rows.get(DIRECTORY_PAGE_SIZE - 1).getId().toString());
     }
 
     public List<ChannelSummary> listForUser(Long userId) {
@@ -337,6 +377,9 @@ public class ChannelService {
         summary.setDescription(channel.getDescription());
         summary.setAvatar(channel.getAvatar());
         summary.setType(channel.getType());
+        summary.setCategory(channel.getCategory());
+        summary.setPinned(Boolean.TRUE.equals(member.getPinned()));
+        summary.setMuted(Boolean.TRUE.equals(member.getMuted()));
         summary.setStatus(channel.effectiveStatus());
         summary.setModerationVersion(Long.toString(channel.version()));
         summary.setNeedAudit(channel.getNeedAudit());
@@ -345,6 +388,7 @@ public class ChannelService {
         summary.setRole(member.getRole() == null ? Constants.ROLE_MEMBER : member.getRole());
         summary.setMemberCount((int) getMemberCount(channel.getId()));
         Conversation conv = getChannelConversation(userId, channel.getId());
+        summary.setPinnedMessageId(visiblePin(channel.getPinnedMessageId(), conv));
         summary.setConversationId(conv != null ? conv.getId() : null);
         summary.setUnreadCount(conv != null ? messageMapper.countUnread(conv.getId()) : 0);
         summary.setDiscussionUnread(countDiscussionUnread(userId, channel.getId()));
@@ -360,6 +404,34 @@ public class ChannelService {
 
     public List<Channel> searchSquare(String keyword) {
         return channelMapper.searchPublic(keyword);
+    }
+
+    public DirectoryPage directory(long viewer, String keyword, String category, String cursor) {
+        String term = keyword == null ? "" : keyword.strip();
+        if (term.length() > 160) throw BusinessException.badRequest("搜索关键词过长");
+        String pattern = term.isEmpty() ? null : "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        Integer beforeCount = null;
+        Long beforeId = null;
+        if (cursor != null && !cursor.isBlank()) {
+            try {
+                String[] parts = cursor.split(":", -1);
+                if (parts.length != 2) throw new IllegalArgumentException();
+                beforeCount = Integer.valueOf(parts[0]);
+                beforeId = Long.valueOf(parts[1]);
+                if (beforeCount < 0 || beforeId < 1) throw new IllegalArgumentException();
+            } catch (IllegalArgumentException ex) {
+                throw BusinessException.badRequest("分页游标无效");
+            }
+        }
+        var rows = channelMapper.directory(viewer, pattern, category == null ? null : requireCategory(category), beforeCount, beforeId);
+        if (rows.size() <= DIRECTORY_PAGE_SIZE) return new DirectoryPage(rows, null);
+        var last = rows.get(DIRECTORY_PAGE_SIZE - 1);
+        return new DirectoryPage(rows.subList(0, DIRECTORY_PAGE_SIZE), last.getMemberCount() + ":" + last.getId());
+    }
+
+    private String requireCategory(String category) {
+        if (!CATEGORIES.contains(category)) throw BusinessException.badRequest("频道分类无效");
+        return category;
     }
 
     private void notifyMemberChange(Long channelId, String action, Long targetUserId) {
@@ -387,6 +459,7 @@ public class ChannelService {
                 "description", channel.getDescription() == null ? "" : channel.getDescription(),
                 "avatar", channel.getAvatar() == null ? "" : channel.getAvatar(),
                 "announcement", channel.getAnnouncement() == null ? "" : channel.getAnnouncement(),
+                "category", channel.getCategory() == null ? "OTHER" : channel.getCategory(),
                 "needAudit", channel.getNeedAudit() == null ? 0 : channel.getNeedAudit());
         for (ChannelMember m : getMembers(channel.getId())) {
             wsHandler.sendToUser(m.getUserId(), "channel_update", payload);
@@ -403,13 +476,14 @@ public class ChannelService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void updateProfile(Long channelId, String name, String description, String avatar,
-                              Integer needAudit, Long operatorId) {
+                              Integer needAudit, String category, Long operatorId) {
         Channel channel = lockAvailable(channelId);
         requireChannelOwner(channelId, operatorId);
         if (name != null && !name.isBlank()) channel.setName(name);
         if (description != null) channel.setDescription(description);
         if (avatar != null) channel.setAvatar(avatar);
         if (needAudit != null) channel.setNeedAudit(needAudit);
+        if (category != null) channel.setCategory(requireCategory(category));
         channelMapper.updateById(channel);
         notifyChannelUpdate(channel);
     }
@@ -421,6 +495,67 @@ public class ChannelService {
         channel.setAnnouncement(announcement);
         channelMapper.updateById(channel);
         notifyChannelUpdate(channel);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void updatePreferences(Long channelId, Long userId, Boolean pinned, Boolean muted) {
+        lockAvailable(channelId);
+        ChannelMember member = getMemberRole(channelId, userId);
+        if (member == null) throw unavailable();
+        if (pinned == null && muted == null) throw BusinessException.badRequest("请选择要更新的频道偏好");
+        if (pinned != null) member.setPinned(pinned);
+        if (muted != null) member.setMuted(muted);
+        channelMemberMapper.updateById(member);
+        var patch = Map.of("channelId", channelId, "pinned", Boolean.TRUE.equals(member.getPinned()),
+                "muted", Boolean.TRUE.equals(member.getMuted()));
+        afterCommit(() -> wsHandler.sendToUser(userId, "channel_update", patch));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void pinBroadcast(Long channelId, Long operator, Long messageId) {
+        Channel channel = lockAvailable(channelId);
+        requireChannelAdmin(channelId, operator);
+        if (Objects.equals(messageId, channel.getPinnedMessageId())) return;
+        if (messageId != null) {
+            requireActive(channel);
+            Conversation conv = getChannelConversation(operator, channelId);
+            Message message = messageService.requireMessageInConversation(conv, messageId);
+            if (!Constants.STREAM_BROADCAST.equals(message.getStream()) || Integer.valueOf(1).equals(message.getRecall())) {
+                throw BusinessException.badRequest("只能置顶可查看的广播消息");
+            }
+        }
+        channelMapper.updatePinnedMessage(channelId, messageId);
+        afterCommit(() -> notifyPinnedMessage(channelId));
+    }
+
+    void clearPinForRecall(Channel channel, Long messageId) {
+        if (!messageId.equals(channel.getPinnedMessageId())) return;
+        channelMapper.updatePinnedMessage(channel.getId(), null);
+        afterCommit(() -> notifyPinnedMessage(channel.getId()));
+    }
+
+    private Long visiblePin(Long messageId, Conversation conversation) {
+        return messageId != null && conversation != null && messageId > conversation.historyCutoff() ? messageId : null;
+    }
+
+    private void notifyPinnedMessage(Long channelId) {
+        Channel channel = channelMapper.selectById(channelId);
+        if (channel == null) return;
+        for (ChannelMember member : getMembers(channelId)) {
+            var payload = new HashMap<String, Object>();
+            payload.put("channelId", channelId);
+            payload.put("pinnedMessageId", visiblePin(channel.getPinnedMessageId(), getChannelConversation(member.getUserId(), channelId)));
+            wsHandler.sendToUser(member.getUserId(), "channel_pin_update", payload);
+        }
+    }
+
+    private void afterCommit(Runnable action) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

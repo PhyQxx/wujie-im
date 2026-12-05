@@ -24,6 +24,7 @@ public class DesktopWorkflowService {
     private final MessageService messages;
     private final DesktopAttachmentService attachments;
     private final GroupService groups;
+    private final ChannelService channels;
     private final NotificationService notifications;
     private final WsHandler ws;
     private final JdbcTemplate db;
@@ -52,32 +53,39 @@ public class DesktopWorkflowService {
         if (!all && !list.isArray()) return;
         var explicit = new HashSet<Long>();
         list.forEach(node -> { if (node.canConvertToLong()) explicit.add(node.asLong()); });
-        for (var member : groups.getGroupMemberIds(conversation.getTypeId())) {
+        var recipients = "CHANNEL".equals(conversation.getType())
+                ? channels.getMembers(conversation.getTypeId()).stream().map(row -> row.getUserId()).toList()
+                : groups.getGroupMemberIds(conversation.getTypeId());
+        for (var member : recipients) {
             if (member.equals(message.getSenderId()) || (!all && !explicit.contains(member))) continue;
             db.update("INSERT IGNORE INTO message_mention(message_id,user_id,conversation_id) VALUES (?,?,?)",
                     message.getId(), member, conversation.getId());
         }
     }
 
-    public record Mention(String messageId, String conversationId, String group, String sender, String preview, boolean handled) {}
+    public record Mention(String messageId, String conversationId, String group, String sender,
+                          String preview, boolean handled, String channelId) {}
     public record Reminder(String id, String conversationId, String messageId, Instant dueAt, String state, int version) {}
 
     public List<Mention> mentions(long user, Boolean handled, Long groupId, Long before) {
         return db.query("""
-            SELECT mm.message_id, MIN(target.id), g.name, COALESCE(NULLIF(up.nickname,''),u.username,'用户'),
-                   LEFT(m.content,200), mm.handled
+            SELECT DISTINCT mm.message_id, target.id, COALESCE(g.name,ch.name), COALESCE(NULLIF(up.nickname,''),u.username,'用户'),
+                   LEFT(m.content,200), mm.handled, ch.id
             FROM message_mention mm JOIN message m ON m.id=mm.message_id AND m.deleted=0 AND m.recall=0
             JOIN conversation source ON source.id=mm.conversation_id AND source.deleted=0
-            JOIN conversation target ON target.type='GROUP' AND target.type_id=source.type_id AND target.user_id=mm.user_id AND target.deleted=0
-            JOIN group_member gm ON gm.group_id=target.type_id AND gm.user_id=mm.user_id AND gm.deleted=0
-            JOIN group_info g ON g.id=gm.group_id AND g.deleted=0
+            JOIN conversation target ON target.type=source.type AND target.type_id=source.type_id AND target.user_id=mm.user_id AND target.deleted=0
+            LEFT JOIN group_member gm ON target.type='GROUP' AND gm.group_id=target.type_id AND gm.user_id=mm.user_id AND gm.deleted=0
+            LEFT JOIN group_info g ON g.id=gm.group_id AND g.deleted=0
+            LEFT JOIN channel_member cm ON target.type='CHANNEL' AND cm.channel_id=target.type_id AND cm.user_id=mm.user_id AND cm.deleted=0
+            LEFT JOIN channel ch ON ch.id=cm.channel_id AND ch.deleted=0 AND m.stream='DISCUSSION'
             LEFT JOIN `user` u ON u.id=m.sender_id
             LEFT JOIN user_profile up ON up.user_id=u.id
             WHERE mm.user_id=? AND mm.message_id>target.history_cleared_through
+              AND (g.id IS NOT NULL OR ch.id IS NOT NULL)
               AND (? IS NULL OR mm.handled=?) AND (? IS NULL OR g.id=?) AND mm.message_id<?
-            GROUP BY mm.message_id, g.name, up.nickname, u.username, m.content, mm.handled ORDER BY mm.message_id DESC LIMIT 30
+            ORDER BY mm.message_id DESC LIMIT 30
             """, (rs, row) -> new Mention(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                rs.getString(5), rs.getBoolean(6)), user, handled, handled, groupId, groupId, before == null ? Long.MAX_VALUE : before);
+                rs.getString(5), rs.getBoolean(6), rs.getString(7)), user, handled, handled, groupId, groupId, before == null ? Long.MAX_VALUE : before);
     }
 
     @Transactional

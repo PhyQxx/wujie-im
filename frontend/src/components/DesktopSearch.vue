@@ -211,6 +211,11 @@ async function open(row: SearchRow) {
     recent.value = [term, ...recent.value.filter(item => item !== term)].slice(0, 8)
     try { localStorage.setItem(recentKey(), JSON.stringify(recent.value)) } catch { /* quota */ }
   }
+  if (row.channelId) {
+    await router.push({ name: 'Channels', query: { channel: row.channelId, ...(row.messageId ? { message: row.messageId } : {}) } })
+    visible.value = false
+    return
+  }
   let id = row.conversationId
   if (row.kind === 'CONTACT') {
     const response = await request.post('/conversation/single', { otherUserId: row.id })

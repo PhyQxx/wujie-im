@@ -10,8 +10,13 @@
           <span>设置邮箱和密码，以便下次登录。</span>
           <router-link :to="{ name: 'Settings', query: { section: 'security' } }">完善账号</router-link>
         </div>
-        <ChannelView class="channel-content" @manage-members="showMembers = true" @manage-settings="showSettings = true" />
+        <ChannelView :key="channelStore.currentChannelId ?? undefined" class="channel-content"
+          @manage-members="showMembers = true" @manage-settings="showSettings = true" />
       </template>
+      <div v-else-if="route.query.channel && !channelStore.loading" class="channel-empty">
+        <p role="status">频道不可访问</p>
+        <el-button @click="router.replace({ name: 'Channels' })">返回频道列表</el-button>
+      </div>
       <div v-else class="channel-empty">
         <div class="channel-empty-icon">📢</div>
         <p>选择一个频道，或创建自己的频道</p>
@@ -38,6 +43,11 @@
           <el-switch v-model="auditOn" />
           <span class="audit-hint">{{ auditOn ? '新成员需管理员审批' : '任何人可直接加入' }}</span>
         </el-form-item>
+        <el-form-item v-if="createForm.type === 'PUBLIC'" label="分类">
+          <el-select v-model="createForm.category" aria-label="频道分类">
+            <el-option v-for="item in channelCategories" :key="item.value" v-bind="item" />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showCreate = false">取消</el-button>
@@ -56,10 +66,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useChannelStore } from '@/stores/channel'
+import { channelCategories } from '@/utils/channelCategories'
 import { useUserStore } from '@/stores/user'
 import ChannelList from '@/components/ChannelList.vue'
 import ChannelView from '@/components/ChannelView.vue'
@@ -77,11 +88,22 @@ const showMembers = ref(false)
 const showSettings = ref(false)
 const creating = ref(false)
 const auditOn = ref(false)
-const createForm = ref({ name: '', description: '', type: 'PUBLIC' as 'PUBLIC' | 'PRIVATE' })
+const createForm = ref({ name: '', description: '', type: 'PUBLIC' as 'PUBLIC' | 'PRIVATE', category: 'OTHER' })
+
+watch(() => route.query.message, id => {
+  channelStore.historyMessageId = typeof id === 'string' && /^[1-9]\d*$/.test(id) ? id : undefined
+}, { immediate: true, flush: 'sync' })
+onBeforeUnmount(() => { channelStore.historyMessageId = undefined })
 
 const requestedChannel = computed(() => channelStore.channels.find(ch => String(ch.id) === route.query.channel)?.id)
-watch(requestedChannel, id => {
-  if (id == null) return
+watch([requestedChannel, () => route.query.channel], ([id, routeChannel]) => {
+  if (id == null) {
+    if (routeChannel) {
+      channelStore.currentChannelId = null
+      channelStore.members = []
+    }
+    return
+  }
   channelStore.setCurrent(id, 'broadcast')
   showChannelOnMobile.value = true
 }, { immediate: true })
@@ -94,11 +116,11 @@ watch(() => channelStore.currentChannelId, id => {
 })
 
 function selectChannel(ch: ChannelSummary) {
-  channelStore.setCurrent(ch.id, 'broadcast')
-  showChannelOnMobile.value = true
-  if (route.query.channel && route.query.channel !== String(ch.id)) {
-    void router.replace({ query: { ...route.query, channel: String(ch.id) } })
+  if (channelStore.currentChannelId === ch.id) {
+    channelStore.activeTab = 'broadcast'
+    showChannelOnMobile.value = true
   }
+  void router.replace({ name: 'Channels', query: { channel: String(ch.id) } })
 }
 
 async function createChannel() {
@@ -113,10 +135,11 @@ async function createChannel() {
       name,
       description: createForm.value.description.trim() || undefined,
       type: createForm.value.type,
-      needAudit: createForm.value.type === 'PUBLIC' && auditOn.value ? 1 : 0
+      needAudit: createForm.value.type === 'PUBLIC' && auditOn.value ? 1 : 0,
+      category: createForm.value.type === 'PUBLIC' ? createForm.value.category : undefined
     })
     showCreate.value = false
-    createForm.value = { name: '', description: '', type: 'PUBLIC' }
+    createForm.value = { name: '', description: '', type: 'PUBLIC', category: 'OTHER' }
     auditOn.value = false
     ElMessage.success('频道创建成功')
     if (created?.id) selectChannel(created)

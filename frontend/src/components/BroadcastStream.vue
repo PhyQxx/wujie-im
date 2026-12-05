@@ -11,6 +11,7 @@
       </div>
       <MessageBubble v-for="msg in messages" :key="msg.id" :message="msg" :is-mine="Number(msg.senderId) === myUserId"
         stream="BROADCAST" :channel-conversation-id="channel?.conversationId" :can-edit="canModerate" :can-moderate="canModerate" :can-react="true"
+        :can-pin="canPublish && channel?.pinnedMessageId !== msg.id" @pin="pin(msg)"
         @react="emoji => toggleReaction(msg, emoji)" @edit="content => openEdit(msg, content)" />
     </div>
     <div v-if="canPublish" class="broadcast-composer">
@@ -131,8 +132,8 @@ watch(() => channelStore.currentChannelId, () => {
 
 const lastMessageId = computed(() => messages.value[messages.value.length - 1]?.id)
 let pendingRead = 0
-watch([lastMessageId, () => channelStore.activeTab], ([, tab], [, oldTab]) => {
-  if (tab !== 'broadcast' || (tab === oldTab && !nearBottom.value)) return
+watch([lastMessageId, () => channelStore.activeTab, () => channelStore.historyMessageId], ([, tab, history], [, oldTab, oldHistory]) => {
+  if (history || tab !== 'broadcast' || (tab === oldTab && !oldHistory && !nearBottom.value)) return
   scrollToBottom()
   void markBroadcastRead()
 }, { flush: 'post' })
@@ -173,7 +174,7 @@ function scrollToBottom() {
 async function markBroadcastRead() {
   const ch = channel.value
   const messageId = Number(lastMessageId.value)
-  if (!ch?.conversationId || channelStore.activeTab !== 'broadcast' || !messageId || pendingRead === messageId) return
+  if (!ch?.conversationId || channelStore.historyMessageId || channelStore.activeTab !== 'broadcast' || !messageId || pendingRead === messageId) return
   pendingRead = messageId
   try {
     await request.put('/message/read', { conversationId: ch.conversationId, messageId, stream: 'BROADCAST' })
@@ -183,6 +184,7 @@ async function markBroadcastRead() {
 }
 
 function onScroll() {
+  if (channelStore.historyMessageId) return
   const el = listRef.value
   if (!el) return
   nearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 120
@@ -195,6 +197,10 @@ async function toggleReaction(msg: Message, emoji: string) {
   try {
     await channelStore.toggleReaction(Number(msg.id), emoji)
   } catch { /* 请求层提示 */ }
+}
+
+async function pin(message: Message) {
+  if (channel.value) await channelStore.pinBroadcast(channel.value.id, message.id).catch(() => {})
 }
 
 function openEdit(msg: Message, content: string) {

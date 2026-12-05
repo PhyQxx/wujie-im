@@ -100,7 +100,7 @@ public class AuthService {
         } else if (!user.requiresChannelSignupCompletion() || !Integer.valueOf(1).equals(user.getStatus())) {
             throw BusinessException.forbidden("请使用已有账号登录");
         }
-        channels.joinDirect(channel.getId(), user.getId());
+        channels.joinInvited(channel.getId(), user.getId());
         Map<String, String> session = issueSession(user);
         session.put("channelId", channel.getId().toString());
         return session;

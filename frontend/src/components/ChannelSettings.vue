@@ -14,7 +14,12 @@
           <el-form-item label="简介">
             <el-input v-model="profileForm.description" type="textarea" :rows="2" maxlength="200" />
           </el-form-item>
-          <el-form-item label="加入审批" class="audit-field">
+          <el-form-item v-if="channel.type === 'PUBLIC'" label="频道分类">
+            <el-select v-model="profileForm.category" aria-label="频道分类">
+              <el-option v-for="item in channelCategories" :key="item.value" v-bind="item" />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="channel.type === 'PUBLIC'" label="加入审批" class="audit-field">
             <el-switch v-model="profileAuditOn" />
             <span class="section-hint">{{ profileAuditOn ? '新成员需管理员审批' : '任何人可直接加入' }}</span>
           </el-form-item>
@@ -93,6 +98,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AvatarUpload from './AvatarUpload.vue'
 import { useChannelStore } from '@/stores/channel'
+import { channelCategories } from '@/utils/channelCategories'
 import { useRobotStore } from '@/stores/robot'
 import type { ChannelMember, Robot } from '@/types'
 
@@ -113,7 +119,7 @@ const isManager = computed(() => channel.value?.role === 'OWNER' || channel.valu
 const inviteLink = computed(() =>
   channel.value?.inviteCode ? `${location.origin}/channel/join/${channel.value.inviteCode}` : '')
 
-const profileForm = ref({ name: '', description: '' })
+const profileForm = ref({ name: '', description: '', category: 'OTHER' })
 const profileAuditOn = ref(false)
 const savingProfile = ref(false)
 const announcementDraft = ref('')
@@ -129,7 +135,7 @@ const availableRobots = computed(() => robotStore.robots.filter(r => r.status ==
 
 watch(() => channel.value?.id, () => {
   const ch = channel.value
-  profileForm.value = { name: ch?.name || '', description: ch?.description || '' }
+  profileForm.value = { name: ch?.name || '', description: ch?.description || '', category: ch?.category || 'OTHER' }
   profileAuditOn.value = ch?.needAudit === 1
   announcementDraft.value = ch?.announcement || ''
   void loadJoinRequests()
@@ -159,7 +165,8 @@ async function saveProfile() {
   try {
     await channelStore.updateChannel(channel.value.id, {
       name,
-      description: profileForm.value.description.trim() || undefined,
+      description: profileForm.value.description.trim(),
+      category: channel.value.type === 'PUBLIC' ? profileForm.value.category : undefined,
       needAudit: profileAuditOn.value ? 1 : 0
     })
     ElMessage.success('频道资料已保存')

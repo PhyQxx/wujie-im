@@ -213,8 +213,8 @@ watch(() => channelStore.currentChannelId, () => {
 }, { immediate: true })
 
 // 切到讨论 Tab（或留在讨论 Tab 换频道）时推进讨论已读水位
-watch([() => channelStore.currentChannelId, () => channelStore.activeTab], async ([, tab]) => {
-  if (tab !== 'discussion') return
+watch([() => channelStore.currentChannelId, () => channelStore.activeTab, () => channelStore.historyMessageId], async ([, tab, history]) => {
+  if (history || tab !== 'discussion') return
   await nextTick()
   if (messages.value.length) {
     scrollToBottom()
@@ -223,7 +223,7 @@ watch([() => channelStore.currentChannelId, () => channelStore.activeTab], async
 })
 
 watch(() => messages.value[messages.value.length - 1]?.id, async () => {
-  if (nearBottom.value && channelStore.activeTab === 'discussion') {
+  if (nearBottom.value && !channelStore.historyMessageId && channelStore.activeTab === 'discussion') {
     await nextTick()
     scrollToBottom()
     markDiscussionRead()
@@ -265,13 +265,14 @@ function scrollToBottom() {
 
 function markDiscussionRead() {
   const ch = channel.value
-  if (!ch?.conversationId || channelStore.activeTab !== 'discussion') return
+  if (!ch?.conversationId || channelStore.historyMessageId || channelStore.activeTab !== 'discussion') return
   const last = messages.value[messages.value.length - 1]
   if (!last) return
   void request.put('/message/read', { conversationId: ch.conversationId, messageId: Number(last.id), stream: 'DISCUSSION' }).catch(() => {})
 }
 
 function onScroll() {
+  if (channelStore.historyMessageId) return
   const el = listRef.value
   if (!el) return
   nearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 120

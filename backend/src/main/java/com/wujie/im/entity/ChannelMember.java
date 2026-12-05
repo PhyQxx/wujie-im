@@ -1,6 +1,7 @@
 package com.wujie.im.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -12,6 +13,10 @@ public class ChannelMember {
     private Long channelId;
     private Long userId;
     private String role; // OWNER/ADMIN/MEMBER
+    @JsonIgnore
+    private Boolean pinned;
+    @JsonIgnore
+    private Boolean muted;
     private LocalDateTime joinTime;
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updateTime;

@@ -171,7 +171,7 @@ import { useRouter } from 'vue-router'
 import { safeHtml } from '@/utils/safeHtml'
 import { computed, onUnmounted, toRef, ref, type Component } from 'vue'
 import { ChatLineRound, Star, StarFilled, Finished, SuccessFilled, Promotion, CircleCheck, Bell, RefreshLeft,
-  RefreshRight, VideoPause, MoreFilled, EditPen, CirclePlus } from '@element-plus/icons-vue'
+  RefreshRight, VideoPause, MoreFilled, EditPen, CirclePlus, Top } from '@element-plus/icons-vue'
 import ReactionBar from './ReactionBar.vue'
 import { desktopAvailable, downloadAsset, fileSize, parseMessageMeta, safeHttpLink, startReminder, savedSettingsRoute, type Asset } from '@/utils/desktop'
 import { splitReceiptMembers } from '@/utils/readReceipts'
@@ -190,8 +190,9 @@ import type { Message } from '@/types'
 marked.setOptions({ breaks: true })
 
 const props = withDefaults(defineProps<{ message: Message; isMine: boolean; selection?: boolean; selected?: boolean;
-  stream?: 'BROADCAST' | 'DISCUSSION' | null; channelConversationId?: number; canReact?: boolean; canEdit?: boolean; canModerate?: boolean; canReply?: boolean }>(), { canReply: true })
-const emit = defineEmits<{ reply: [msg: Message]; toggle: []; forward: []; react: [emoji: string]; edit: [content: string] }>()
+  stream?: 'BROADCAST' | 'DISCUSSION' | null; channelConversationId?: number; canReact?: boolean; canEdit?: boolean; canModerate?: boolean; canReply?: boolean;
+  historyOnly?: boolean; canPin?: boolean }>(), { canReply: true })
+const emit = defineEmits<{ reply: [msg: Message]; toggle: []; forward: []; react: [emoji: string]; edit: [content: string]; pin: [] }>()
 
 const router = useRouter()
 const message = toRef(props, 'message')
@@ -423,6 +424,7 @@ interface MessageAction {
 }
 
 const messageActions = computed<MessageAction[]>(() => {
+  if (props.historyOnly) return []
   const current = message.value
   const actions: MessageAction[] = []
   // 频道广播流为单向发布，不提供回复入口
@@ -430,6 +432,7 @@ const messageActions = computed<MessageAction[]>(() => {
     actions.push({ label: '回复', icon: ChatLineRound, run: () => emit('reply', current) })
   }
   if (!current.recall && !['SENDING', 'FAILED'].includes(current.status)) {
+    if (props.canPin) actions.push({ label: '置顶广播', icon: Top, run: () => emit('pin') })
     const conversationId = conversationStore.currentConversation?.id
     const favorite = conversationId !== undefined && hasSavedMessage(conversationId, current.id)
     const todo = conversationId !== undefined && hasSavedMessage(conversationId, current.id, true)

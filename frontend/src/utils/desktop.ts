@@ -22,6 +22,8 @@ export interface SearchRow {
   attachmentId: string | null
   url: string | null
   size: number | null
+  channelId?: string | null
+  stream?: 'DEFAULT' | 'BROADCAST' | 'DISCUSSION' | null
 }
 export interface Asset { id: string; kind: string; name: string; size: number }
 

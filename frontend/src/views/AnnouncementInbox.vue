@@ -44,6 +44,9 @@
       @update:model-value="open => { if (!open) channelNotice = undefined }">
       <time v-if="channelNotice" :datetime="channelNotice.createTime">{{ formatTime(channelNotice.createTime) }}</time>
       <p class="channel-notice-content">{{ channelNotice?.content }}</p>
+      <template v-if="channelNotice?.type === 'CHANNEL_JOIN_AGREED' && channelNotice.sourceId" #footer>
+        <el-button type="primary" @click="openApprovedChannel">打开频道</el-button>
+      </template>
     </el-dialog>
   </main>
 </template>
@@ -121,7 +124,7 @@ async function openEntry(entry: Entry) {
     return
   }
   const item = entry.item
-  if (item.type === 'CHANNEL_MODERATION') channelNotice.value = item
+  if (['CHANNEL_MODERATION', 'CHANNEL_JOIN_AGREED', 'CHANNEL_JOIN_REJECTED'].includes(item.type)) channelNotice.value = item
   try {
     if (!item.isRead) await notifications.markRead(item.id)
     if (item.type === 'MESSAGE_REMINDER' && item.sourceId) {
@@ -133,6 +136,13 @@ async function openEntry(entry: Entry) {
       await router.push('/contacts')
     }
   } catch { /* 请求层显示错误，可再次打开通知。 */ }
+}
+
+async function openApprovedChannel() {
+  const id = channelNotice.value?.sourceId
+  if (!id) return
+  channelNotice.value = undefined
+  await router.push({ name: 'Channels', query: { channel: String(id) } })
 }
 
 async function confirmAnnouncement() {

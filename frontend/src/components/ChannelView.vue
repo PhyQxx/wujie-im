@@ -10,6 +10,20 @@
         <div class="channel-header-sub">{{ channel.memberCount }} 名成员{{ roleSuffix }}</div>
       </div>
       <div class="channel-header-actions">
+        <el-dropdown trigger="click" @command="changePreference">
+          <button type="button" class="header-btn" aria-label="频道订阅偏好" title="频道订阅偏好">
+            <el-icon :size="20"><MoreFilled /></el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="pinned">{{ channel.pinned ? '取消置顶频道' : '置顶频道' }}</el-dropdown-item>
+              <el-dropdown-item command="muted">{{ channel.muted ? '取消静音' : '静音频道' }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <button type="button" class="header-btn" title="搜索频道消息" aria-label="搜索频道消息" @click="searchOpen = true">
+          <el-icon :size="20"><Search /></el-icon>
+        </button>
         <button class="header-btn" title="频道成员" aria-label="频道成员" @click="$emit('manage-members')">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
         </button>
@@ -23,6 +37,10 @@
       <span class="announcement-label">公告</span>
       <span class="announcement-text">{{ channel.announcement }}</span>
     </div>
+    <div v-if="channel.pinnedMessageId" class="announcement-bar">
+      <el-button link type="primary" @click="locate(String(channel.pinnedMessageId))">查看置顶广播</el-button>
+      <el-button v-if="canManage" link @click="removePin">取消置顶广播</el-button>
+    </div>
     <div class="channel-tabs" role="tablist">
       <button class="channel-tab" :class="{ active: channelStore.activeTab === 'broadcast' }" role="tab"
         :aria-selected="channelStore.activeTab === 'broadcast'" @click="switchTab('broadcast')">广播</button>
@@ -32,23 +50,32 @@
         <span v-if="channel.discussionUnread" class="tab-badge">{{ channel.discussionUnread > UNREAD_DISPLAY_MAX ? '99+' : channel.discussionUnread }}</span>
       </button>
     </div>
-    <BroadcastStream v-show="channelStore.activeTab === 'broadcast'" />
-    <DiscussionStream v-show="channelStore.activeTab === 'discussion'" />
+    <ChannelSearch v-model="searchOpen" :channel-id="channel.id" @locate="locate" />
+    <ChannelHistory v-if="channelStore.historyMessageId" :key="channelStore.historyMessageId"
+      :channel="channel" :message-id="channelStore.historyMessageId" @latest="switchTab(channelStore.activeTab)" />
+    <BroadcastStream v-show="!channelStore.historyMessageId && channelStore.activeTab === 'broadcast'" />
+    <DiscussionStream v-show="!channelStore.historyMessageId && channelStore.activeTab === 'discussion'" />
   </div>
 </template>
 
 <script setup lang="ts">
 import AvatarImage from '@/components/AvatarImage.vue'
-import { computed, watch, watchEffect } from 'vue'
+import { computed, ref, watch, watchEffect } from 'vue'
+import { MoreFilled, Search } from '@element-plus/icons-vue'
+import { useRouter } from 'vue-router'
 import { UNREAD_DISPLAY_MAX } from '@/utils/tabTitle'
 import { useChannelStore, type ChannelTab } from '@/stores/channel'
 import type { Message } from '@/types'
 import BroadcastStream from './BroadcastStream.vue'
 import DiscussionStream from './DiscussionStream.vue'
+import ChannelSearch from './ChannelSearch.vue'
+import ChannelHistory from './ChannelHistory.vue'
 
 defineEmits<{ 'manage-members': []; 'manage-settings': [] }>()
 
 const channelStore = useChannelStore()
+const router = useRouter()
+const searchOpen = ref(false)
 const channel = computed(() => channelStore.currentChannel)
 const canManage = computed(() => channel.value?.role === 'OWNER' || channel.value?.role === 'ADMIN')
 const roleSuffix = computed(() => {
@@ -62,9 +89,28 @@ const avatarBg = computed(() =>
     ? 'linear-gradient(135deg, #64748B, #475569)'
     : 'linear-gradient(135deg, #4F46E5, #7C3AED)')
 
-function switchTab(tab: ChannelTab) {
+async function switchTab(tab: ChannelTab) {
+  if (channelStore.historyMessageId && channel.value) {
+    await router.replace({ name: 'Channels', query: { channel: String(channel.value.id) } })
+  }
   channelStore.activeTab = tab
   if (tab === 'discussion' && channel.value) channelStore.clearDiscussionUnread(channel.value.id)
+}
+
+function locate(messageId: string) {
+  if (!channel.value) return
+  searchOpen.value = false
+  void router.push({ name: 'Channels', query: { channel: String(channel.value.id), message: messageId } })
+}
+
+async function changePreference(field: 'pinned' | 'muted') {
+  const current = channel.value
+  if (!current) return
+  await channelStore.updatePreferences(current.id, { [field]: !current[field] }).catch(() => {})
+}
+
+async function removePin() {
+  if (channel.value) await channelStore.pinBroadcast(channel.value.id, null).catch(() => {})
 }
 
 watch(() => channelStore.currentChannelId, id => {

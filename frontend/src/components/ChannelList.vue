@@ -15,12 +15,14 @@
       <span>发现频道</span>
     </button>
     <div class="channel-items">
-      <button v-for="ch in channelStore.channels" :key="ch.id" type="button" class="channel-item"
+      <button v-for="ch in orderedChannels" :key="ch.id" type="button" class="channel-item"
         :class="{ active: ch.id === channelStore.currentChannelId }" @click="$emit('select', ch)">
         <div class="channel-avatar" :style="{ background: avatarBg(ch) }"><AvatarImage :src="ch.avatar">{{ (ch.name || '频')[0] }}</AvatarImage></div>
         <div class="channel-info">
           <div class="channel-name">
             <span class="channel-name-text">{{ ch.name }}</span>
+            <el-icon v-if="ch.pinned" aria-label="已置顶" title="已置顶"><Top /></el-icon>
+            <el-icon v-if="ch.muted" aria-label="已静音" title="已静音"><MuteNotification /></el-icon>
             <el-tag v-if="ch.type === 'PRIVATE'" size="small" type="info" class="channel-tag">私密</el-tag>
           </div>
           <div class="channel-sub">{{ ch.memberCount }} 名成员</div>
@@ -36,6 +38,8 @@
 
 <script setup lang="ts">
 import AvatarImage from '@/components/AvatarImage.vue'
+import { computed } from 'vue'
+import { MuteNotification, Top } from '@element-plus/icons-vue'
 import { UNREAD_DISPLAY_MAX } from '@/utils/tabTitle'
 import { useChannelStore } from '@/stores/channel'
 import type { ChannelSummary } from '@/types'
@@ -43,6 +47,7 @@ import type { ChannelSummary } from '@/types'
 defineEmits<{ create: []; select: [channel: ChannelSummary] }>()
 
 const channelStore = useChannelStore()
+const orderedChannels = computed(() => [...channelStore.channels].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)))
 
 function channelUnread(ch: ChannelSummary) {
   return (ch.unreadCount || 0) + (ch.discussionUnread || 0)

@@ -9,6 +9,10 @@ public class ChannelSummary {
     private String description;
     private String avatar;
     private String type;
+    private String category;
+    private Long pinnedMessageId;
+    private boolean pinned;
+    private boolean muted;
     private Integer needAudit;
     private String announcement;
     private Long ownerId;

@@ -4,7 +4,7 @@
       <div class="inbox-controls">
         <el-radio-group v-model="handled" aria-label="提及状态"><el-radio-button label="open">待处理</el-radio-button>
           <el-radio-button label="handled">已处理</el-radio-button></el-radio-group>
-        <el-select v-model="groupId" aria-label="筛选群聊" placeholder="全部群聊" clearable filterable>
+        <el-select v-model="groupId" aria-label="筛选群聊" placeholder="全部群聊和频道" clearable filterable>
           <el-option v-for="c in groups" :key="c.typeId" :label="conversationTitle(c)" :value="c.typeId" />
         </el-select>
         <el-button v-if="mentions.length && handled === 'open'" @click="setHandled(mentions.map(row => row.messageId), true)">本页标为已处理</el-button>
@@ -45,7 +45,7 @@ import request from '@/utils/request'
 import { conversationTitle, desktopId, navigateMessage, panels, reminderSource } from '@/utils/desktop'
 import { useConversationStore } from '@/stores/conversation'
 import wsClient from '@/utils/websocket'
-interface Source { conversationId: string; messageId: string }
+interface Source { conversationId: string; messageId: string; channelId?: string | null }
 interface Mention extends Source { group: string; sender: string; preview: string; handled: boolean }
 interface Reminder extends Source { id: string; state: string; version: number; dueAt: string }
 const router = useRouter()
@@ -93,6 +93,10 @@ async function load(more: boolean) {
 }
 async function locate(row: Source) {
   visible.value = false
+  if (row.channelId) {
+    await router.push({ name: 'Channels', query: { channel: row.channelId, message: row.messageId } })
+    return
+  }
   await navigateMessage(router, row.conversationId, row.messageId)
 }
 async function create() {

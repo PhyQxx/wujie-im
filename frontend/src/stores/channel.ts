@@ -11,6 +11,7 @@ export const useChannelStore = defineStore('channel', () => {
   const channels = ref<ChannelSummary[]>([])
   const currentChannelId = ref<number | null>(null)
   const activeTab = ref<ChannelTab>('broadcast')
+  const historyMessageId = ref<string>()
   const members = ref<ChannelMember[]>([])
   const broadcastMessages = ref<Record<number, Message[]>>({})
   const discussionMessages = ref<Record<number, Message[]>>({})
@@ -37,6 +38,9 @@ export const useChannelStore = defineStore('channel', () => {
     wsClient.on('reaction_update', (data: any) => onReactionUpdate(data))
     wsClient.on('message_recalled', (data: any) => onRecalled(data))
     wsClient.on('channel_update', (data: any) => onChannelUpdate(data))
+    wsClient.on('channel_pin_update', (data: { channelId: number; pinnedMessageId?: number }) => {
+      onChannelUpdate({ channelId: data.channelId, pinnedMessageId: data.pinnedMessageId ?? null })
+    })
     wsClient.on('channel_member_update', (data: any) => onMemberUpdate(data))
     wsClient.on('channel_moderation_update', onModerationUpdate)
     wsClient.on('error', refreshAfterGovernanceError)
@@ -63,9 +67,9 @@ export const useChannelStore = defineStore('channel', () => {
     }
   }
 
-  async function searchSquare(keyword?: string) {
-    const res = await request.get('/channel/square', { params: keyword ? { keyword } : {} })
-    return res.data || []
+  async function searchSquare(keyword?: string, category?: string, cursor?: string) {
+    const res = await request.get('/channel/directory', { params: { keyword, category, cursor }, silent: true })
+    return res.data
   }
 
   async function joinChannel(channelId: number, reason?: string) {
@@ -85,7 +89,7 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   async function createChannel(payload: { name: string; description?: string; avatar?: string;
-    type: 'PUBLIC' | 'PRIVATE'; needAudit?: number }) {
+    type: 'PUBLIC' | 'PRIVATE'; needAudit?: number; category?: string }) {
     const res = await request.post('/channel', payload)
     await fetchChannels()
     return res.data
@@ -99,7 +103,7 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   async function updateChannel(channelId: number, payload: { name?: string; description?: string;
-    avatar?: string; type?: string; needAudit?: number }) {
+    avatar?: string; type?: string; needAudit?: number; category?: string }) {
     await request.put(`/channel/${channelId}`, payload)
     await fetchChannels()
   }
@@ -114,6 +118,15 @@ export const useChannelStore = defineStore('channel', () => {
     const accountId = localStorage.getItem('userId') ?? undefined
     await request.put(`/channel/${channelId}`, { avatar }, { accountId })
     if (accountId === localStorage.getItem('userId')) onChannelUpdate({ channelId, avatar })
+  }
+
+  async function updatePreferences(channelId: number, patch: { pinned?: boolean; muted?: boolean }) {
+    await request.patch(`/channel/${channelId}/preferences`, patch)
+    onChannelUpdate({ channelId, ...patch })
+  }
+
+  async function pinBroadcast(channelId: number, messageId: number | null) {
+    await request.put(`/channel/${channelId}/pin`, { messageId })
   }
 
   async function leaveChannel(channelId: number) {
@@ -150,6 +163,7 @@ export const useChannelStore = defineStore('channel', () => {
     clearMessages(channelId)
     if (currentChannelId.value === channelId) {
       currentChannelId.value = null
+      historyMessageId.value = undefined
       members.value = []
     }
   }
@@ -201,7 +215,7 @@ export const useChannelStore = defineStore('channel', () => {
     const ch = channels.value.find(c => Number(c.conversationId) === Number(msg.conversationId))
     if (!ch) return
     const isMine = Number(msg.senderId) === Number(localStorage.getItem('userId'))
-    const isActive = ch.id === currentChannelId.value && activeTab.value === 'discussion'
+    const isActive = ch.id === currentChannelId.value && activeTab.value === 'discussion' && !historyMessageId.value
     const cacheMessage = ch.id === currentChannelId.value || isMine || discussionMessages.value[ch.id]
     const added = !cacheMessage || appendTo(discussionMessages.value, ch.id, msg as Message)
     if (added && !isMine && !isActive) ch.discussionUnread = (ch.discussionUnread || 0) + 1
@@ -317,9 +331,9 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   return {
-    channels, currentChannelId, activeTab, members, broadcastMessages, discussionMessages, loading,
+    channels, currentChannelId, activeTab, historyMessageId, members, broadcastMessages, discussionMessages, loading,
     currentChannel, totalBroadcastUnread, totalDiscussionUnread,
-    initWsListener, fetchChannels, searchSquare, joinChannel, joinByInviteCode, fetchInviteInfo, createChannel,
+    initWsListener, fetchChannels, searchSquare, joinChannel, joinByInviteCode, fetchInviteInfo, createChannel, updatePreferences, pinBroadcast,
     fetchMembers, updateChannel, updateChannelAvatar, updateAnnouncement, leaveChannel, removeMember, setAdmin, transferOwnership,
     dissolveChannel, regenerateInviteCode, addRobot, fetchJoinRequests, handleJoinRequest,
     setCurrent, onBroadcastMessage, onDiscussionMessage, onEdited, onReactionUpdate, onRecalled, onChannelUpdate,

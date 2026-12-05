@@ -14,6 +14,9 @@ public class Channel {
     private String description;
     private String avatar;
     private String type; // PUBLIC/PRIVATE
+    private String category;
+    @JsonIgnore
+    private Long pinnedMessageId;
     private Integer needAudit;
     private Long ownerId;
     private String announcement;

@@ -64,14 +64,21 @@ class MigrationTest {
       INSERT INTO message_read(user_id, conversation_id, stream, last_read_id) VALUES (1, 25, 'DISCUSSION', 150)
       """;
   assertThrows(DuplicateKeyException.class, () -> dbTemplate.update(insertDiscussion));
-  var flyway=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load();
-  assertEquals(2,flyway.migrate().migrationsExecuted);
+  var v12=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").target("12").load();
+  assertEquals(2,v12.migrate().migrationsExecuted);
   assertEquals(1,dbTemplate.queryForObject(
       "SELECT COUNT(*) FROM user WHERE username='preserved' AND channel_signup_key IS NULL", Integer.class));
   assertEquals(1,dbTemplate.update(insertDiscussion));
   assertThrows(DuplicateKeyException.class, () -> dbTemplate.update(insertDiscussion));
   assertEquals(100L,dbTemplate.queryForObject("SELECT last_read_id FROM message_read WHERE stream='BROADCAST'",Long.class));
   assertEquals(80L,dbTemplate.queryForObject("SELECT last_read_id FROM message_read WHERE stream='DEFAULT'",Long.class));
+  dbTemplate.update("INSERT INTO channel_member(channel_id,user_id,role) VALUES (1,1,'OWNER')");
+  dbTemplate.update("INSERT INTO channel_join_request(channel_id,user_id,status) VALUES (1,2,'PENDING')");
+  var flyway=Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load();
+  assertEquals(2,flyway.migrate().migrationsExecuted);
+  assertEquals(1,dbTemplate.queryForObject("SELECT COUNT(*) FROM channel WHERE id=1 AND category='OTHER' AND pinned_message_id IS NULL",Integer.class));
+  assertEquals(1,dbTemplate.queryForObject("SELECT COUNT(*) FROM channel_member WHERE channel_id=1 AND pinned=0 AND muted=0",Integer.class));
+  assertEquals(1,dbTemplate.queryForObject("SELECT COUNT(*) FROM channel_join_request WHERE channel_id=1 AND status='PENDING'",Integer.class));
   assertEquals(0,flyway.migrate().migrationsExecuted);
   var attachments=new DesktopAttachmentService(dbTemplate,new ObjectMapper(),null,null,"unused", 1024);
   var tx=new TransactionTemplate(new DataSourceTransactionManager(dataSource));

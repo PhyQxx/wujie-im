@@ -50,6 +50,10 @@ export interface ChannelSummary {
   description?: string
   avatar?: string
   type: 'PUBLIC' | 'PRIVATE'
+  category?: string
+  pinned?: boolean
+  muted?: boolean
+  pinnedMessageId?: number | null
   needAudit?: number
   announcement?: string
   ownerId: number
