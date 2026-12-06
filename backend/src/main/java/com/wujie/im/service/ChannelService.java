@@ -111,7 +111,7 @@ public class ChannelService {
         channel.setModerationVersion(0L);
         channel.setOwnerId(ownerId);
         channelMapper.insert(channel);
-        channel.setInviteCode(channelInvites.create(channel.getId(), ownerId, null, null, null).getCode());
+        channel.setInviteCode(channelInvites.createPrimary(channel.getId(), ownerId).getCode());
         channelMapper.updateById(channel);
 
         ChannelMember member = new ChannelMember();
@@ -663,7 +663,7 @@ public class ChannelService {
         Channel channel = lockActive(channelId);
         requireChannelOwner(channelId, operatorId);
         channelInvites.revokePrimary(channelId, channel.getInviteCode());
-        channel.setInviteCode(channelInvites.create(channelId, operatorId, null, null, null).getCode());
+        channel.setInviteCode(channelInvites.createPrimary(channelId, operatorId).getCode());
         channelMapper.updateById(channel);
         return channel.getInviteCode();
     }
@@ -675,10 +675,10 @@ public class ChannelService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ChannelInviteService.Invitation createInvite(Long channelId, Long userId, String note, Integer validDays, Integer maxUses) {
+    public ChannelInviteService.Invitation createInvite(Long channelId, Long userId, ChannelInviteService.NewInvite input) {
         Channel channel = lockActive(channelId);
         requireChannelAdmin(channelId, userId);
-        return channelInvites.view(channel, channelInvites.create(channelId, userId, note, validDays, maxUses));
+        return channelInvites.view(channel, channelInvites.create(channelId, userId, input));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

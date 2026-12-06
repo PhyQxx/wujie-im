@@ -1,6 +1,6 @@
 <template>
   <div>
-    <el-button size="small" type="primary" :disabled="paused" @click="createOpen = true">新建邀请链接</el-button>
+    <el-button size="small" type="primary" :disabled="paused" @click="openCreateForm">新建邀请链接</el-button>
     <el-button size="small" link :loading="loading" @click="load">刷新</el-button>
     <p v-if="paused" class="invite-status">频道暂停期间，所有链接暂不可用。</p>
     <p v-if="failed" role="status">链接加载失败 <el-button link @click="load">重试</el-button></p>
@@ -9,7 +9,7 @@
         <strong>{{ link.note || '邀请链接' }}</strong>
         <div class="invite-status">
           {{ labels[link.status] }} · {{ link.usedCount }} 次使用{{ link.maxUses ? ` / ${link.maxUses}` : '' }}
-          · {{ link.expiresAt ? formatExpiry(link.expiresAt) : '无到期时间' }}
+          · {{ link.expiresAt ? formatExpiry(link.expiresAt) : '不设到期时间' }}
         </div>
         <div v-if="link.createdBy" class="invite-status">创建人 {{ memberName(link.createdBy) }}</div>
         <div v-if="['ACTIVE', 'SUSPENDED'].includes(link.status)" class="invite-address">
@@ -24,17 +24,13 @@
         <el-form-item label="内部备注">
           <el-input v-model="note" aria-label="内部备注" maxlength="100" />
         </el-form-item>
-        <el-form-item label="有效期">
-          <el-select v-model="validDays" aria-label="有效期">
-            <el-option label="1 天" :value="1" /><el-option label="7 天" :value="7" />
-            <el-option label="30 天" :value="30" /><el-option label="无到期时间" :value="0" />
-          </el-select>
+        <el-form-item label="到期时间（可选，当前时区）">
+          <el-input v-model="localExpiry" type="datetime-local" aria-label="到期时间（可选，当前时区）" />
         </el-form-item>
         <el-form-item label="成功入频次数上限（可选）">
           <el-input-number v-model="maxUses" aria-label="成功入频次数上限" :min="1" :precision="0" />
         </el-form-item>
-        <p v-if="!validDays && !maxUses" role="status">无到期时间的链接需要填写次数上限。</p>
-        <el-button type="primary" native-type="submit" :loading="saving" :disabled="paused || (!validDays && !maxUses)">创建链接</el-button>
+        <el-button type="primary" native-type="submit" :loading="saving" :disabled="paused">创建链接</el-button>
       </el-form>
     </el-dialog>
   </div>
@@ -51,7 +47,7 @@ type Invite = {
   code: string
   note?: string
   createdBy?: number
-  expiresAt?: string
+  expiresAt: string | null
   maxUses?: number
   usedCount: number
   status: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED' | 'EXHAUSTED' | 'REVOKED'
@@ -65,7 +61,7 @@ const loading = ref(false)
 const failed = ref(false)
 const createOpen = ref(false)
 const note = ref('')
-const validDays = ref(7)
+const localExpiry = ref('')
 const maxUses = ref<number>()
 const saving = ref(false)
 const revoking = ref<number>()
@@ -113,17 +109,36 @@ async function copy(code: string) {
   } catch { ElMessage.warning('请选中网址手动复制') }
 }
 
+function openCreateForm() {
+  note.value = ''
+  localExpiry.value = ''
+  maxUses.value = undefined
+  createOpen.value = true
+}
+
 async function create() {
-  if (saving.value || props.paused || (!validDays.value && !maxUses.value)) return
+  if (saving.value || props.paused) return
+  let expiresAt: string | undefined
+  if (localExpiry.value) {
+    const selected = new Date(localExpiry.value)
+    if (!Number.isFinite(selected.getTime()) || selected.getTime() <= Date.now()) {
+      ElMessage.warning('到期时间必须晚于当前时间')
+      return
+    }
+    // datetime-local 可录入夏令时跳过的时间，Date 会自动推到下一个有效时刻。
+    const local = new Date(selected.getTime() - selected.getTimezoneOffset() * 60_000)
+    if (!local.toISOString().startsWith(localExpiry.value)) {
+      ElMessage.warning('请选择当前时区的有效时间')
+      return
+    }
+    expiresAt = selected.toISOString()
+  }
   saving.value = true
   try {
     await request.post(`/channel/${props.channelId}/invites`, {
-      note: note.value.trim(), validDays: validDays.value, maxUses: maxUses.value
+      note: note.value.trim(), expiresAt, maxUses: maxUses.value
     })
     createOpen.value = false
-    note.value = ''
-    validDays.value = 7
-    maxUses.value = undefined
     await load()
   } catch { /* 请求层提示。 */ }
   finally { saving.value = false }

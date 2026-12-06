@@ -44,6 +44,11 @@ test('platform channel management updates member access and the notification inb
   const channel = await call<{ id: number; inviteCode: string }>(request, '/channel', owner, {
     name, type: 'PRIVATE', description: '私密简介不可显示',
   })
+  const timed = await call<{ code: string }>(request, `/channel/${channel.id}/invites`, owner, {
+    expiresAt: new Date(Date.now() + 60 * 60_000).toISOString()
+  })
+  const signupData = { code: timed.code, signupKey: randomUUID().replaceAll('-', '').repeat(2) }
+  const invitePreview = `/channel/invite/${timed.code}/preview`
   await call(request, `/channel/join/invite/${channel.inviteCode}`, member, {})
   const memberships = await call<{ id: number; conversationId: number }[]>(request, '/channel/list', member)
   const conversationId = memberships.find(row => row.id === channel.id)!.conversationId
@@ -99,6 +104,10 @@ test('platform channel management updates member access and the notification inb
     }
 
     await administer('暂停频道', `频道暂时暂停 ${suffix}`)
+    const pausedInvite = await request.get(`/api${invitePreview}`)
+    expect(await pausedInvite.json()).toMatchObject({ code: 403, msg: '频道已暂停' })
+    const pausedJoin = await request.post('/api/auth/channel-signup', { data: signupData })
+    expect(await pausedJoin.json()).toMatchObject({ code: 403, msg: '频道已暂停' })
     await expect(memberPage.getByText('频道已暂停，仍可查看历史消息。')).toBeVisible()
     await expect(composer).toHaveCount(0)
     const denial = await memberPage.evaluate(({ conversationId: id, token }) => new Promise<string>((resolve, reject) => {
@@ -120,7 +129,13 @@ test('platform channel management updates member access and the notification inb
     expect(denial).toBe('CHANNEL_SUSPENDED')
     await administer('恢复频道', `频道已经恢复 ${suffix}`)
     await expect(composer).toBeVisible()
+    await call(request, invitePreview)
+    await call(request, '/auth/channel-signup', undefined, signupData)
     await administer('强制解散', `频道治理已完成 ${suffix}`, true)
+    const dissolvedInvite = await request.get(`/api${invitePreview}`)
+    expect(await dissolvedInvite.json()).toMatchObject({ code: 404, msg: '邀请链接无效' })
+    const dissolvedRetry = await request.post('/api/auth/channel-signup', { data: signupData })
+    expect(await dissolvedRetry.json()).toMatchObject({ code: 404, msg: '邀请链接无效' })
     await expect(channelItem).toHaveCount(0)
     await expect(detail.getByText('已解散', { exact: true })).toBeVisible()
     await expect(detail.getByRole('button', { name: '恢复频道' })).toHaveCount(0)

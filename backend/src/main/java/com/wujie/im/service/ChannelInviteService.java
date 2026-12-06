@@ -6,43 +6,83 @@ import com.wujie.im.entity.ChannelInvite;
 import com.wujie.im.exception.BusinessException;
 import com.wujie.im.mapper.ChannelInviteMapper;
 import com.wujie.im.mapper.ChannelMapper;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
 @Service
-@RequiredArgsConstructor
 public class ChannelInviteService {
-    private static final int DEFAULT_DAYS = 7;
+    private static final Instant LATEST_EXPIRY = Instant.parse("9999-12-31T23:59:59.499999Z");
     private final ChannelInviteMapper invites;
     private final ChannelMapper channels;
+    private final Clock clock;
 
+    @Autowired
+    public ChannelInviteService(ChannelInviteMapper invites, ChannelMapper channels) {
+        this(invites, channels, Clock.systemUTC());
+    }
+
+    ChannelInviteService(ChannelInviteMapper invites, ChannelMapper channels, Clock clock) {
+        this.invites = invites;
+        this.channels = channels;
+        this.clock = clock;
+    }
+
+    public record NewInvite(String note, String expiresAt, Integer maxUses, Integer validDays) {}
     public record Invitation(long id, String code, String note, Long createdBy, Instant createdAt,
                              Instant expiresAt, Integer maxUses, long usedCount, String status) {}
 
-    ChannelInvite create(long channelId, long creator, String note, Integer validDays, Integer maxUses) {
-        String label = note == null ? null : note.strip();
+    ChannelInvite createPrimary(long channelId, long creator) {
+        return create(channelId, creator, new NewInvite(null, null, null, null));
+    }
+
+    ChannelInvite create(long channelId, long creator, NewInvite input) {
+        String label = input.note() == null ? null : input.note().strip();
         if (label != null && label.length() > 100) throw BusinessException.badRequest("备注最多 100 字");
-        int days = validDays == null ? DEFAULT_DAYS : validDays;
-        if (days < 0 || days > 365 || (maxUses != null && maxUses < 1) || (days == 0 && maxUses == null)) {
-            throw BusinessException.badRequest("请设置 1 至 365 天有效期或正整数入频次数上限");
+        if (input.maxUses() != null && input.maxUses() < 1) {
+            throw BusinessException.badRequest("入频次数上限必须为正整数");
         }
         LocalDateTime now = now();
+        LocalDateTime expiry = resolveExpiry(input, now);
         ChannelInvite link = new ChannelInvite();
         link.setChannelId(channelId);
         link.setCode(UUID.randomUUID().toString().replace("-", ""));
         link.setNote(label == null || label.isEmpty() ? null : label);
         link.setCreatedBy(creator);
-        link.setCreatedAt(now);
-        link.setExpiresAt(days == 0 ? null : now.plusDays(days));
-        link.setMaxUses(maxUses);
+        link.setCreatedAt(now.truncatedTo(ChronoUnit.MICROS));
+        link.setExpiresAt(expiry);
+        link.setMaxUses(input.maxUses());
         invites.insert(link);
         return link;
+    }
+
+    private static LocalDateTime resolveExpiry(NewInvite input, LocalDateTime now) {
+        Integer days = input.validDays();
+        if (input.expiresAt() == null) {
+            // 显式传入有效天数的旧客户端仍可使用原请求格式。
+            if (days == null || days == 0) return null;
+            if (days < 0 || days > 365) throw BusinessException.badRequest("有效期须为 1 至 365 天");
+            return now.plusDays(days).truncatedTo(ChronoUnit.MICROS);
+        }
+        if (days != null) throw BusinessException.badRequest("到期时间和有效天数只能设置一项");
+        Instant instant;
+        try {
+            instant = Instant.parse(input.expiresAt());
+        } catch (DateTimeParseException e) {
+            throw BusinessException.badRequest("到期时间须为带时区的 ISO 8601 时间");
+        }
+        if (instant.isAfter(LATEST_EXPIRY)) throw BusinessException.badRequest("到期时间超出可保存范围");
+        LocalDateTime expiry = LocalDateTime.ofInstant(instant, ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
+        if (!expiry.isAfter(now)) throw BusinessException.badRequest("到期时间必须晚于当前时间");
+        return expiry;
     }
 
     List<Invitation> list(Channel channel) {
@@ -95,11 +135,11 @@ public class ChannelInviteService {
         if (found == null) throw ChannelService.invalidInvite();
         Channel channel = channels.lockById(found.getChannelId());
         if (channel == null || "DISSOLVED".equals(channel.effectiveStatus())) throw ChannelService.invalidInvite();
-        ChannelService.requireActive(channel);
         ChannelInvite link = invites.lockById(found.getId());
         if (link == null || !code.equals(link.getCode()) || link.getRevokedAt() != null || expired(link, now())) {
             throw ChannelService.invalidInvite();
         }
+        ChannelService.requireActive(channel);
         return link;
     }
 
@@ -128,8 +168,8 @@ public class ChannelInviteService {
         return exhausted(link) ? "EXHAUSTED" : "ACTIVE";
     }
 
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
+    private LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }
 
     private static Instant instant(LocalDateTime time) {

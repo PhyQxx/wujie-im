@@ -8,6 +8,7 @@ test.skip(process.env.WUJIE_RUN_ISOLATED_CHANNEL_EVOLUTION_TESTS !== '1', 'Requi
 
 type Session = { accessToken: string; refreshToken: string; userId: string }
 type Channel = { id: number; inviteCode: string; name: string }
+type Invite = { id: number; code: string; note: string | null; status: string; usedCount: number; expiresAt: string | null; maxUses: number | null }
 type Membership = { id: number; conversationId: number; unreadCount: number; discussionUnread: number; pinned?: boolean; muted?: boolean; pinnedMessageId?: number }
 type Result<T> = { code: number; msg: string; data: T }
 
@@ -442,24 +443,23 @@ test('persists application results and sends one approval notice after concurren
   expect(history.items[0]).toMatchObject({ status: 'CANCELLED', channelName: null, joined: false })
 })
 
-test('enforces invitation usage and returns an existing login to the invitation', async ({ request, page, browser }) => {
+test('AC-18 / AC-19 uses the last invitation place once and joins with an existing login through a default link', async ({ request, page, browser }) => {
   const owner = await account(request)
   const credentials = { username: `returning_${randomUUID()}`, password: 'IntegrationOnly!123' }
   const member = await ok<Session>(request, '/auth/register', undefined, credentials)
   const channel = await ok<Channel>(request, '/channel', owner, { name: `可控邀请 ${randomUUID().slice(0, 8)}`, type: 'PRIVATE' })
-  type Invite = { id: number; code: string; status: string; usedCount: number; expiresAt: string | null }
-  const once = await ok<Invite>(request, `/channel/${channel.id}/invites`, owner, { note: '一次', validDays: 0, maxUses: 1 })
-  const spare = await ok<Invite>(request, `/channel/${channel.id}/invites`, owner, { note: '备用' })
-  expect(once.expiresAt).toBeNull()
-  expect(new Date(spare.expiresAt!).getTime() - Date.now()).toBeGreaterThan(6 * 86400000)
-  expect((await api(request, `/channel/${channel.id}/invites`, member)).code).toBe(403)
+  const invites = `/channel/${channel.id}/invites`
+  const once = await ok<Invite>(request, invites, owner, { note: '一次', maxUses: 1 })
+  expect(once).toMatchObject({ expiresAt: null, maxUses: 1 })
+  expect((await api(request, invites, member)).code).toBe(403)
   const keys = [randomUUID().replaceAll('-', '').repeat(2), randomUUID().replaceAll('-', '').repeat(2)]
   const joins = await Promise.all(keys.map(signupKey => api<Session>(request, '/auth/channel-signup', undefined, { code: once.code, signupKey })))
   const winner = joins.findIndex(result => result.code === 200)
   expect(joins.filter(result => result.code === 200)).toHaveLength(1)
+  expect(joins[1 - winner]).toMatchObject({ code: 404, msg: '邀请链接无效' })
   const retry = await ok<Session>(request, '/auth/channel-signup', undefined, { code: once.code, signupKey: keys[winner] })
   expect(retry.userId).toBe(joins[winner].data.userId)
-  expect((await ok<Invite[]>(request, `/channel/${channel.id}/invites`, owner)).find(row => row.id === once.id)).toMatchObject({
+  expect((await ok<Invite[]>(request, invites, owner)).find(row => row.id === once.id)).toMatchObject({
     status: 'EXHAUSTED', usedCount: 1
   })
   const settingsPage = await browser.newPage({ baseURL })
@@ -472,13 +472,17 @@ test('enforces invitation usage and returns an existing login to the invitation'
     await settings.getByRole('button', { name: '新建邀请链接' }).click()
     const newInvite = settingsPage.getByRole('dialog', { name: '新建邀请链接' })
     await newInvite.getByRole('textbox', { name: '内部备注' }).fill('设置面板邀请')
+    await expect(newInvite.getByLabel('到期时间（可选，当前时区）')).toHaveValue('')
+    await expect(newInvite.getByRole('spinbutton', { name: '成功入频次数上限' })).toHaveValue('')
     await newInvite.getByRole('button', { name: '创建链接' }).click()
-    await expect(settings.getByText('设置面板邀请', { exact: true })).toBeVisible()
+    await expect(settings.getByRole('listitem').filter({ hasText: '设置面板邀请' })).toContainText('不设到期时间')
   } finally {
     await settingsPage.close()
   }
-  await ok(request, `/channel/${channel.id}/invites/${once.id}`, owner, undefined, 'DELETE')
+  await ok(request, `${invites}/${once.id}`, owner, undefined, 'DELETE')
   expect((await api(request, `/channel/invite/${once.code}/preview`)).code).toBe(404)
+  const spare = (await ok<Invite[]>(request, invites, owner)).find(row => row.note === '设置面板邀请')!
+  expect(spare).toMatchObject({ status: 'ACTIVE', expiresAt: null, maxUses: null })
 
   await page.goto('/channel/join/' + spare.code)
   await expect(page.getByRole('heading', { name: channel.name })).toBeVisible()
@@ -491,6 +495,59 @@ test('enforces invitation usage and returns an existing login to the invitation'
   await page.getByRole('button', { name: '加入频道', exact: true }).click()
   await expect(page.locator('.channel-header-name')).toContainText(channel.name)
   expect(await page.evaluate(() => localStorage.getItem('userId'))).toBe(String(member.userId))
+})
+
+test('AC-19 displays an optional expiry in the browser time zone and joins through that link', async ({ request, page, browser }) => {
+  const [owner, manager] = await Promise.all([account(request), account(request)])
+  const channel = await ok<Channel>(request, '/channel', owner, { name: '邀请时间验收', type: 'PRIVATE' })
+  const invites = `/channel/${channel.id}/invites`
+  await ok(request, '/channel/join/invite/' + channel.inviteCode, manager, {})
+  expect((await api(request, invites, manager, {})).code).toBe(403)
+  await ok(request, `/channel/${channel.id}/admin`, owner, { userId: manager.userId, isAdmin: true })
+
+  const timeZone = 'America/New_York'
+  const locale = 'en-US'
+  const expires = new Date(Date.now() + 86_400_000)
+  expires.setUTCHours(17, 0, 0, 0)
+  const parts = new Intl.DateTimeFormat(locale, {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(expires)
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(item => item.type === type)!.value
+  const localTime = `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`
+  const settingsPage = await browser.newPage({ baseURL, locale, timezoneId: timeZone })
+  try {
+    await install(settingsPage, manager)
+    await settingsPage.goto(`/channels?channel=${channel.id}`)
+    await settingsPage.getByRole('button', { name: '频道设置' }).click()
+    const settings = settingsPage.getByRole('dialog', { name: '频道设置' })
+    const open = settings.getByRole('button', { name: '新建邀请链接' })
+    const form = settingsPage.getByRole('dialog', { name: '新建邀请链接' })
+    const dateInput = form.getByLabel('到期时间（可选，当前时区）')
+    await open.click()
+    await dateInput.fill('2020-01-15T12:00')
+    await form.getByRole('button', { name: '创建链接' }).click()
+    await expect(settingsPage.getByText('到期时间必须晚于当前时间', { exact: true })).toBeVisible()
+    await form.getByRole('button', { name: /关闭|close this dialog/i }).click()
+    await expect(form).toBeHidden()
+    await open.click()
+    await expect(dateInput).toHaveValue('')
+    await dateInput.fill(localTime)
+    await form.getByRole('textbox', { name: '内部备注' }).fill('浏览器设定到期')
+    await form.getByRole('button', { name: '创建链接' }).click()
+    await expect(settings.getByRole('listitem').filter({ hasText: '浏览器设定到期' }))
+      .toContainText(`${expires.toLocaleString(locale, { timeZone })} 到期`)
+  } finally {
+    await settingsPage.close()
+  }
+  const timed = (await ok<Invite[]>(request, invites, owner)).find(row => row.note === '浏览器设定到期')!
+  expect(timed.expiresAt && Date.parse(timed.expiresAt)).toBe(expires.getTime())
+  expect(timed.maxUses).toBeNull()
+  await page.goto('/channel/join/' + timed.code)
+  await expect(page.getByRole('heading', { name: channel.name })).toBeVisible()
+  await page.getByRole('button', { name: '以访客身份加入' }).click()
+  await expect(page.locator('.channel-header-name')).toContainText(channel.name)
+  await expect(page.getByRole('link', { name: '完善账号' })).toBeVisible()
+  expect((await ok<Invite[]>(request, invites, owner)).find(row => row.id === timed.id)?.usedCount).toBe(1)
 })
 
 test('keeps private reports scoped to the reporter and platform review and permits a withdrawn application to be resubmitted', async ({ request, page }) => {

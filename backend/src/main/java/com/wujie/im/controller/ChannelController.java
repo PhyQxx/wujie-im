@@ -265,8 +265,6 @@ public class ChannelController {
         return Result.success(channelService.regenerateInviteCode(id, currentUserId(request)));
     }
 
-    public record NewInvite(String note, Integer validDays, Integer maxUses) {}
-
     @GetMapping("/{id}/invites")
     public Result<List<ChannelInviteService.Invitation>> invites(@PathVariable Long id, HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
@@ -274,8 +272,8 @@ public class ChannelController {
     }
 
     @PostMapping("/{id}/invites")
-    public Result<ChannelInviteService.Invitation> createInvite(@PathVariable Long id, @RequestBody NewInvite invite, HttpServletRequest request) {
-        return Result.success(channelService.createInvite(id, currentUserId(request), invite.note(), invite.validDays(), invite.maxUses()));
+    public Result<ChannelInviteService.Invitation> createInvite(@PathVariable Long id, @RequestBody ChannelInviteService.NewInvite invite, HttpServletRequest request) {
+        return Result.success(channelService.createInvite(id, currentUserId(request), invite));
     }
 
     @DeleteMapping("/{id}/invites/{inviteId}")
