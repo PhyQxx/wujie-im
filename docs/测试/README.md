@@ -12,6 +12,7 @@
 | `stores/notification.unread.test.ts` | 通知未读全量口径、接口失败时降级到本页计数 |
 | `utils/readReceipts.test.ts` | `splitReceiptMembers` 按水位拆分已读/未读、排除发送者 |
 | `stores/message.readReceipts.test.ts` | 群聊回执状态加载、`message_read` 事件提升水位、切换会话清空 |
+| `stores/channel.notification.test.ts` | 频道广播的桌面提示和提示音：只初始化频道 store 的监听时按静音、发送人和全局偏好决定是否提示 |
 | `utils/messageTime.test.ts` | 消息时间显示格式 |
 | `utils/safeHtml.test.ts` | 富文本安全渲染 |
 | `utils/crypto.test.ts` | 消息加解密 |
@@ -36,8 +37,11 @@
 | `AiKeyTest` / `AiUsageTest` / `AiResponseParserTest` / `StreamingAiTest` | AI 配置、用量、解析、流式 |
 | `GrowthTransactionsTest` | 邀请与额度流水 |
 | `MigrationTest` | 数据库迁移与回填 |
+| `ChannelMySqlTest` | 频道时间窗口和待处理队列：库会话时区与应用时区不一致时的运营数据、小结、申请与频道时间戳，以及队列过滤和逻辑删除 |
 | `SsoAuthControllerTest` / `JwtUtilTest` | 统一登录与令牌 |
 | `SensitiveWordFilterTest` / `AesUtilTest` / `ResultTest` / `BusinessExceptionTest` | 基础组件 |
+
+> `GrowthTransactionsTest`、`MigrationTest`、`ChannelMySqlTest` 需要可丢弃的 MySQL，未设置对应环境变量时跳过：`WUJIE_GROWTH_TEST_MYSQL_URL`（库 `wujie_growth_test`）、`WUJIE_TEST_MYSQL_URL`（库 `wujie_verify`）、`WUJIE_CHANNEL_TEST_MYSQL_URL`（库 `wujie_channel_test`），均须指向 `127.0.0.1`，密码取 `WUJIE_TEST_MYSQL_PASSWORD`。
 
 ### E2E（`frontend/e2e/`）
 
@@ -54,7 +58,7 @@
 | `avatars.e2e.ts` | 用户、群和频道更换头像（开关 `WUJIE_RUN_ISOLATED_AVATAR_TESTS`） |
 | `channel-invite-signup.e2e.ts` | 频道邀请落地、建号重试、账号补全、失效邀请（开关 `WUJIE_RUN_ISOLATED_CHANNEL_SIGNUP_TESTS`） |
 | `channel-admin.e2e.ts` | 平台频道处置与通知收件箱实时更新（开关 `WUJIE_RUN_ISOLATED_CHANNEL_ADMIN_TESTS`） |
-| `channel-evolution.e2e.ts` | 频道二期：搜索定位、订阅偏好、广场分类、申请与审批、可控邀请、举报、广播计划、关联讨论、运营数据、讨论小结（开关 `WUJIE_RUN_ISOLATED_CHANNEL_EVOLUTION_TESTS`，小结另需 `WUJIE_CHANNEL_SUMMARY_MOCK_ENABLED=1`） |
+| `channel-evolution.e2e.ts` | 频道二期：搜索定位、订阅偏好、广场分类、申请与审批、可控邀请、举报、广播计划、关联讨论、运营数据、讨论小结；含管理端待处理队列、申请时间同源和直接打开频道页时的广播提示（开关 `WUJIE_RUN_ISOLATED_CHANNEL_EVOLUTION_TESTS`，小结另需 `WUJIE_CHANNEL_SUMMARY_MOCK_ENABLED=1`） |
 
 > 带开关的套件只对隔离后端运行，前端地址由 `WUJIE_E2E_FRONTEND_URL` 指定。`desktop`、`features` 需 `WUJIE_RUN_ISOLATED_HTTP_TESTS=1` 且前端起在 3001，其中访问 `/admin/ai` 的用例要求账号 `ui_verifier` 是平台管理员。频道二期套件另需隔离库里有平台管理员 `channel_admin_verify` 和一条指向桩模型的 `ai_config`；整套注册的账号数超过每分钟 10 次的限流，需分批执行或清理隔离 Redis 中的限流键。详见[频道验证报告 §13.2](频道验证报告.md#132-自动化与回归结果)。
 
@@ -104,10 +108,10 @@
 
 ### 频道
 
-- 后端单测：`ChannelServiceTest`（权限矩阵、加入路径）、`ChannelStreamTest`（双流未读/推送）、`ChannelRobotTriggerTest`（机器人 @ 触发）。
+- 后端单测：`ChannelServiceTest`（权限矩阵、加入路径、待处理队列只列 `PENDING`）、`ChannelStreamTest`（双流未读/推送）、`ChannelRobotTriggerTest`（机器人 @ 触发）、`ChannelMySqlTest`（可选 MySQL：时区不一致下的时间窗口、时间戳与待处理队列）。
 - 接口冒烟：`verify_channel.py`；回归复用 `verify_http.py`（隔离环境：临时 MySQL/Redis + 19083 一次性后端，需显式 opt-in 环境变量）。
 - 后台处置冒烟：`verify_channel_admin.py`（隔离环境，需显式 opt-in 环境变量）。
-- 验收报告：[频道验证报告](频道验证报告.md)（一期生产版本 `5cbd6a3`，复验与上线记录见第 10 节；二期独立验收见第 13 节，待测 `14d9257`，缺陷 BUG-7~9 待修复复测）。
+- 验收报告：[频道验证报告](频道验证报告.md)（一期生产版本 `5cbd6a3`，复验与上线记录见第 10 节；二期独立验收见第 13 节，待测 `14d9257`，缺陷 BUG-7~9 已在 `eb3dfa5` 修复，见[实现规格第十一节](../开发/频道实现规格.md#十一二期独立验收缺陷修复2026-12-06)，待独立复测）。
 
 ## 3. 迁移与框架
 `vue-tsc` 1.8.27 与当前 TypeScript 版本不兼容（启动即崩），项目未用它做类型门禁，仅以 `vite build` 作为编译校验。桌面功能一轮的对照基线记录：项目存在 22 项既有类型诊断，本轮未新增。
