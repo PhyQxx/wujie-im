@@ -113,7 +113,7 @@ import MessageSearch from '@/components/MessageSearch.vue'
 import DesktopInbox from '@/components/DesktopInbox.vue'
 import { desktopAvailable, openDesktopSearch, panels, reminderSource, searchScope } from '@/utils/desktop'
 import request from '@/utils/request'
-import { readUserPreferences } from '@/utils/userPreferences'
+import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
 import { useRoute } from 'vue-router'
 import { useStickerStore } from '@/stores/sticker'
 import '@/styles/stickers.css'
@@ -153,7 +153,17 @@ const resyncUnread = () => {
   refreshNotifications()
   void announcementStore.fetchUnread().catch(() => {})
 }
-const resyncAfterAuth = (data: { code?: number }) => { if (data?.code === 200) resyncUnread() }
+// 通知偏好随账号保存在服务端，每次连接鉴权后同步到本地；频道页不经过消息页，不能只在消息页同步
+const syncPreferences = () => {
+  const account = localStorage.getItem('userId') || undefined
+  void request.get('/user/preferences', { silent: true, accountId: account })
+    .then(result => writeUserPreferences(result.data)).catch(() => {})
+}
+const resyncAfterAuth = (data: { code?: number }) => {
+  if (data?.code !== 200) return
+  syncPreferences()
+  resyncUnread()
+}
 function handleVisibilityChange() {
   if (document.visibilityState === 'visible') resyncUnread()
 }

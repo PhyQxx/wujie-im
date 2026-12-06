@@ -9,24 +9,27 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.LocalDateTime;
+
 @Mapper
 public interface ChannelMapper extends BaseMapper<Channel> {
     @Select("SELECT * FROM channel WHERE id = #{id} FOR UPDATE")
     Channel lockById(@Param("id") Long id);
 
+    // update_time 与应用填充（MetaObjectHandler）同源，由调用方传入，不能用数据库 CURRENT_TIMESTAMP
     @Update("""
         UPDATE channel SET moderation_state = #{status}, moderation_version = moderation_version + 1,
-                           update_time = CURRENT_TIMESTAMP
+                           update_time = #{now}
         WHERE id = #{id} AND deleted = 0
         """)
-    void updateModeration(@Param("id") Long id, @Param("status") String status);
+    void updateModeration(@Param("id") Long id, @Param("status") String status, @Param("now") LocalDateTime now);
 
     @Update("""
         UPDATE channel SET deleted = 1, invite_code = NULL, moderation_version = moderation_version + 1,
-                           update_time = CURRENT_TIMESTAMP
+                           update_time = #{now}
         WHERE id = #{id} AND deleted = 0
         """)
-    void dissolve(@Param("id") Long id);
+    void dissolve(@Param("id") Long id, @Param("now") LocalDateTime now);
 
     @Select("""
         <script>

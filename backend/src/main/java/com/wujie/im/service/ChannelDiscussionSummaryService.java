@@ -100,14 +100,16 @@ public class ChannelDiscussionSummaryService {
             }
             throw new BusinessException(409, "该小结请求已结束，请重新生成", "CHANNEL_SUMMARY_FAILED");
         }
+        // message.create_time 由应用按 JVM 时区写入，窗口下界必须同源（同群小结的传参方式）
         var sources = db.query("""
                 SELECT m.id, LEFT(m.content,400) FROM message m JOIN conversation c ON c.id=m.conversation_id
                 WHERE c.type='CHANNEL' AND c.type_id=? AND c.deleted=0 AND m.deleted=0 AND m.recall=0
                   AND m.id>? AND m.stream='DISCUSSION' AND m.content_type='TEXT'
-                  AND m.create_time>=CURRENT_TIMESTAMP - INTERVAL 24 HOUR
+                  AND m.create_time>=?
                   AND NOT EXISTS (SELECT 1 FROM message_asset a WHERE a.message_id=m.id AND a.attachment_id IS NOT NULL)
                 ORDER BY m.id DESC LIMIT 100
-                """, (rs, index) -> new DesktopSummaryService.Source(rs.getString(1), rs.getString(2)), channelId, c.historyCutoff());
+                """, (rs, index) -> new DesktopSummaryService.Source(rs.getString(1), rs.getString(2)),
+                channelId, c.historyCutoff(), LocalDateTime.now().minusHours(24));
         if (sources.isEmpty()) throw BusinessException.badRequest("最近 24 小时没有可总结的讨论消息");
         List<Long> ids = sources.stream().map(row -> Long.valueOf(row.id())).toList();
         db.update("""

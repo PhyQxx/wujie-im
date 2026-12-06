@@ -8,23 +8,27 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.LocalDateTime;
+
 @Mapper
 public interface ChannelJoinRequestMapper extends BaseMapper<ChannelJoinRequest> {
     @Select("SELECT * FROM channel_join_request WHERE id=#{requestId} AND deleted=0 FOR UPDATE")
     ChannelJoinRequest lockById(@Param("requestId") Long requestId);
 
+    // update_time 与其余写入路径（MetaObjectHandler 填充）同源，由应用侧传入，不能用数据库 CURRENT_TIMESTAMP
     @Update("""
-        UPDATE channel_join_request SET update_time = IF(status = 'PENDING', CURRENT_TIMESTAMP, update_time),
+        UPDATE channel_join_request SET update_time = IF(status = 'PENDING', #{now}, update_time),
                                         status = IF(status = 'PENDING', 'CANCELLED', status), deleted = 1
         WHERE channel_id = #{channelId} AND deleted = 0
         """)
-    void closeForChannel(@Param("channelId") Long channelId);
+    void closeForChannel(@Param("channelId") Long channelId, @Param("now") LocalDateTime now);
 
     @Update("""
-        UPDATE channel_join_request SET status='INVITED', update_time=CURRENT_TIMESTAMP
+        UPDATE channel_join_request SET status='INVITED', update_time=#{now}
         WHERE channel_id=#{channelId} AND user_id=#{userId} AND status='PENDING' AND deleted=0
         """)
-    void closeJoinedByInvite(@Param("channelId") Long channelId, @Param("userId") Long userId);
+    void closeJoinedByInvite(@Param("channelId") Long channelId, @Param("userId") Long userId,
+                             @Param("now") LocalDateTime now);
 
     @Select("""
         SELECT r.id, c.id AS channel_id, c.name AS channel_name, r.status, r.create_time, r.update_time,

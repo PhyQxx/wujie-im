@@ -292,7 +292,7 @@ public class ChannelService {
         Long channelId = invite.getChannelId();
         if (getMemberRole(channelId, userId) == null) channelInvites.consume(invite);
         joinDirect(channelId, userId);
-        channelJoinRequestMapper.closeJoinedByInvite(channelId, userId);
+        channelJoinRequestMapper.closeJoinedByInvite(channelId, userId, LocalDateTime.now());
     }
 
     ChannelInvite lockInvite(String code) {
@@ -338,9 +338,11 @@ public class ChannelService {
         afterCommit(() -> wsHandler.sendToUser(applicant, "notification", Map.of("type", noticeType)));
     }
 
+    // 管理端的待处理队列：只列 PENDING，已同意/已拒绝/已撤回/已通过邀请加入的申请不进队列
     public List<ChannelJoinRequest> getJoinRequests(Long channelId) {
         return channelJoinRequestMapper.selectList(new LambdaQueryWrapper<ChannelJoinRequest>()
                 .eq(ChannelJoinRequest::getChannelId, channelId)
+                .eq(ChannelJoinRequest::getStatus, Constants.REQUEST_PENDING)
                 .orderByDesc(ChannelJoinRequest::getCreateTime));
     }
 
@@ -630,9 +632,10 @@ public class ChannelService {
     void dissolveLocked(Long channelId) {
         channelMemberMapper.delete(new LambdaQueryWrapper<ChannelMember>()
                 .eq(ChannelMember::getChannelId, channelId));
-        channelJoinRequestMapper.closeForChannel(channelId);
+        LocalDateTime now = LocalDateTime.now();
+        channelJoinRequestMapper.closeForChannel(channelId, now);
         conversationMapper.hideChannelConversations(channelId);
-        channelMapper.dissolve(channelId);
+        channelMapper.dissolve(channelId, now);
     }
 
     ChannelAdminAction recordAction(Channel channel, long actor, String origin, String action, String nextState,

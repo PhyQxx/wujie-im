@@ -143,7 +143,7 @@ public class AdminChannelService {
                 WHERE m.channel_id=? AND m.deleted=0
                 """, (rs, row) -> new Recipient(rs.getLong(1), "ROBOT".equals(rs.getString(2))), channelId);
         if ("DISSOLVED".equals(next)) channelService.dissolveLocked(channelId);
-        else channels.updateModeration(channelId, next);
+        else channels.updateModeration(channelId, next, LocalDateTime.now());
         var record = channelService.recordAction(channel, actor, "PLATFORM", action, next, key, reason, explanation);
         String label = switch (action) {
             case "SUSPEND" -> "已暂停";

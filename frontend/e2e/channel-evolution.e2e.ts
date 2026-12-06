@@ -143,6 +143,57 @@ test('keeps subscriptions private, clears a recalled pin and locates a muted men
   await expect(page.locator('.channel-history .anchor')).toContainText('给静音频道成员的提及')
 })
 
+test('notifies an unmuted channel broadcast when the channels page is opened directly', async ({ request, page }) => {
+  const [owner, member] = await Promise.all([account(request), account(request)])
+  const channel = await ok<Channel>(request, '/channel', owner, { name: '广播提示验收', type: 'PRIVATE' })
+  await ok(request, '/channel/join/invite/' + channel.inviteCode, member, {})
+  const { conversationId } = await membership(request, owner, channel.id)
+  // 偏好只保存在服务端、本地没有缓存：对应换浏览器或换设备后直接进入频道页
+  await ok(request, '/user/preferences', member, { message: true, sound: false, desktop: true }, 'PUT')
+  await install(page, member)
+  // 每次加载都先清掉本地偏好缓存：偏好同步发生在连接鉴权之后，等它回来也等于等到连接可用
+  await page.addInitScript(userId => {
+    localStorage.removeItem(`im:preferences:${userId}`)
+    const created: { body: string }[] = []
+    ;(window as any).__notices = created
+    ;(window as any).Notification = class {
+      static permission = 'granted'
+      constructor(_title: string, options: NotificationOptions) { created.push({ body: options.body || '' }) }
+    }
+  }, member.userId)
+  const notices = () => page.evaluate(() => (window as any).__notices as { body: string }[])
+  const broadcast = (content: string) =>
+    ok<{ id: number }>(request, '/message/send', owner, { conversationId, stream: 'BROADCAST', content })
+  const openChannel = async () => {
+    await expect(page.locator('.channel-header-name')).toContainText(channel.name)
+    await expect.poll(() => page.evaluate(userId => localStorage.getItem(`im:preferences:${userId}`), member.userId))
+      .toContain('"desktop":true')
+  }
+
+  await page.goto(`/channels?channel=${channel.id}`)
+  await openChannel()
+  await broadcast('直达频道页的广播')
+  await expect.poll(notices).toEqual([{ body: '直达频道页的广播' }])
+
+  await ok(request, `/channel/${channel.id}/preferences`, member, { muted: true }, 'PATCH')
+  await page.reload()
+  await openChannel()
+  await broadcast('静音后的广播')
+  await expect(page.getByText('静音后的广播', { exact: true })).toBeVisible()
+  expect(await notices()).toEqual([])
+
+  await ok(request, `/channel/${channel.id}/preferences`, member, { muted: false }, 'PATCH')
+  await page.reload()
+  await openChannel()
+  // 先进消息页再回频道页：两个 store 的监听都在，提示仍只发一次
+  await page.locator('.sidebar-nav').getByRole('link', { name: '消息', exact: true }).click()
+  await page.locator('.sidebar-nav').getByRole('link', { name: '频道', exact: true }).click()
+  await page.locator('.channel-item').filter({ hasText: channel.name }).click()
+  await openChannel()
+  await broadcast('先进消息页再回频道页的广播')
+  await expect.poll(notices).toEqual([{ body: '先进消息页再回频道页的广播' }])
+})
+
 test('paginates same-sized public channels by category and opens membership from the square', async ({ request, page }) => {
   const owner = await account(request)
   const keyword = randomUUID()
@@ -170,7 +221,7 @@ test('paginates same-sized public channels by category and opens membership from
   await expect(page.locator('.channel-header-name')).toContainText('目录验收 31')
 })
 
-test('persists application results and sends one approval notice after concurrent decisions', async ({ request, page }) => {
+test('persists application results and sends one approval notice after concurrent decisions', async ({ request, page, browser }) => {
   const [owner, reviewer, applicant, second] = await Promise.all([account(request), account(request), account(request), account(request)])
   const channel = await ok<Channel>(request, '/channel', owner, { name: `审批验收 ${randomUUID().slice(0, 8)}`, type: 'PUBLIC', needAudit: 1 })
   await ok(request, '/channel/join/invite/' + channel.inviteCode, reviewer, {})
@@ -181,21 +232,44 @@ test('persists application results and sends one approval notice after concurren
   await page.getByLabel('申请理由（选填）').fill('验收理由')
   await page.getByRole('button', { name: '提交申请' }).click()
   await expect(page.getByText('待审批', { exact: true })).toBeVisible()
-  const requests = await ok<{ id: number; reason: string }[]>(request, `/channel/${channel.id}/joinRequests`, owner)
+  const queue = () => ok<{ id: number; userId: number | string; reason: string }[]>(request, `/channel/${channel.id}/joinRequests`, owner)
+  const requests = await queue()
   expect(requests).toHaveLength(1)
   expect(requests[0].reason).toBe('验收理由')
   const approve = `/channel/joinRequest/${requests[0].id}/handle?action=AGREE`
   const outcomes = await Promise.all([api(request, approve, owner, {}), api(request, approve, reviewer, {})])
   expect(outcomes.filter(row => row.code === 200)).toHaveLength(1)
+  // 已处理的申请不再出现在管理端待处理队列
+  expect(await queue()).toHaveLength(0)
   const notices = await ok<{ type: string; sourceId: number }[]>(request, `/notification/unread/${applicant.userId}`, applicant)
   expect(notices.filter(row => row.type === 'CHANNEL_JOIN_AGREED')).toHaveLength(1)
   await page.reload()
   await page.getByRole('button', { name: '我的频道申请' }).click()
   await expect(page.getByRole('dialog', { name: '我的频道申请' }).getByText('已通过', { exact: true })).toBeVisible()
   await ok(request, `/channel/${channel.id}/join`, second, {})
+  expect((await queue()).map(row => String(row.userId))).toEqual([String(second.userId)])
   await ok(request, '/channel/join/invite/' + channel.inviteCode, second, {})
+  // 被邀请先加入后，待处理申请随即移出队列
+  expect(await queue()).toHaveLength(0)
   const results = await ok<{ items: { status: string; joined: boolean }[] }>(request, '/channel/applications', second)
   expect(results.items).toMatchObject([{ status: 'INVITED', joined: true }])
+  // 审批与邀请加入写入的申请时间同源，相差不应超过一分钟
+  const applicationHistory = (user: Session) => ok<{ items: { status: string; updateTime: string }[] }>(request, '/channel/applications', user)
+  const [approved, invited] = await Promise.all([applicationHistory(applicant), applicationHistory(second)])
+  expect(approved.items[0]).toMatchObject({ status: 'AGREED' })
+  expect(invited.items[0]).toMatchObject({ status: 'INVITED' })
+  expect(Math.abs(Date.parse(approved.items[0].updateTime) - Date.parse(invited.items[0].updateTime))).toBeLessThan(60_000)
+  const settingsPage = await browser.newPage({ baseURL })
+  try {
+    await install(settingsPage, owner)
+    await settingsPage.goto(`/channels?channel=${channel.id}`)
+    await settingsPage.getByRole('button', { name: '频道设置' }).click()
+    const settings = settingsPage.getByRole('dialog', { name: '频道设置' })
+    await expect(settings.getByText('暂无待处理的加入申请')).toBeVisible()
+    await expect(settings.getByRole('button', { name: '同意' })).toHaveCount(0)
+  } finally {
+    await settingsPage.close()
+  }
 
   const closed = await ok<Channel>(request, '/channel', owner, { name: '终止审批验收', type: 'PUBLIC', needAudit: 1 })
   await ok(request, `/channel/${closed.id}/join`, applicant, {})
@@ -265,6 +339,8 @@ test('keeps private reports scoped to the reporter and platform review and permi
   await ok(request, `/channel/${requested.id}/join`, member, {})
   const firstRequest = await ok<{ items: { id: number }[] }>(request, '/channel/applications', member)
   await ok(request, `/channel/applications/${firstRequest.items[0].id}`, member, undefined, 'DELETE')
+  // 撤回后的申请不再出现在管理端待处理队列
+  expect(await ok(request, `/channel/${requested.id}/joinRequests`, owner)).toHaveLength(0)
   expect(await ok(request, `/channel/${requested.id}/join`, member, {})).toBe('REQUESTED')
   await ok(request, `/channel/${requested.id}`, owner, { needAudit: 0 }, 'PUT')
   expect(await ok(request, `/channel/${requested.id}/join`, member, {})).toBe('PENDING')

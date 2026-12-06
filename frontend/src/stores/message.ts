@@ -2,8 +2,8 @@ import { defineStore } from 'pinia'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ref, nextTick, watch } from 'vue'
 import { conversationPreference, messageWasDeleted, syncPersonalChatState } from '@/utils/personalChatState'
-import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
-import { playNotificationSound } from '@/utils/notificationSound'
+import { readUserPreferences } from '@/utils/userPreferences'
+import { sendBrowserNotification } from '@/utils/browserNotification'
 import type { Message } from '@/types'
 import type { ReadReceiptMember } from '@/utils/readReceipts'
 import request from '@/utils/request'
@@ -12,7 +12,6 @@ import { messageApi } from '@/api/message'
 import wsClient from '@/utils/websocket'
 import { notifyUnreadChanged } from '@/utils/crossTabUnread'
 import { useConversationStore } from './conversation'
-import { useChannelStore } from './channel'
 
 export const useMessageStore = defineStore('message', () => {
   const conversationStore = useConversationStore()
@@ -31,10 +30,9 @@ export const useMessageStore = defineStore('message', () => {
     listenersInitialized = true
     wsClient.on('auth', async (data: any) => {
       if (data?.code !== 200) return
+      // 通知偏好在 Layout 的鉴权回调里同步（频道页不经过消息页）
       const conversations = useConversationStore()
       try {
-        const preferences = await request.get('/user/preferences')
-        writeUserPreferences(preferences.data)
         await conversations.fetchConversations()
         const id = conversations.currentConversation?.id
         if (id) await fetchMessages(id)
@@ -66,13 +64,8 @@ export const useMessageStore = defineStore('message', () => {
     })
     wsClient.on('message', (msg: any) => {
       if (!msg || !msg.conversationId) return
-      // 频道广播/讨论流由 channelStore 接管，不进普通会话流
-      if (msg.stream === 'BROADCAST' || msg.stream === 'DISCUSSION') {
-        const channel = useChannelStore().channels.find(row => Number(row.conversationId) === Number(msg.conversationId))
-        if (msg.stream === 'BROADCAST' && msg.contentType !== 'SYSTEM' && channel && !channel.muted
-            && Number(msg.senderId) !== Number(localStorage.getItem('userId'))) sendBrowserNotification(msg)
-        return
-      }
+      // 频道广播/讨论流由 channelStore 接管（含未读与桌面提示），不进普通会话流
+      if (msg.stream === 'BROADCAST' || msg.stream === 'DISCUSSION') return
       if (messageWasDeleted(Number(msg.conversationId), Number(msg.id))) return
 
       const conversationStore = useConversationStore()
@@ -173,22 +166,6 @@ export const useMessageStore = defineStore('message', () => {
         showClose: true
       })
     })
-  }
-
-  function sendBrowserNotification(msg: any) {
-    if (conversationPreference(Number(msg.conversationId)).muted) return
-    const preferences = readUserPreferences()
-    if (!preferences.message) return
-    if (preferences.sound) void playNotificationSound()
-    if (preferences.desktop && 'Notification' in window && Notification.permission === 'granted') {
-      const senderName = msg.senderName || '新消息'
-      const content = msg.content || ''
-      new Notification(senderName, {
-        body: content.length > 50 ? content.substring(0, 50) + '...' : content,
-        icon: '/favicon.ico',
-        tag: msg.id?.toString()
-      })
-    }
   }
 
   let fetchVersion = 0

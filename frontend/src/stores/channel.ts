@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import request from '@/utils/request'
 import wsClient from '@/utils/websocket'
 import { notifyUnreadChanged } from '@/utils/crossTabUnread'
+import { sendBrowserNotification } from '@/utils/browserNotification'
 import type { ChannelMember, ChannelSummary, Message } from '@/types'
 
 export type ChannelTab = 'broadcast' | 'discussion'
@@ -204,6 +205,8 @@ export const useChannelStore = defineStore('channel', () => {
     const added = appendTo(broadcastMessages.value, ch.id, msg as Message)
     if (added && Number(msg.senderId) !== Number(localStorage.getItem('userId'))) {
       ch.unreadCount = (ch.unreadCount || 0) + 1
+      // 提示挂在频道监听上：频道页不经过消息页，不能依赖消息 store 的监听
+      if (msg.contentType !== 'SYSTEM' && !ch.muted) sendBrowserNotification(msg)
     }
   }
 

@@ -186,7 +186,9 @@ async function loadJoinRequests() {
   if (!channel.value || !isManager.value) return
   joinRequestsLoading.value = true
   try {
-    joinRequests.value = await channelStore.fetchJoinRequests(channel.value.id)
+    // 队列只渲染可处理的待处理申请；接口同样只返回 PENDING，这里兜底避免历史状态带出操作按钮
+    joinRequests.value = (await channelStore.fetchJoinRequests(channel.value.id))
+      .filter((row: JoinRequestRow) => !row.status || row.status === 'PENDING')
   } catch { /* 请求层提示 */ } finally {
     joinRequestsLoading.value = false
   }
