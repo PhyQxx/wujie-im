@@ -214,11 +214,11 @@
 import AiCreditsPanel from '@/components/AiCreditsPanel.vue'
 import InvitationsPanel from '@/components/InvitationsPanel.vue'
 import { growthApi } from '@/api/growth'
-import { computed, ref, onMounted, watch } from 'vue'
+import { computed, nextTick, ref, onMounted, watch } from 'vue'
 import { Brush, Shop, Star as StarIcon } from '@element-plus/icons-vue'
 import SavedMessages from '@/components/SavedMessages.vue'
 import PasswordResetDialog from '@/components/PasswordResetDialog.vue'
-import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
+import { readUserPreferences, syncUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useStickerStore } from '@/stores/sticker'
@@ -243,25 +243,32 @@ const passwordResetAccount = computed(() => {
   return user?.email?.trim() && !user.ssoId ? user : undefined
 })
 const cachedPreferences = readUserPreferences()
+const preferenceAccount = localStorage.getItem('userId')
+const preferenceSession = userStore.token
+const samePreferenceSession = () => preferenceAccount === localStorage.getItem('userId') && preferenceSession === userStore.token
 const notifySettings = ref({ message: cachedPreferences.message, sound: cachedPreferences.sound, desktop: cachedPreferences.desktop })
 const privacySettings = ref({ showOnline: cachedPreferences.showOnline, allowPm: cachedPreferences.allowPm })
 const preferencesReady = ref(false)
 onMounted(async () => {
   try {
-    const result = await request.get('/user/preferences')
-    Object.assign(notifySettings.value, { message:result.data.message, sound:result.data.sound, desktop:result.data.desktop })
-    Object.assign(privacySettings.value, { showOnline:result.data.showOnline, allowPm:result.data.allowPm })
-    writeUserPreferences(result.data)
-  } finally { preferencesReady.value = true }
+    const { message, sound, desktop, showOnline, allowPm } = await syncUserPreferences()
+    if (!samePreferenceSession()) return
+    Object.assign(notifySettings.value, { message, sound, desktop })
+    Object.assign(privacySettings.value, { showOnline, allowPm })
+    await nextTick()
+  } catch { /* 保留已有设置。 */ }
+  finally { preferencesReady.value = true }
 })
 let savingPreferences = Promise.resolve()
 watch([notifySettings, privacySettings], () => {
-  if (!preferencesReady.value) return
+  if (!preferencesReady.value || !preferenceAccount) return
   const value = { ...notifySettings.value, ...privacySettings.value }
   savingPreferences = savingPreferences.catch(() => {}).then(async () => {
+    if (!samePreferenceSession()) return
     if (value.desktop && 'Notification' in window && Notification.permission !== 'granted') await Notification.requestPermission()
-    await request.put('/user/preferences', value)
-    writeUserPreferences(value)
+    if (!samePreferenceSession()) return
+    await request.put('/user/preferences', value, { accountId: preferenceAccount })
+    if (samePreferenceSession()) writeUserPreferences(value, preferenceAccount)
   })
 }, { deep: true })
 const githubInfo = ref<{ stargazers_count: number; forks_count: number; open_issues_count: number } | null>(null)

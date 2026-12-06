@@ -12,6 +12,7 @@ import { useChannelStore } from '@/stores/channel'
 beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.setItem('userId', '1')
+  localStorage.setItem('im:preferences:1', JSON.stringify({ message: false }))
   vi.mocked(request.get).mockReset()
 })
 

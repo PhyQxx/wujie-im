@@ -4,6 +4,7 @@ import request from '@/utils/request'
 import wsClient from '@/utils/websocket'
 import { notifyUnreadChanged } from '@/utils/crossTabUnread'
 import { sendBrowserNotification } from '@/utils/browserNotification'
+import { withUserPreferencesReady } from '@/utils/userPreferences'
 import type { ChannelMember, ChannelSummary, Message } from '@/types'
 
 export type ChannelTab = 'broadcast' | 'discussion'
@@ -21,6 +22,7 @@ export const useChannelStore = defineStore('channel', () => {
 
   let listenersInitialized = false
   let fetchVersion = 0
+  let channelsAccount: string | null = null
 
   const currentChannel = computed(() =>
     channels.value.find(c => c.id === currentChannelId.value) || null)
@@ -62,6 +64,7 @@ export const useChannelStore = defineStore('channel', () => {
           currentChannelId.value = null
           members.value = []
         }
+        channelsAccount = account
         channels.value = rows
       }
     } finally {
@@ -200,13 +203,22 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   function onBroadcastMessage(msg: any) {
+    const account = localStorage.getItem('userId')
+    if (account !== channelsAccount) return
     const ch = channels.value.find(c => Number(c.conversationId) === Number(msg.conversationId))
     if (!ch) return
     const added = appendTo(broadcastMessages.value, ch.id, msg as Message)
-    if (added && Number(msg.senderId) !== Number(localStorage.getItem('userId'))) {
+    if (added && Number(msg.senderId) !== Number(account)) {
       ch.unreadCount = (ch.unreadCount || 0) + 1
       // 提示挂在频道监听上：频道页不经过消息页，不能依赖消息 store 的监听
-      if (msg.contentType !== 'SYSTEM' && !ch.muted) sendBrowserNotification(msg)
+      if (msg.contentType !== 'SYSTEM' && !ch.muted) {
+        withUserPreferencesReady(() => {
+          const current = channels.value.find(row => row.id === ch.id)
+          if (current && !current.muted && broadcastMessages.value[ch.id]?.includes(msg)) {
+            sendBrowserNotification(msg)
+          }
+        })
+      }
     }
   }
 

@@ -27,9 +27,9 @@ async function ok<T>(request: APIRequestContext, path: string, user?: Session, d
   return result.data
 }
 
-function account(request: APIRequestContext) {
+function account(request: APIRequestContext, nickname?: string) {
   return ok<Session>(request, '/auth/register', undefined, {
-    username: `channel_evolution_${randomUUID()}`, password: 'IntegrationOnly!123'
+    username: `channel_evolution_${randomUUID()}`, password: 'IntegrationOnly!123', nickname
   })
 }
 
@@ -192,6 +192,170 @@ test('notifies an unmuted channel broadcast when the channels page is opened dir
   await openChannel()
   await broadcast('先进消息页再回频道页的广播')
   await expect.poll(notices).toEqual([{ body: '先进消息页再回频道页的广播' }])
+})
+
+test.describe('BUG-9 / AC-21 invitation broadcast before preferences', () => {
+  const scenarios = [
+    { name: 'both enabled', message: true, desktop: true, sound: true, muted: false },
+    { name: 'desktop only', message: true, desktop: true, sound: false, muted: false },
+    { name: 'sound only', message: true, desktop: false, sound: true, muted: false },
+    { name: 'global notifications off', message: false, desktop: true, sound: true, muted: false },
+    { name: 'channel muted', message: true, desktop: true, sound: true, muted: true }
+  ]
+
+  for (const { name, muted, ...preferences } of scenarios) {
+    test(name, async ({ request, page }, testInfo) => {
+      const [owner, member] = await Promise.all([account(request, '广播发布者'), account(request, '广播接收者')])
+      const channel = await ok<Channel>(request, '/channel', owner, { name: '首条广播验收', type: 'PRIVATE' })
+      await ok(request, '/user/preferences', member, preferences, 'PUT')
+      const { conversationId } = await membership(request, owner, channel.id)
+      await install(page, member)
+      await page.addInitScript(() => {
+        const observed = { desktop: [] as string[], sound: 0 }
+        Object.assign(window, {
+          observedNotifications: observed,
+          Notification: class {
+            static permission = 'granted'
+            constructor(_title: string, options: NotificationOptions) { observed.desktop.push(options.body || '') }
+          },
+          AudioContext: class {
+            currentTime = 0
+            state = 'running'
+            createOscillator() {
+              return { frequency: { value: 0 }, connect() {}, stop() {}, start() { observed.sound++ } }
+            }
+            createGain() {
+              return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }
+            }
+          }
+        })
+      })
+      const observed = () => page.evaluate(() =>
+        (window as Window & { observedNotifications?: { desktop: string[]; sound: number } }).observedNotifications!)
+      const cachedPreferences = () => page.evaluate(id => {
+        const raw = localStorage.getItem(`im:preferences:${id}`)
+        return raw ? JSON.parse(raw) : null
+      }, member.userId)
+      const expected = (contents: string[]) => ({
+        desktop: preferences.message && preferences.desktop && !muted ? contents : [],
+        sound: preferences.message && preferences.sound && !muted ? contents.length : 0
+      })
+      const broadcast = (content: string) =>
+        ok(request, '/message/send', owner, { conversationId, stream: 'BROADCAST', content })
+
+      const first = '偏好抵达前的首条广播'
+      const second = '偏好抵达后的第二条广播'
+      const unread = '停留讨论页时送达的广播'
+      let firstFrameReceived = false
+      page.on('websocket', socket => {
+        if (new URL(socket.url()).pathname !== '/ws') return
+        socket.on('framereceived', ({ payload }) => {
+          const frame = JSON.parse(payload.toString())
+          if (frame.type !== 'message') return
+          const message = typeof frame.data === 'string' ? JSON.parse(decrypt(frame.data)) : frame.data
+          if (message.stream === 'BROADCAST' && message.content === first) firstFrameReceived = true
+        })
+      })
+
+      let releasePreferences!: () => void
+      const gate = new Promise<void>(resolve => { releasePreferences = resolve })
+      const routePreferences = '**/api/user/preferences'
+      let serverPreferences: typeof preferences | undefined
+      await page.route(routePreferences, async route => {
+        if (route.request().method() !== 'GET') return route.continue()
+        const response = await route.fetch()
+        const result = await response.json() as Result<typeof preferences>
+        if (result.code === 200) serverPreferences = result.data
+        await gate
+        await route.fulfill({ response })
+      })
+
+      let held: { desktop: string[]; sound: number }
+      try {
+        // 邀请码和测试会话只用于本次页面操作。
+        await page.goto(`/channel/join/${channel.inviteCode}`)
+        await page.getByRole('button', { name: '加入频道' }).click()
+        await expect(page.locator('.channel-header-name')).toContainText(channel.name)
+        await expect(page.locator('.stream-messages .stream-loading')).toHaveCount(0)
+        await expect.poll(() => serverPreferences).toMatchObject(preferences)
+        expect((await membership(request, member, channel.id)).muted).toBe(false)
+        if (muted) {
+          await ok(request, `/channel/${channel.id}/preferences`, member, { muted: true }, 'PATCH')
+          const channelItem = page.locator('.channel-item').filter({ hasText: channel.name })
+          await expect(channelItem.getByLabel('已静音')).toBeVisible()
+        }
+        await broadcast(first)
+        await expect.poll(() => firstFrameReceived).toBe(true)
+        await expect(page.getByText(first, { exact: true })).toHaveCount(1)
+        await expect(page.getByText(first, { exact: true })).toBeVisible()
+        expect(await cachedPreferences()).toBeNull()
+        held = await observed()
+        expect(held).toEqual({ desktop: [], sound: 0 })
+      } finally {
+        releasePreferences()
+        await page.unrouteAll({ behavior: 'wait' })
+      }
+
+      await expect.poll(cachedPreferences).toMatchObject(preferences)
+      const firstObserved = await observed()
+      console.log(`BUG-9 ${name}: body visible with preferences held; first after release ${JSON.stringify(firstObserved)}`)
+      expect.soft(firstObserved, '首条已呈现的广播应在偏好抵达后按开关各提示一次').toEqual(expected([first]))
+      const unreadNav = page.getByRole('link', { name: '频道', exact: true })
+      await expect.poll(async () => (await membership(request, member, channel.id)).unreadCount).toBe(0)
+      await expect(unreadNav).not.toHaveAttribute('aria-description', /广播未读/)
+
+      // 初始化普通消息监听后回到频道，确认两套监听同时存在时没有重复提示。
+      const nav = page.locator('.sidebar-nav')
+      const recommendations = page.waitForRequest(request => new URL(request.url()).pathname.startsWith('/api/group/recommended/'))
+      await nav.getByRole('link', { name: '消息', exact: true }).click()
+      await recommendations
+      await nav.getByRole('link', { name: '频道', exact: true }).click()
+      const item = page.locator('.channel-item').filter({ hasText: channel.name })
+      await item.click()
+      await broadcast(second)
+      await expect(page.getByText(second, { exact: true })).toBeVisible()
+      const secondObserved = await observed()
+      expect(secondObserved.desktop.slice(firstObserved.desktop.length)).toEqual(expected([second]).desktop)
+      expect(secondObserved.sound - firstObserved.sound).toBe(expected([second]).sound)
+
+      await expect(unreadNav).not.toHaveAttribute('aria-description', /广播未读/)
+      await page.getByRole('tab', { name: /^讨论/ }).click()
+      await broadcast(unread)
+      await expect(item.locator('.badge')).toHaveText('1')
+      await expect(unreadNav).toHaveAttribute('aria-description', '1 条广播未读')
+      await expect.poll(async () => (await membership(request, member, channel.id)).unreadCount).toBe(1)
+      const unreadObserved = await observed()
+      expect(unreadObserved.desktop.slice(secondObserved.desktop.length)).toEqual(expected([unread]).desktop)
+      expect(unreadObserved.sound - secondObserved.sound).toBe(expected([unread]).sound)
+      await page.getByRole('tab', { name: /^广播/ }).click()
+      await expect(page.getByText(unread, { exact: true })).toBeVisible()
+      await expect(unreadNav).not.toHaveAttribute('aria-description', /广播未读/)
+      await expect.poll(async () => (await membership(request, member, channel.id)).unreadCount).toBe(0)
+
+      let privateObserved: { desktop: string[]; sound: number } | undefined
+      if (name === 'both enabled') {
+        const direct = await request.post('/api/conversation/single', {
+          headers: { Authorization: `Bearer ${owner.accessToken}` }, data: { otherUserId: member.userId }
+        })
+        const result = await direct.json()
+        expect(result.code).toBe(200)
+        const { id } = typeof result.data === 'string' ? JSON.parse(decrypt(result.data)) : result.data
+        const content = '普通私聊通知回归'
+        await ok(request, '/message/send', owner, { conversationId: id, content })
+        await expect.poll(observed).toEqual({
+          desktop: [...unreadObserved.desktop, content], sound: unreadObserved.sound + 1
+        })
+        privateObserved = await observed()
+      }
+      await testInfo.attach('notification-observations', {
+        contentType: 'application/json',
+        body: JSON.stringify({
+          name, preferences, muted, firstFrameReceived, firstBodyVisibleBeforeRelease: true, held, firstObserved, secondObserved,
+          unreadObserved, broadcastUnread: { channelAndGlobal: 1, afterOpeningBroadcast: 0 }, privateObserved
+        }, null, 2)
+      })
+    })
+  }
 })
 
 test('paginates same-sized public channels by category and opens membership from the square', async ({ request, page }) => {

@@ -113,7 +113,7 @@ import MessageSearch from '@/components/MessageSearch.vue'
 import DesktopInbox from '@/components/DesktopInbox.vue'
 import { desktopAvailable, openDesktopSearch, panels, reminderSource, searchScope } from '@/utils/desktop'
 import request from '@/utils/request'
-import { readUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
+import { cancelUserPreferencesSync, readUserPreferences, syncUserPreferences } from '@/utils/userPreferences'
 import { useRoute } from 'vue-router'
 import { useStickerStore } from '@/stores/sticker'
 import '@/styles/stickers.css'
@@ -154,14 +154,9 @@ const resyncUnread = () => {
   void announcementStore.fetchUnread().catch(() => {})
 }
 // 通知偏好随账号保存在服务端，每次连接鉴权后同步到本地；频道页不经过消息页，不能只在消息页同步
-const syncPreferences = () => {
-  const account = localStorage.getItem('userId') || undefined
-  void request.get('/user/preferences', { silent: true, accountId: account })
-    .then(result => writeUserPreferences(result.data)).catch(() => {})
-}
 const resyncAfterAuth = (data: { code?: number }) => {
   if (data?.code !== 200) return
-  syncPreferences()
+  void syncUserPreferences().catch(() => {})
   resyncUnread()
 }
 function handleVisibilityChange() {
@@ -185,11 +180,15 @@ function handleReminder() {
     notice.onclick = () => { window.focus(); panels.value = 'reminders' }
   }
 }
+let disposed = false
 onUnmounted(() => {
+  disposed = true
+  cancelUserPreferencesSync()
   window.removeEventListener('keydown', searchShortcut)
   wsClient.off('message_reminder', handleReminder)
   wsClient.off('notification', refreshNotifications)
   wsClient.off('auth', resyncAfterAuth)
+  wsClient.close()
   window.removeEventListener('focus', refreshNotifications)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('online', resyncUnread)
@@ -229,6 +228,7 @@ onMounted(async () => {
   if (!userStore.currentUser) {
     await userStore.fetchCurrentUser()
   }
+  if (disposed || account !== localStorage.getItem('userId')) return
   // 如果 isAdmin 未设置，从用户 role 判断
   if (localStorage.getItem('isAdmin') === null && userStore.currentUser) {
     const isAdmin = (userStore.currentUser.role === 'ADMIN')

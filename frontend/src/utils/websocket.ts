@@ -19,16 +19,21 @@ class WsClient {
     this.manualClose = false
     this.stopHeartbeat()
     this.ws?.close()
-    this.ws = new WebSocket(this.url)
+    const socket = new WebSocket(this.url)
+    const accountId = localStorage.getItem('userId')
+    this.ws = socket
+    const isCurrentSocket = () => this.ws === socket && accountId === localStorage.getItem('userId')
 
-    this.ws.onopen = () => {
+    socket.onopen = () => {
+      if (!isCurrentSocket()) return
       // 使用 refreshToken 认证（有效期7天），避免 accessToken（15分钟）过期导致 WS 掉线
       const refreshToken = localStorage.getItem('refreshToken')
       this.send({ type: 'auth', token: refreshToken })
       this.startHeartbeat()
     }
 
-    this.ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (!isCurrentSocket()) return
       try {
         const raw = JSON.parse(event.data)
         const msg: WsMessage = { type: raw.type, data: raw.data }
@@ -54,11 +59,13 @@ class WsClient {
       }
     }
 
-    this.ws.onerror = (error) => {
+    socket.onerror = (error) => {
+      if (!isCurrentSocket()) return
       console.error('WebSocket error', error)
     }
 
-    this.ws.onclose = () => {
+    socket.onclose = () => {
+      if (this.ws !== socket) return
       this.stopHeartbeat()
       if (!this.manualClose) {
         this.scheduleReconnect()
