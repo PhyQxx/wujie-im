@@ -550,23 +550,42 @@ public class MessageService {
 
     public List<Message> getVisibleHistory(Conversation conversation, List<Long> sources, Long beforeId, int limit, String stream) {
         List<Message> messages = loadHistory(sources, conversation.historyCutoff(), beforeId, limit, stream);
-        if (Constants.CONV_CHANNEL.equals(conversation.getType()) && !messages.isEmpty()) {
-            var reactionsByMessage = reactionService.aggregateByMessage(messages.stream().map(Message::getId).toList());
-            for (Message m : messages) m.setReactions(reactionsByMessage.get(m.getId()));
-            if (Constants.STREAM_BROADCAST.equals(stream)) {
-                Map<Long, Integer> counts = new HashMap<>();
-                for (var row : messageMapper.selectBroadcastReadCounts(conversation.getTypeId(),
-                        messages.get(0).getId(), messages.get(messages.size() - 1).getId())) {
-                    counts.put(row.getMessageId(), row.getReadCount());
-                }
-                for (Message m : messages) {
-                    if (!isSystemContentType(m.getContentType())) {
-                        m.setReadCount(counts.getOrDefault(m.getId(), 0));
+        if (!messages.isEmpty()) {
+            if (Constants.CONV_CHANNEL.equals(conversation.getType())) {
+                var reactionsByMessage = reactionService.aggregateByMessage(messages.stream().map(Message::getId).toList());
+                for (Message m : messages) m.setReactions(reactionsByMessage.get(m.getId()));
+                if (Constants.STREAM_BROADCAST.equals(stream)) {
+                    Map<Long, Integer> counts = new HashMap<>();
+                    for (var row : messageMapper.selectBroadcastReadCounts(conversation.getTypeId(),
+                            messages.get(0).getId(), messages.get(messages.size() - 1).getId())) {
+                        counts.put(row.getMessageId(), row.getReadCount());
+                    }
+                    for (Message m : messages) {
+                        if (!isSystemContentType(m.getContentType())) {
+                            m.setReadCount(counts.getOrDefault(m.getId(), 0));
+                        }
                     }
                 }
+            } else if ("SINGLE".equals(conversation.getType())) {
+                applyPeerReadStatus(conversation, messages);
             }
         }
         return messages;
+    }
+
+    // 消息表不持久化已读状态，历史返回时按对方已读水位推导，否则刷新后会回退为 SENT
+    private void applyPeerReadStatus(Conversation conversation, List<Message> messages) {
+        Conversation peerRow = conversationService.findSingleConversation(conversation.getTypeId(), conversation.getUserId());
+        if (peerRow == null) return;
+        MessageRead peerRead = messageReadMapper.selectOne(new LambdaQueryWrapper<MessageRead>()
+                .eq(MessageRead::getUserId, conversation.getTypeId())
+                .eq(MessageRead::getConversationId, peerRow.getId())
+                .eq(MessageRead::getStream, Constants.STREAM_DEFAULT));
+        if (peerRead == null || peerRead.getLastReadId() == null) return;
+        long watermark = peerRead.getLastReadId();
+        for (Message m : messages) {
+            if (conversation.getUserId().equals(m.getSenderId()) && m.getId() <= watermark) m.setStatus("READ");
+        }
     }
 
     private List<Message> loadHistory(List<Long> sources, long cutoff, Long beforeId, int limit) {
