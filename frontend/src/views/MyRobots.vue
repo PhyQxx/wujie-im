@@ -22,8 +22,7 @@
           @click="selectRobot(robot)"
         >
           <div class="robot-avatar">
-            <span v-if="robot.type === 'AI'">🤖</span>
-            <span v-else>⚙️</span>
+            <AppIcon :name="robot.type === 'AI' ? 'robot' : 'cog'" :size="22" />
           </div>
           <div class="robot-info">
             <div class="robot-name">{{ robot.name }}</div>
@@ -42,8 +41,7 @@
       <template v-if="selectedRobot">
         <div class="detail-header">
           <div class="detail-avatar">
-            <span v-if="selectedRobot.type === 'AI'">🤖</span>
-            <span v-else>⚙️</span>
+            <AppIcon :name="selectedRobot.type === 'AI' ? 'robot' : 'cog'" :size="32" />
           </div>
           <div class="detail-name">{{ selectedRobot.name }}</div>
           <div class="detail-desc">{{ selectedRobot.description || '暂无描述' }}</div>
@@ -115,7 +113,7 @@
           >
             {{ selectedRobot.status === 'ACTIVE' ? '停用' : '启用' }}
           </button>
-          <button class="btn-danger" @click="deleteRobot(selectedRobot.id)">删除</button>
+          <button class="btn-danger btn-danger-plain" @click="deleteRobot(selectedRobot.id)">删除</button>
         </div>
       </template>
 
@@ -125,7 +123,7 @@
     </div>
 
     <!-- 创建机器人弹窗 -->
-    <el-dialog v-model="showCreate" title="新建机器人" width="480px">
+    <el-dialog v-model="showCreate" title="新建机器人" width="min(480px, 92vw)">
       <el-form :model="form" label-width="80px">
         <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
         <el-form-item label="描述"><el-input v-model="form.description" type="textarea" :rows="2" /></el-form-item>
@@ -143,7 +141,7 @@
     </el-dialog>
 
     <!-- 添加到群聊弹窗 -->
-    <el-dialog v-model="showAddGroupDialog" title="添加到群聊" width="400px">
+    <el-dialog v-model="showAddGroupDialog" title="添加到群聊" width="min(400px, 92vw)">
       <div v-loading="loadingGroups" class="group-selector">
         <div v-if="!userGroups.length" class="empty-text">暂无可加入的群组</div>
         <div
@@ -172,6 +170,7 @@ import { useConversationStore } from '@/stores/conversation'
 import { useGroupStore } from '@/stores/group'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import RobotRuleEditor from '@/components/RobotRuleEditor.vue'
+import AppIcon from '@/components/AppIcon.vue'
 import type { Robot } from '@/types'
 
 const robotStore = useRobotStore()
@@ -284,7 +283,7 @@ async function createRobot() {
 }
 .robots-list-panel {
   width: 360px;
-  border-right: 1px solid var(--border, #E5E7EB);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -294,13 +293,13 @@ async function createRobot() {
   justify-content: space-between;
   align-items: center;
   padding: 16px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .panel-header h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .add-btn {
   width: 28px;
   height: 28px;
-  background: #4F46E5;
+  background: var(--primary);
   color: white;
   border: none;
   border-radius: 6px;
@@ -311,7 +310,7 @@ async function createRobot() {
   display: flex;
   padding: 8px 12px;
   gap: 6px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .tab {
   flex: 1;
@@ -320,10 +319,10 @@ async function createRobot() {
   background: #F3F4F6;
   border-radius: 6px;
   font-size: 12px;
-  color: #6B7280;
+  color: var(--text-secondary);
   cursor: pointer;
 }
-.tab.active { background: #4F46E5; color: white; }
+.tab.active { background: var(--primary); color: white; }
 .robot-list {
   flex: 1;
   overflow-y: auto;
@@ -339,34 +338,33 @@ async function createRobot() {
   border: 2px solid transparent;
 }
 .robot-card:hover { background: #F3F4F6; }
-.robot-card.selected { background: #EEF2FF; border-color: #4F46E5; }
+.robot-card.selected { background: #EEF2FF; border-color: var(--primary); }
 .robot-avatar {
   width: 40px;
   height: 40px;
   background: #F3F4F6;
-  border-radius: 8px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
   flex-shrink: 0;
 }
 .robot-info { flex: 1; min-width: 0; }
 .robot-name { font-size: 14px; font-weight: 500; margin-bottom: 2px; }
-.robot-desc { font-size: 12px; color: #6B7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.empty { text-align: center; color: #9CA3AF; padding: 32px; font-size: 13px; }
+.robot-desc { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.empty { text-align: center; color: var(--text-muted); padding: 32px; font-size: 13px; }
 
 /* 右侧详情面板 */
 .robot-detail-panel {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--surface-1, #fff);
+  background: var(--surface-1);
 }
 .detail-header {
   padding: 24px;
   text-align: center;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .detail-avatar {
   width: 64px;
@@ -376,14 +374,13 @@ async function createRobot() {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 32px;
   margin: 0 auto 12px;
 }
 .detail-name { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
-.detail-desc { font-size: 13px; color: #6B7280; }
+.detail-desc { font-size: 13px; color: var(--text-secondary); }
 .detail-tabs {
   display: flex;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .detail-tab {
   flex: 1;
@@ -391,11 +388,11 @@ async function createRobot() {
   border: none;
   background: transparent;
   font-size: 13px;
-  color: #6B7280;
+  color: var(--text-secondary);
   cursor: pointer;
   border-bottom: 2px solid transparent;
 }
-.detail-tab.active { color: #4F46E5; border-bottom-color: #4F46E5; }
+.detail-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
 .detail-content { flex: 1; overflow-y: auto; padding: 16px; }
 .tab-content {}
 .info-item {
@@ -403,51 +400,24 @@ async function createRobot() {
   padding: 12px 0;
   border-bottom: 1px solid #F3F4F6;
 }
-.info-item .label { width: 100px; font-size: 13px; color: #6B7280; }
+.info-item .label { width: 100px; font-size: 13px; color: var(--text-secondary); }
 .info-item .value { flex: 1; font-size: 13px; }
-.empty-small { text-align: center; color: #9CA3AF; padding: 24px; }
+.empty-small { text-align: center; color: var(--text-muted); padding: 32px; font-size: 13px; }
 .detail-actions {
   padding: 16px;
-  border-top: 1px solid var(--border, #E5E7EB);
+  border-top: 1px solid var(--border);
   display: flex;
   gap: 8px;
 }
-.btn-primary {
-  flex: 1;
-  height: 36px;
-  background: #4F46E5;
-  color: white;
-  border: none;
-  border-radius: 6px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.btn-secondary {
-  flex: 1;
-  height: 36px;
-  background: #F3F4F6;
-  color: #6B7280;
-  border: none;
-  border-radius: 6px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.btn-danger {
-  width: 80px;
-  height: 36px;
-  background: #FEE2E2;
-  color: #EF4444;
-  border: none;
-  border-radius: 6px;
-  font-size: 13px;
-  cursor: pointer;
-}
+.btn-primary, .btn-secondary { flex: 1; }
+.btn-danger { width: 80px; }
+.btn-danger.btn-danger-plain { font-size: 13px; }
 .detail-empty {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #9CA3AF;
+  color: var(--text-muted);
   font-size: 13px;
 }
 
@@ -473,11 +443,11 @@ async function createRobot() {
   background: #F3F4F6;
 }
 .group-avatar {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   background: #DBEAFE;
   color: #2563EB;
-  border-radius: 8px;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -497,12 +467,12 @@ async function createRobot() {
 }
 .group-id {
   font-size: 12px;
-  color: #9CA3AF;
+  color: var(--text-muted);
 }
 .empty-text {
   text-align: center;
-  color: #9CA3AF;
-  padding: 20px;
+  color: var(--text-muted);
+  padding: 32px;
   font-size: 13px;
 }
 </style>

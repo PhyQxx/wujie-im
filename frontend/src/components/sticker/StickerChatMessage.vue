@@ -36,6 +36,6 @@ function openPack() {void router.push({name:'StickerMarket',query:{pack:String(p
 .chat-sticker-button { display:block; padding:0; border:1px solid transparent; background:none; cursor:pointer; border-radius:10px; width:115px; height:115px; }
 .chat-sticker-button:hover { border-color:var(--el-color-primary-light-5); background:var(--el-color-primary-light-9); }
 .chat-sticker-image { display:block; width:115px; height:115px; }
-.chat-sticker-controls { display:flex;align-items:center;gap:7px; color:var(--text-secondary,#6b7280); }
+.chat-sticker-controls { display:flex;align-items:center;gap:7px; color:var(--text-secondary); }
 .chat-sticker-controls button { opacity:.85; }
 </style>

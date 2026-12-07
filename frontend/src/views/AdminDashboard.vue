@@ -133,7 +133,7 @@
               </el-table-column>
             </el-table>
 
-            <el-dialog v-model="showCreateUserDialog" title="创建用户" width="400px">
+            <el-dialog v-model="showCreateUserDialog" title="创建用户" width="min(400px, 92vw)">
               <el-form :model="createUserForm" label-width="80px">
                 <el-form-item label="用户名">
                   <el-input v-model="createUserForm.username" placeholder="请输入用户名" />
@@ -151,7 +151,7 @@
               </template>
             </el-dialog>
 
-            <el-dialog v-model="showEditUserDialog" title="编辑用户" width="420px">
+            <el-dialog v-model="showEditUserDialog" title="编辑用户" width="min(420px, 92vw)">
               <el-form :model="editUserForm" label-width="80px">
                 <el-form-item label="用户名">
                   <el-input v-model="editUserForm.username" />
@@ -187,7 +187,7 @@
               </div>
               <p v-else class="admin-list-empty">暂无敏感词</p>
             </div>
-            <el-dialog v-model="showAddWord" title="添加敏感词" width="360px">
+            <el-dialog v-model="showAddWord" title="添加敏感词" width="min(360px, 92vw)">
               <el-input v-model="newWord" placeholder="输入敏感词" />
               <template #footer>
                 <el-button @click="showAddWord = false">取消</el-button>
@@ -216,7 +216,7 @@
               </el-table-column>
             </el-table>
 
-            <el-dialog v-model="showCreateGroupDialog" title="创建群组" width="420px">
+            <el-dialog v-model="showCreateGroupDialog" title="创建群组" width="min(420px, 92vw)">
               <el-form :model="createGroupForm" label-width="80px">
                 <el-form-item label="群名称">
                   <el-input v-model="createGroupForm.name" placeholder="请输入群名称" />
@@ -235,7 +235,7 @@
             </el-dialog>
 
             <!-- 群消息查看 -->
-            <el-dialog v-model="showGroupMessages" :title="'群消息 - ' + (selectedGroup?.name || '')" width="640px" destroy-on-close>
+            <el-dialog v-model="showGroupMessages" :title="'群消息 - ' + (selectedGroup?.name || '')" width="min(640px, 92vw)" destroy-on-close>
               <div class="msg-list" v-loading="msgLoading">
                 <div v-for="msg in groupMessages" :key="msg.id" class="msg-item">
                   <span class="msg-sender">用户{{ msg.senderId }}</span>
@@ -277,7 +277,7 @@
               </el-table-column>
             </el-table>
 
-            <el-dialog v-model="showCreateRobotDialog" title="新增机器人" width="420px">
+            <el-dialog v-model="showCreateRobotDialog" title="新增机器人" width="min(420px, 92vw)">
               <el-form :model="createRobotForm" label-width="80px">
                 <el-form-item label="名称">
                   <el-input v-model="createRobotForm.name" placeholder="请输入机器人名称" />
@@ -296,7 +296,7 @@
               </template>
             </el-dialog>
 
-            <el-dialog v-model="showEditRobotDialog" title="编辑机器人" width="480px">
+            <el-dialog v-model="showEditRobotDialog" title="编辑机器人" width="min(480px, 92vw)">
               <el-form :model="editRobotForm" label-width="90px">
                 <el-form-item label="名称">
                   <el-input v-model="editRobotForm.name" />
@@ -400,7 +400,7 @@
               </el-table-column>
             </el-table>
 
-            <el-dialog v-model="showCreateAnnouncement" :title="editingAnnouncement ? '编辑公告' : '发布公告'" width="500px">
+            <el-dialog v-model="showCreateAnnouncement" :title="editingAnnouncement ? '编辑公告' : '发布公告'" width="min(500px, 92vw)">
               <el-form :model="announcementForm" label-width="80px">
                 <el-form-item label="标题">
                   <el-input v-model="announcementForm.title" placeholder="公告标题" />
@@ -988,13 +988,13 @@ async function deleteAnnouncement(id: number) {
 .stat-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
 .stat-icon svg { width: 24px; height: 24px; color: white; }
 .stat-value { font-size: 28px; font-weight: 700; color: white; }
-.stat-label { font-size: 13px; color: #9CA3AF; margin-top: -4px; }
+.stat-label { font-size: 13px; color: var(--text-muted); margin-top: -4px; }
 .section { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
 .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 .section-header h3 { font-weight: 600; font-size: 16px; }
 .word-tags { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px; }
 .word-tags .el-tag { font-size: 14px; padding: 8px 12px; }
-.empty-text { color: var(--text-muted); padding: 20px; }
+.empty-text { text-align: center; color: var(--text-muted); padding: 32px; font-size: 13px; }
 .msg-list { max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .msg-item { display: flex; align-items: baseline; gap: 6px; font-size: 13px; padding: 6px 8px; border-radius: 6px; }
 .msg-item:hover { background: var(--surface-3); }

@@ -312,7 +312,7 @@ async function toggleGrant(permission:string,enabled:boolean) {
 .queue-tools { padding:10px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; }
 .queue-tools .el-input { width:min(240px,100%); }
 .record { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px; border-bottom:1px solid var(--el-border-color-light); overflow-wrap:anywhere; }
-.record p { margin:5px 0; color:var(--text-secondary,#6b7280); }
+.record p { margin:5px 0; color:var(--text-secondary); }
 .more { margin:12px; }
 .drawer-title { margin-top:0; }
 .drawer-title .el-select { width:142px; }

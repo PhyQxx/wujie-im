@@ -2,7 +2,7 @@
 .growth-header, .growth-action, .growth-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .growth-header, .growth-action { justify-content: space-between; }
 .growth-header h3, .growth-card h4 { margin: 0; }
-.growth-card { padding: 16px; min-width: 0; border: 1px solid var(--border, #e5e7eb); border-radius: 9px; }
+.growth-card { padding: 16px; min-width: 0; border: 1px solid var(--border); border-radius: 9px; }
 .growth-card p { margin: 6px 0; color: var(--text-secondary, #4b5563); font-size: 14px; }
 .growth-card h4 + .growth-actions, .growth-card h4 + .el-button { margin-top: 12px; }
 .growth-card .el-form { margin-top: 12px; }

@@ -16,10 +16,7 @@
           :aria-current="activeSetting === item.key ? 'location' : undefined"
           @click="selectSetting(item.key)"
         >
-          <StarIcon v-if="item.key === 'saved'" class="item-icon saved-icon" aria-hidden="true" />
-          <Shop v-else-if="item.key === 'sticker-market'" class="item-icon saved-icon" aria-hidden="true" />
-          <Brush v-else-if="item.key === 'sticker-studio'" class="item-icon saved-icon" aria-hidden="true" />
-          <span v-else class="item-icon" aria-hidden="true">{{ item.icon }}</span>
+          <AppIcon :name="item.icon" class="item-icon" aria-hidden="true" />
           <span class="item-label">{{ item.label }}</span>
           <svg class="item-arrow" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
         </button>
@@ -215,7 +212,8 @@ import AiCreditsPanel from '@/components/AiCreditsPanel.vue'
 import InvitationsPanel from '@/components/InvitationsPanel.vue'
 import { growthApi } from '@/api/growth'
 import { computed, nextTick, ref, onMounted, watch } from 'vue'
-import { Brush, Shop, Star as StarIcon } from '@element-plus/icons-vue'
+import AppIcon from '@/components/AppIcon.vue'
+import type { IconName } from '@/components/appIcons'
 import SavedMessages from '@/components/SavedMessages.vue'
 import PasswordResetDialog from '@/components/PasswordResetDialog.vue'
 import { readUserPreferences, syncUserPreferences, writeUserPreferences } from '@/utils/userPreferences'
@@ -279,17 +277,17 @@ onMounted(async () => {
 })
 
 const settingsItems = computed(() => [
-  { key: 'profile', label: '个人资料', icon: '👤' },
-  { key: 'security', label: '账号安全', icon: '🔒' },
-  { key: 'notification', label: '消息通知', icon: '🔔' },
-  { key: 'privacy', label: '隐私设置', icon: '🛡️' },
-  { key: 'saved', label: '收藏待办' },
-  ...(growthEnabled.value ? [{ key: 'ai-credits', label: 'AI 额度', icon: '✦' }, { key: 'invitations', label: '邀请好友', icon: '↗' }] : []),
-  ...(stickers.availability?.enabled ? [{ key: 'sticker-market', label: '表情商城' }] : []),
-  ...(stickers.availability?.enabled && stickers.availability.submissions ? [{ key: 'sticker-studio', label: '创作台' }] : []),
-  { key: 'about', label: '关于無界', icon: 'ℹ️' },
-  { key: 'logout', label: '退出登录', icon: '🚪' }
-])
+  { key: 'profile', label: '个人资料', icon: 'profile' },
+  { key: 'security', label: '账号安全', icon: 'security' },
+  { key: 'notification', label: '消息通知', icon: 'notification' },
+  { key: 'privacy', label: '隐私设置', icon: 'privacy' },
+  { key: 'saved', label: '收藏待办', icon: 'saved' },
+  ...(growthEnabled.value ? [{ key: 'ai-credits', label: 'AI 额度', icon: 'ai-credits' }, { key: 'invitations', label: '邀请好友', icon: 'invitations' }] : []),
+  ...(stickers.availability?.enabled ? [{ key: 'sticker-market', label: '表情商城', icon: 'sticker-market' }] : []),
+  ...(stickers.availability?.enabled && stickers.availability.submissions ? [{ key: 'sticker-studio', label: '创作台', icon: 'sticker-studio' }] : []),
+  { key: 'about', label: '关于無界', icon: 'about' },
+  { key: 'logout', label: '退出登录', icon: 'logout' }
+] satisfies { key: string; label: string; icon: IconName }[])
 
 const stickerSection = computed(() => route.meta.settingsSection as string | undefined)
 const activeSetting = computed(() => stickerSection.value ??
@@ -378,21 +376,23 @@ function logout() {
 }
 .settings-nav {
   width: 240px;
-  border-right: 1px solid var(--border, #E5E7EB);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
 }
 .settings-header {
+  height: 56px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 20px 16px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
 }
-.settings-header svg { width: 20px; height: 20px; color: #6B7280; }
+.settings-header svg { width: 20px; height: 20px; color: var(--text-secondary); }
 .settings-list { flex: 1; padding: 8px; }
 .settings-item {
   display: flex;
@@ -405,7 +405,7 @@ function logout() {
   border-radius: 8px;
   background: transparent;
   cursor: pointer;
-  color: #6B7280;
+  color: var(--text-secondary);
   font: inherit;
   font-size: 14px;
   text-align: left;
@@ -413,11 +413,10 @@ function logout() {
 .settings-item:hover { background: #F3F4F6; }
 .settings-item.active {
   background: #EEF2FF;
-  color: #4F46E5;
-  border-left-color: #4F46E5;
+  color: var(--primary);
+  border-left-color: var(--primary);
 }
-.item-icon { font-size: 16px; }
-.saved-icon { width: 18px; height: 18px; flex: none; }
+.item-icon { flex: none; }
 .item-label { flex: 1; }
 .item-arrow { width: 16px; height: 16px; }
 .settings-content {
@@ -425,17 +424,22 @@ function logout() {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  background: var(--surface-1, #fff);
+  background: var(--surface-1);
 }
 .settings-panel {
-  max-width: 480px;
-  padding: 24px;
+  padding: 0 24px 24px;
 }
-.settings-panel-wide { max-width: none; }
+.settings-panel:not(.settings-panel-wide) > :not(.panel-title) { max-width: 432px; }
+.settings-panel-wide { padding: 24px; }
 .panel-title {
-  font-size: 18px;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  margin: 0 -24px 24px;
+  padding: 0 24px;
+  font-size: 15px;
   font-weight: 600;
-  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
 }
 .profile-avatar {
   display: flex;
@@ -445,7 +449,7 @@ function logout() {
   margin-bottom: 24px;
 }
 .avatar-circle {
-  background: #4F46E5;
+  background: var(--primary);
   width: 80px;
   height: 80px;
   border-radius: 50%;
@@ -460,42 +464,28 @@ function logout() {
 .form-group label {
   display: block;
   font-size: 13px;
-  color: #6B7280;
+  color: var(--text-secondary);
   margin-bottom: 6px;
 }
 .form-group input,
 .form-group textarea {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--border, #E5E7EB);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 14px;
   outline: none;
-  background: var(--surface-2, #F9FAFB);
+  background: var(--surface-2);
 }
 .form-group input:focus,
-.form-group textarea:focus { border-color: #4F46E5; background: white; }
-.form-group input:disabled { background: #F3F4F6; color: #9CA3AF; }
+.form-group textarea:focus { border-color: var(--primary); background: white; }
+.form-group input:disabled { background: #F3F4F6; color: var(--text-muted); }
 .btn-primary {
   width: 100%;
-  height: 44px;
-  background: #4F46E5;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  cursor: pointer;
   margin-top: 8px;
 }
 .btn-danger {
   width: 100%;
-  height: 44px;
-  background: #EF4444;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  cursor: pointer;
 }
 .setting-row {
   display: flex;
@@ -506,13 +496,13 @@ function logout() {
 }
 .setting-info {}
 .setting-name { font-size: 14px; font-weight: 500; margin-bottom: 2px; }
-.setting-desc { font-size: 12px; color: #9CA3AF; }
+.setting-desc { font-size: 12px; color: var(--text-muted); }
 .about-info { text-align: center; padding: 40px 0 24px; }
-.about-logo { font-size: 32px; font-weight: 700; color: #4F46E5; margin-bottom: 8px; }
-.about-version { font-size: 14px; color: #6B7280; margin-bottom: 8px; }
-.about-desc { font-size: 14px; color: #9CA3AF; }
+.about-logo { font-size: 32px; font-weight: 700; color: var(--primary); margin-bottom: 8px; }
+.about-version { font-size: 14px; color: var(--text-secondary); margin-bottom: 8px; }
+.about-desc { font-size: 14px; color: var(--text-muted); }
 .about-github {
-  border: 1px solid var(--border, #E5E7EB);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 20px;
   margin-top: 16px;
@@ -531,7 +521,7 @@ function logout() {
   display: block;
   font-size: 15px;
   font-weight: 500;
-  color: #4F46E5;
+  color: var(--primary);
   text-decoration: none;
   margin-bottom: 16px;
 }
@@ -545,8 +535,8 @@ function logout() {
   margin-bottom: 16px;
 }
 .stat-item { display: flex; flex-direction: column; align-items: center; }
-.stat-value { font-size: 18px; font-weight: 700; color: #111827; }
-.stat-label { font-size: 12px; color: #9CA3AF; }
+.stat-value { font-size: 18px; font-weight: 700; color: var(--text-primary); }
+.stat-label { font-size: 12px; color: var(--text-muted); }
 .about-tech {
   display: flex;
   flex-wrap: wrap;
@@ -555,19 +545,20 @@ function logout() {
 .tech-tag {
   padding: 4px 10px;
   background: #EEF2FF;
-  color: #4F46E5;
+  color: var(--primary);
   border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
 }
-.logout-tip { color: #6B7280; margin-bottom: 16px; }
+.logout-tip { color: var(--text-secondary); margin-bottom: 16px; }
 @media (max-width: 700px) {
   .settings-page { flex-direction: column; }
   .settings-nav { width: 100%; border-right: 0; border-bottom: 1px solid var(--border); }
-  .settings-header { padding: 12px 16px; }
   .settings-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
   .settings-item { padding: 8px; gap: 6px; }
   .item-arrow { display: none; }
-  .settings-panel { padding: 16px; }
+  .settings-panel { padding: 0 16px 16px; }
+  .settings-panel-wide { padding: 16px; }
+  .panel-title { margin: 0 -16px 16px; padding: 0 16px; }
 }
 </style>

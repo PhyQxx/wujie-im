@@ -31,7 +31,7 @@
     <ChatPanel ref="chatPanelRef" />
 
     <!-- 创建群组弹窗 -->
-    <el-dialog v-model="showCreateGroup" title="创建群组" width="400px">
+    <el-dialog v-model="showCreateGroup" title="创建群组" width="min(400px, 92vw)">
       <el-form :model="groupForm">
         <el-form-item label="群名称">
           <el-input v-model="groupForm.name" placeholder="请输入群名称" />
@@ -173,25 +173,27 @@ async function createGroup() {
   display: flex;
   flex: 1;
   overflow: hidden;
-  background: var(--surface-1, #fff);
+  background: var(--surface-1);
 }
 .sidebar {
   width: 280px;
-  background: var(--surface-1, #fff);
-  border-right: 1px solid var(--border, #E5E7EB);
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   flex-shrink: 0;
 }
 .sidebar-header {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
-.sidebar-header h2 { font-size: 15px; font-weight: 600; margin: 0; }
+.sidebar-header h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .add-btn {
   width: 28px;
   height: 28px;
@@ -202,16 +204,16 @@ async function createGroup() {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-secondary, #6B7280);
+  color: var(--text-secondary);
   transition: all 0.15s;
 }
-.add-btn:hover { background: var(--surface-3, #F3F4F6); color: var(--primary, #4F46E5); }
+.add-btn:hover { background: var(--surface-3); color: var(--primary); }
 .add-btn svg { width: 18px; height: 18px; }
 .sidebar-tabs {
   display: flex;
   padding: 8px 12px;
   gap: 4px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .sidebar-tab {
   flex: 1;
@@ -221,31 +223,31 @@ async function createGroup() {
   border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-secondary, #6B7280);
+  color: var(--text-secondary);
   cursor: pointer;
   font-family: inherit;
   transition: all 0.15s;
   text-align: center;
 }
-.sidebar-tab.active { background: #4F46E5; color: white; }
-.sidebar-tab:not(.active) { background: #F3F4F6; color: #6B7280; }
+.sidebar-tab.active { background: var(--primary); color: white; }
+.sidebar-tab:not(.active) { background: #F3F4F6; color: var(--text-secondary); }
 .sidebar-search {
   padding: 8px 12px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .sidebar-search input {
   width: 100%;
   height: 32px;
   padding: 0 12px;
-  border: 1px solid var(--border, #E5E7EB);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 12px;
   font-family: inherit;
   outline: none;
-  background: var(--surface-2, #F9FAFB);
-  color: var(--text-primary, #111827);
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
-.sidebar-search input::placeholder { color: var(--text-secondary, #6B7280); }
+.sidebar-search input::placeholder { color: var(--text-secondary); }
 
 .mobile-back { display: none; }
 @media (max-width: 700px) {
@@ -254,6 +256,6 @@ async function createGroup() {
   .conversation-view :deep(.chat-panel) { display: none; }
   .mobile-chat-active .sidebar { display: none; }
   .mobile-chat-active :deep(.chat-panel) { display: flex; padding-top: 34px; min-width: 0; }
-  .mobile-chat-active .mobile-back { display: block; position: absolute; top: 4px; left: 12px; z-index: 3; border: 0; background: transparent; color: #4f46e5; padding: 6px; }
+  .mobile-chat-active .mobile-back { display: block; position: absolute; top: 4px; left: 12px; z-index: 3; border: 0; background: transparent; color: var(--primary); padding: 6px; }
 }
 </style>

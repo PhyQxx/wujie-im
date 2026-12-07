@@ -62,5 +62,5 @@ function move(index: number) {
 .library-cover { display:block; width:42px; height:42px; flex:0 0 42px; border:0; border-radius:8px; }
 button.library-cover:not(:disabled) { cursor:pointer; }
 .library-title { display:grid; gap:4px; flex:1; overflow-wrap:anywhere; }
-.library-title small { color:var(--text-secondary,#6b7280); }
+.library-title small { color:var(--text-secondary); }
 </style>

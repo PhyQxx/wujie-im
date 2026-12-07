@@ -49,7 +49,7 @@ const conversationStore = useConversationStore()
 const joiningId = ref<number | null>(null)
 
 function getAvatarBg(name?: string) {
-  const colors = ['#4F46E5', '#7C3AED', '#2563EB', '#059669', '#D97706', '#DC2626', '#DB2777']
+  const colors = ['var(--primary)', '#7C3AED', '#2563EB', '#059669', '#D97706', '#DC2626', '#DB2777']
   const idx = (name?.charCodeAt(0) || 0) % colors.length
   return colors[idx]
 }
@@ -76,7 +76,7 @@ async function handleJoin(group: GroupInfo) {
 
 <style scoped>
 .recommended-groups {
-  border-top: 1px solid var(--border, #E5E7EB);
+  border-top: 1px solid var(--border);
   flex-shrink: 0;
   max-height: 240px;
   display: flex;
@@ -91,7 +91,7 @@ async function handleJoin(group: GroupInfo) {
 .recommended-title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary, #6B7280);
+  color: var(--text-secondary);
 }
 .create-btn {
   display: flex;
@@ -100,7 +100,7 @@ async function handleJoin(group: GroupInfo) {
   border: none;
   background: transparent;
   font-size: 12px;
-  color: var(--primary, #4F46E5);
+  color: var(--primary);
   cursor: pointer;
   font-family: inherit;
   padding: 2px 6px;
@@ -120,7 +120,7 @@ async function handleJoin(group: GroupInfo) {
   padding: 6px 12px;
   transition: background 0.15s;
 }
-.group-item:hover { background: var(--surface-2, #F9FAFB); }
+.group-item:hover { background: var(--surface-2); }
 .group-avatar {
   width: 32px;
   height: 32px;
@@ -137,19 +137,19 @@ async function handleJoin(group: GroupInfo) {
 .group-name {
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-primary, #111827);
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .group-meta {
   font-size: 11px;
-  color: var(--text-secondary, #6B7280);
+  color: var(--text-secondary);
 }
 .join-btn {
-  border: 1px solid var(--primary, #4F46E5);
+  border: 1px solid var(--primary);
   background: transparent;
-  color: var(--primary, #4F46E5);
+  color: var(--primary);
   font-size: 11px;
   padding: 3px 10px;
   border-radius: 4px;
@@ -159,7 +159,7 @@ async function handleJoin(group: GroupInfo) {
   transition: all 0.15s;
 }
 .join-btn:hover:not(:disabled) {
-  background: var(--primary, #4F46E5);
+  background: var(--primary);
   color: white;
 }
 .join-btn:disabled {
@@ -168,8 +168,8 @@ async function handleJoin(group: GroupInfo) {
 }
 .empty-tip {
   text-align: center;
-  font-size: 12px;
-  color: var(--text-secondary, #6B7280);
-  padding: 12px;
+  color: var(--text-muted);
+  padding: 32px;
+  font-size: 13px;
 }
 </style>

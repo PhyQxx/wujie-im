@@ -20,7 +20,9 @@
           <ul v-else class="inbox-list">
             <li v-for="entry in entries" :key="entry.kind + ':' + entry.item.id">
               <button type="button" class="inbox-entry" :class="{ unread: !entry.item.isRead }" @click="openEntry(entry)">
-                <span class="entry-icon" aria-hidden="true">{{ entry.icon }}</span>
+                <span class="entry-icon" aria-hidden="true">
+          <AppIcon :name="entry.icon" :size="18" />
+        </span>
                 <span class="entry-body">
                   <strong>{{ entry.item.title }}</strong>
                   <span class="entry-summary">{{ entry.item.content }}</span>
@@ -60,10 +62,12 @@ import { useNotificationStore } from '@/stores/notification'
 import { navigateMessage } from '@/utils/desktop'
 import request from '@/utils/request'
 import { safeHtml } from '@/utils/safeHtml'
+import AppIcon from '@/components/AppIcon.vue'
+import type { IconName } from '@/components/appIcons'
 
 type Tab = 'announcements' | 'notifications'
-type Entry = { kind: 'announcement'; item: Announcement; time: string; icon: string }
-  | { kind: 'notification'; item: Notification; time: string; icon: string }
+type Entry = { kind: 'announcement'; item: Announcement; time: string; icon: IconName }
+  | { kind: 'notification'; item: Notification; time: string; icon: IconName }
 
 const route = useRoute()
 const router = useRouter()
@@ -75,13 +79,13 @@ const tabs = computed<{ key: Tab; label: string; empty: string; unread: number }
   { key: 'announcements', label: '平台公告', empty: '暂无公告', unread: announcements.unreadList.length },
   { key: 'notifications', label: '消息通知', empty: '暂无通知', unread: notifications.unreadCount }
 ])
-const notificationIcons: Record<string, string> = { FRIEND_REQUEST: '👥', GROUP_JOIN: '🏠', MESSAGE: '💬' }
+const notificationIcons: Record<string, IconName> = { FRIEND_REQUEST: 'user-plus', GROUP_JOIN: 'users-group', MESSAGE: 'chat', MESSAGE_REMINDER: 'chat', STICKER: 'sticker-studio', CHANNEL_MODERATION: 'notice', CHANNEL_JOIN_AGREED: 'users-group', CHANNEL_JOIN_REJECTED: 'notice', CHANNEL_PLAN_FAILED: 'notice' }
 const entries = computed<Entry[]>(() => activeTab.value === 'announcements'
   ? announcements.announcements.map(item => ({
-    kind: 'announcement', item, icon: item.type === 'IMPORTANT' ? '📢' : '📋', time: item.publishTime || item.createTime
+    kind: 'announcement', item, icon: item.type === 'IMPORTANT' ? 'megaphone' : 'notice', time: item.publishTime || item.createTime
   }))
   : notifications.notifications.map(item => ({
-    kind: 'notification', item, icon: notificationIcons[item.type] || '🔔', time: item.createTime
+    kind: 'notification', item, icon: notificationIcons[item.type] || 'notification', time: item.createTime
   })))
 const loading = computed(() => activeTab.value === 'announcements' ? announcements.loading : notifications.loading)
 const error = ref(false)
@@ -182,7 +186,7 @@ h2 { margin: 0 0 10px; font-size: 20px; }
 .tab-count {
   display: inline-block;
   color: var(--primary);
-  background: var(--primary-light, #eef2ff);
+  background: var(--primary-light);
   border-radius: 9px;
   padding: 0 6px;
   margin-left: 5px;
@@ -199,14 +203,14 @@ h2 { margin: 0 0 10px; font-size: 20px; }
   padding: 13px;
   border: 1px solid transparent;
   border-radius: 11px;
-  background: var(--surface-2, #f9fafb);
+  background: var(--surface-2);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.inbox-entry:hover { border-color: var(--border); background: var(--surface-3, #f3f4f6); }
-.inbox-entry.unread { background: var(--primary-light, #eef2ff); }
+.inbox-entry:hover { border-color: var(--border); background: var(--surface-3); }
+.inbox-entry.unread { background: var(--primary-light); }
 .inbox-entry:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .entry-icon {
   display: grid;
@@ -215,14 +219,14 @@ h2 { margin: 0 0 10px; font-size: 20px; }
   height: 36px;
   flex-shrink: 0;
   border-radius: 9px;
-  background: var(--bg-primary, #fff);
+  background: var(--bg-primary);
   font-size: 17px;
 }
 .entry-body { display: grid; flex: 1; min-width: 0; gap: 4px; }
 .entry-body strong { font-size: 14px; overflow-wrap: anywhere; }
 .entry-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.entry-summary, .inbox-empty { color: var(--text-secondary, #6b7280); font-size: 13px; }
-time { color: var(--text-secondary, #6b7280); font-size: 12px; }
+.entry-summary, .inbox-empty { color: var(--text-secondary); font-size: 13px; }
+time { color: var(--text-secondary); font-size: 12px; }
 .unread-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); flex-shrink: 0; margin-top: 5px; }
 .inbox-empty { text-align: center; padding: 24px 8px; }
 .announcement-detail { line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }

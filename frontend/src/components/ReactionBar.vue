@@ -18,5 +18,5 @@ const EMOJIS = ['👍', '❤️', '😂', '🎉', '😮', '😢'] as const
   border-radius: 8px; font-size: 18px; cursor: pointer; line-height: 1;
   transition: background 0.15s, transform 0.15s;
 }
-.reaction-emoji:hover { background: var(--surface-3, #F3F4F6); transform: scale(1.15); }
+.reaction-emoji:hover { background: var(--surface-3); transform: scale(1.15); }
 </style>

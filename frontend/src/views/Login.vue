@@ -37,7 +37,7 @@
       <!-- 登录表单 -->
       <div class="login-form-area">
         <div class="form-container">
-          <h2>欢迎回来 👋</h2>
+          <h2>欢迎回来</h2>
           <p>请登录您的账号继续使用</p>
 
           <el-form ref="formRef" :model="form" :rules="rules" @submit.prevent="handleLogin">
@@ -63,7 +63,7 @@
             </div>
 
             <el-form-item>
-              <button type="submit" class="btn-primary" :loading="loading">
+              <button type="submit" class="btn-primary btn-lg" :loading="loading">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path></svg>
                 登录
               </button>
@@ -176,7 +176,7 @@ function continuation() {
 .login-brand {
   width: 400px;
   flex-shrink: 0;
-  background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 50%, #6366F1 100%);
+  background: linear-gradient(135deg, var(--primary) 0%, #7C3AED 50%, #6366F1 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -276,11 +276,11 @@ function continuation() {
   font-size: 24px;
   font-weight: 600;
   margin-bottom: 6px;
-  color: #111827;
+  color: var(--text-primary);
 }
 .login-form-area > .form-container > p {
   font-size: 14px;
-  color: #6B7280;
+  color: var(--text-secondary);
   margin-bottom: 28px;
 }
 .form-group { margin-bottom: 18px; }
@@ -301,7 +301,7 @@ function continuation() {
   transform: translateY(-50%);
   width: 18px;
   height: 18px;
-  color: #9CA3AF;
+  color: var(--text-muted);
   z-index: 1;
   pointer-events: none;
 }
@@ -315,45 +315,29 @@ function continuation() {
   margin-bottom: 20px;
   font-size: 13px;
 }
-.forgot-link { border: 0; background: transparent; color: #4F46E5; font: inherit; font-weight: 500; cursor: pointer; padding: 0; }
+.forgot-link { border: 0; background: transparent; color: var(--primary); font: inherit; font-weight: 500; cursor: pointer; padding: 0; }
 .forgot-link:hover { text-decoration: underline; }
-.btn-primary {
-  width: 100%;
-  height: 44px;
-  background: #4F46E5;
-  color: white;
-  border: none;
-  border-radius: 10px;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.btn-primary:hover { background: #4338CA; }
+.btn-primary { width: 100%; }
 .btn-primary svg { width: 18px; height: 18px; }
 .divider {
   display: flex;
   align-items: center;
   gap: 12px;
   margin: 20px 0;
-  color: #9CA3AF;
+  color: var(--text-muted);
   font-size: 12px;
 }
 .divider::before, .divider::after {
   content: '';
   flex: 1;
   height: 1px;
-  background: #E5E7EB;
+  background: var(--border);
 }
 .social-login { display: flex; gap: 12px; }
 .social-btn {
   flex: 1;
   height: 42px;
-  border: 1px solid #E5E7EB;
+  border: 1px solid var(--border);
   border-radius: 10px;
   background: #FFFFFF;
   display: flex;
@@ -363,19 +347,19 @@ function continuation() {
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
-  color: #6B7280;
+  color: var(--text-secondary);
   transition: all 0.15s ease;
 }
-.social-btn:hover { background: #F9FAFB; border-color: #9CA3AF; }
+.social-btn:hover { background: #F9FAFB; border-color: var(--text-muted); }
 .social-btn svg { width: 18px; height: 18px; }
 .register-prompt {
   text-align: center;
   margin-top: 20px;
   font-size: 13px;
-  color: #6B7280;
+  color: var(--text-secondary);
 }
 .register-prompt a {
-  color: #4F46E5;
+  color: var(--primary);
   font-weight: 500;
   text-decoration: none;
 }

@@ -26,7 +26,7 @@
         </el-table-column>
       </el-table>
 
-      <el-dialog v-model="showAiDialog" :title="aiReadonly ? 'AI配置详情' : 'AI配置'" width="480px">
+      <el-dialog v-model="showAiDialog" :title="aiReadonly ? 'AI配置详情' : 'AI配置'" width="min(480px, 92vw)">
         <el-form :model="aiForm" label-width="90px" :disabled="aiReadonly">
           <el-form-item label="配置名称">
             <el-input v-model="aiForm.name" placeholder="如：通用客服模型" />
@@ -66,7 +66,7 @@
       </el-dialog>
     </div>
 
-    <el-dialog v-model="showAiTestResult" title="AI 测试结果" width="560px" append-to-body>
+    <el-dialog v-model="showAiTestResult" title="AI 测试结果" width="min(560px, 92vw)" append-to-body>
       <p class="ai-test-result" aria-live="polite">{{ aiTestResult }}</p>
     </el-dialog>
 

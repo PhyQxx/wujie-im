@@ -5,7 +5,7 @@
       <div class="panel-header">
         <h2>联系人</h2>
         <el-dropdown trigger="click" @command="handleAddCommand">
-          <button class="btn-sm btn-primary-sm">
+          <button class="row-action row-action-primary">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
             添加
           </button>
@@ -52,8 +52,8 @@
                 <div class="request-hint">{{ req.reason || '请求添加好友' }}</div>
               </div>
               <div class="request-actions">
-                <button class="btn-accept" @click="handleRequest(req.id, 'agree')">接受</button>
-                <button class="btn-decline" @click="handleRequest(req.id, 'reject')">拒绝</button>
+                <button class="btn-sm" @click="handleRequest(req.id, 'agree')">接受</button>
+                <button class="btn-sm btn-ghost" @click="handleRequest(req.id, 'reject')">拒绝</button>
               </div>
             </div>
           </div>
@@ -70,8 +70,8 @@
                 <div class="request-hint">申请加入 {{ req.groupName || '群组' + req.groupId }}{{ req.reason ? '：' + req.reason : '' }}</div>
               </div>
               <div class="request-actions">
-                <button class="btn-accept" @click="handleGroupRequest(req.id, 'agree')">同意</button>
-                <button class="btn-decline" @click="handleGroupRequest(req.id, 'reject')">拒绝</button>
+                <button class="btn-sm" @click="handleGroupRequest(req.id, 'agree')">同意</button>
+                <button class="btn-sm btn-ghost" @click="handleGroupRequest(req.id, 'reject')">拒绝</button>
               </div>
             </div>
           </div>
@@ -158,7 +158,7 @@
             <p>{{ getStatusText(selectedFriend) }}</p>
           </div>
           <div class="detail-actions">
-            <button class="btn-sm btn-primary-sm" @click="startChat">
+            <button class="row-action row-action-primary" @click="startChat">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
               发消息
             </button>
@@ -209,8 +209,8 @@
             <p>{{ groupMembers.length }} 位成员</p>
           </div>
           <div class="detail-actions">
-            <button class="btn-sm" @click="router.push(`/group/${selectedGroup.id}`)">群详情</button>
-            <button class="btn-sm btn-primary-sm" @click="enterGroupChat">
+            <button class="row-action" @click="router.push(`/group/${selectedGroup.id}`)">群详情</button>
+            <button class="row-action row-action-primary" @click="enterGroupChat">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
               发消息
             </button>
@@ -276,7 +276,7 @@
     </div>
 
     <!-- 添加联系人弹窗 -->
-    <el-dialog v-model="showAddDialog" title="添加联系人" width="400px">
+    <el-dialog v-model="showAddDialog" title="添加联系人" width="min(400px, 92vw)">
       <el-input v-model="searchUser" placeholder="搜索用户名/手机号" @input="doSearchUser" />
       <div class="search-results">
         <div v-for="u in searchResults" :key="u.id" class="search-item">
@@ -290,7 +290,7 @@
     </el-dialog>
 
     <!-- 创建群组弹窗 -->
-    <el-dialog v-model="showCreateGroupDialog" title="创建群组" width="420px">
+    <el-dialog v-model="showCreateGroupDialog" title="创建群组" width="min(420px, 92vw)">
       <el-form :model="groupForm" label-width="80px">
         <el-form-item label="群名称">
           <el-input v-model="groupForm.name" placeholder="请输入群名称" />
@@ -309,7 +309,7 @@
     </el-dialog>
 
     <!-- 加入群组弹窗 -->
-    <el-dialog v-model="showJoinGroupDialog" title="加入群组" width="400px">
+    <el-dialog v-model="showJoinGroupDialog" title="加入群组" width="min(400px, 92vw)">
       <el-form :model="{}" label-width="80px">
         <el-form-item label="群号">
           <el-input v-model="joinGroupId" placeholder="请输入群号" />
@@ -586,23 +586,25 @@ async function handleJoinGroup() {
 
 .contacts-panel {
   width: 340px;
-  border-right: 1px solid var(--border, #E5E7EB);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  background: var(--bg-primary, #fff);
+  background: var(--bg-primary);
   flex-shrink: 0;
 }
 
 .panel-header {
-  padding: 16px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
-.panel-header h2 { font-size: 15px; font-weight: 600; }
+.panel-header h2 { font-size: 16px; font-weight: 600; }
 
-.btn-sm {
+.row-action {
   height: 34px;
   padding: 0 16px;
   border-radius: 8px;
@@ -616,15 +618,15 @@ async function handleJoinGroup() {
   gap: 6px;
   border: none;
 }
-.btn-sm svg { width: 16px; height: 16px; }
-.btn-primary-sm { background: var(--primary, #4F46E5); color: white; }
-.btn-primary-sm:hover { background: var(--primary-hover, #4338CA); }
+.row-action svg { width: 16px; height: 16px; }
+.row-action-primary { background: var(--primary); color: white; }
+.row-action-primary:hover { background: var(--primary-hover); }
 
 .panel-tabs {
   display: flex;
   gap: 4px;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .tab-btn {
   padding: 6px 12px;
@@ -633,12 +635,12 @@ async function handleJoinGroup() {
   border-radius: 8px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-secondary, #6B7280);
+  color: var(--text-secondary);
   cursor: pointer;
   font-family: inherit;
   transition: all 0.15s;
 }
-.tab-btn.active { background: var(--primary, #4F46E5); color: white; }
+.tab-btn.active { background: var(--primary); color: white; }
 .tab-badge {
   display: inline-block;
   background: var(--danger, #EF4444);
@@ -656,21 +658,21 @@ async function handleJoinGroup() {
 
 .panel-search {
   padding: 10px 16px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .panel-search input {
   width: 100%;
   height: 34px;
   padding: 0 12px;
-  border: 1px solid var(--border, #E5E7EB);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 13px;
   font-family: inherit;
   outline: none;
-  background: var(--bg-secondary, #F9FAFB);
-  color: var(--text-primary, #111827);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
 }
-.panel-search input::placeholder { color: var(--text-muted, #9CA3AF); }
+.panel-search input::placeholder { color: var(--text-muted); }
 
 .contacts-list {
   flex: 1;
@@ -679,7 +681,7 @@ async function handleJoinGroup() {
 
 .friend-requests {
   padding: 8px 0;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .request-item {
   display: flex;
@@ -689,37 +691,9 @@ async function handleJoinGroup() {
 }
 .request-info { flex: 1; }
 .request-name { font-size: 13px; font-weight: 500; }
-.request-hint { font-size: 11px; color: var(--text-muted, #9CA3AF); margin-top: 1px; }
+.request-hint { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
 .request-actions { display: flex; gap: 6px; }
 .request-status-tag { display: flex; align-items: center; }
-.btn-accept {
-  height: 28px;
-  padding: 0 12px;
-  background: var(--primary, #4F46E5);
-  color: white;
-  border: none;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  font-family: inherit;
-  transition: background 0.15s;
-}
-.btn-accept:hover { background: var(--primary-hover, #4338CA); }
-.btn-decline {
-  height: 28px;
-  padding: 0 10px;
-  background: transparent;
-  color: var(--text-muted, #9CA3AF);
-  border: 1px solid var(--border, #E5E7EB);
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  font-family: inherit;
-  transition: all 0.15s;
-}
-.btn-decline:hover { border-color: var(--danger, #EF4444); color: var(--danger, #EF4444); }
 
 .contact-group {
   padding: 8px 0;
@@ -727,7 +701,7 @@ async function handleJoinGroup() {
 .group-title {
   font-size: 11px;
   font-weight: 600;
-  color: var(--text-muted, #9CA3AF);
+  color: var(--text-muted);
   text-transform: uppercase;
   padding: 8px 16px 4px;
   display: flex;
@@ -750,16 +724,16 @@ async function handleJoinGroup() {
   cursor: pointer;
   transition: background 0.15s;
 }
-.contact-item:hover { background: var(--bg-secondary, #F9FAFB); }
-.contact-item.active { background: var(--primary-light, #EEF2FF); }
+.contact-item:hover { background: var(--bg-secondary); }
+.contact-item.active { background: var(--primary-light); }
 
 .contact-avatar-wrap {
   position: relative;
   flex-shrink: 0;
 }
 .contact-avatar {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -775,52 +749,54 @@ async function handleJoinGroup() {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 2px solid var(--bg-primary, #fff);
+  border: 2px solid var(--bg-primary);
 }
 .online-dot.online { background: var(--success, #10B981); }
-.online-dot.offline { background: var(--text-muted, #9CA3AF); }
+.online-dot.offline { background: var(--text-muted); }
 
 .contact-info { flex: 1; min-width: 0; }
-.contact-name { font-size: 13px; font-weight: 500; color: var(--text-primary, #111827); }
-.contact-status-text { font-size: 11px; color: var(--text-muted, #9CA3AF); margin-top: 1px; }
-.empty-list { text-align: center; color: var(--text-muted, #9CA3AF); padding: 32px; font-size: 13px; }
+.contact-name { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.contact-status-text { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+.empty-list { text-align: center; color: var(--text-muted); padding: 32px; font-size: 13px; }
 
 /* 右侧详情面板 */
 .detail-panel {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--bg-secondary, #F9FAFB);
+  background: var(--bg-secondary);
   overflow: hidden;
 }
 .detail-header {
-  padding: 24px;
-  background: var(--bg-primary, #fff);
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  height: 56px;
+  padding: 0 16px;
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
+  flex-shrink: 0;
 }
 .detail-avatar {
-  width: 64px;
-  height: 64px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: 14px;
   font-weight: 600;
   flex-shrink: 0;
 }
-.detail-info { flex: 1; }
-.detail-info h2 { font-size: 18px; font-weight: 600; }
-.detail-info p { font-size: 13px; color: var(--text-secondary, #6B7280); margin-top: 2px; }
+.detail-info { flex: 1; min-width: 0; }
+.detail-info h2 { font-size: 14px; font-weight: 600; }
+.detail-info p { font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
 .detail-actions { display: flex; gap: 8px; }
 
 .detail-tabs {
   display: flex;
-  border-bottom: 1px solid var(--border, #E5E7EB);
-  background: var(--bg-primary, #fff);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-primary);
 }
 .detail-tab {
   padding: 12px 20px;
@@ -829,12 +805,12 @@ async function handleJoinGroup() {
   border-bottom: 2px solid transparent;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-secondary, #6B7280);
+  color: var(--text-secondary);
   cursor: pointer;
   font-family: inherit;
   transition: all 0.15s;
 }
-.detail-tab.active { color: var(--primary, #4F46E5); border-bottom-color: var(--primary, #4F46E5); }
+.detail-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
 
 .detail-content {
   flex: 1;
@@ -845,13 +821,13 @@ async function handleJoinGroup() {
 .info-section h4 {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-muted, #9CA3AF);
+  color: var(--text-muted);
   text-transform: uppercase;
   margin-bottom: 12px;
 }
 .info-card {
-  background: var(--bg-primary, #fff);
-  border: 1px solid var(--border, #E5E7EB);
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 16px;
 }
@@ -860,25 +836,25 @@ async function handleJoinGroup() {
   justify-content: space-between;
   align-items: center;
   padding: 8px 0;
-  border-bottom: 1px solid var(--bg-secondary, #F9FAFB);
+  border-bottom: 1px solid var(--bg-secondary);
 }
 .info-row:last-child { border-bottom: none; }
 .info-label {
   font-size: 13px;
-  color: var(--text-secondary, #6B7280);
+  color: var(--text-secondary);
   display: flex;
   align-items: center;
   gap: 6px;
 }
 .info-label svg { width: 14px; height: 14px; }
-.info-value { font-size: 13px; color: var(--text-primary, #111827); font-weight: 500; }
+.info-value { font-size: 13px; color: var(--text-primary); font-weight: 500; }
 
 .detail-empty {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted, #9CA3AF);
+  color: var(--text-muted);
   font-size: 13px;
 }
 
@@ -895,7 +871,7 @@ async function handleJoinGroup() {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  background: var(--bg-secondary, #F9FAFB);
+  background: var(--bg-secondary);
   border-radius: 8px;
 }
 .member-manage-item .contact-avatar {

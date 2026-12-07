@@ -106,6 +106,6 @@ async function openMessage(message: Message) {
 .filters { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
 .filters .el-select { width:140px; }
 .filters :deep(.el-date-editor) { flex:1 1 340px; }
-.search-result { padding:12px 0; border-bottom:1px solid #e5e7eb; }
+.search-result { padding:12px 0; border-bottom:1px solid var(--border); }
 .search-result p { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0; }
 </style>

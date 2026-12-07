@@ -76,5 +76,5 @@ onUnmounted(() => {
 .sticker-image { display:inline-grid; place-items:center; width:100%; height:100%; overflow:hidden; vertical-align:middle; }
 img { width:100%; height:100%; min-height:0; display:block; object-fit:contain; }
 .sticker-image-loading { width:55%; height:55%; border-radius:15%; background:currentColor; opacity:.07; }
-.sticker-image-error { font-size:12px; text-align:center; color:var(--text-secondary,#6b7280); }
+.sticker-image-error { font-size:12px; text-align:center; color:var(--text-secondary); }
 </style>

@@ -210,7 +210,7 @@ async function showLicense() {
 .market-info { padding:0 11px 11px; }
 .market-info .sticker-section { margin:10px 0 4px; }
 .pack-name { background:none; border:0; text-align:left; color:inherit; font:inherit; font-size:16px; font-weight:750; padding:0; cursor:pointer; overflow-wrap:anywhere; }
-.market-info p,.market-info small,.detail-meta { color:var(--text-secondary,#6b7280); }
+.market-info p,.market-info small,.detail-meta { color:var(--text-secondary); }
 .market-info p { margin:6px 0 0; line-height:1.5; }
 .load-stickers { margin:15px auto 0; display:block; }
 .detail-art { border-radius:14px; padding:10px; display:flex; align-items:center; gap:11px; }

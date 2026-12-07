@@ -201,7 +201,7 @@ function getInitial(conv: Conversation) {
 
 function getAvatarBg(conv: Conversation) {
   if (conv.type === 'GROUP') {
-    return 'linear-gradient(135deg, #4F46E5, #7C3AED)'
+    return 'linear-gradient(135deg, var(--primary), #7C3AED)'
   }
   const colors = ['#DBEAFE', '#D1FAE5', '#FCE7F3', '#FEF3C7', '#FEE2E2', '#F3E8FF']
   const name = getName(conv)
@@ -303,5 +303,5 @@ function formatTime(time?: string) {
 }
 .chat-time { font-size: 10px; color: var(--text-secondary); }
 .chat-item.unread .chat-time { color: var(--primary); font-weight: 600; }
-.empty { text-align: center; color: var(--text-secondary); padding: 24px; font-size: 13px; }
+.empty { text-align: center; color: var(--text-muted); padding: 32px; font-size: 13px; }
 </style>

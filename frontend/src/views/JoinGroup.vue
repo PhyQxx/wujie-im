@@ -101,7 +101,7 @@ async function handleJoin() {
 
 function getAvatarBg(name: string) {
   if (!name) return '#ccc'
-  const colors = ['#4F46E5', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6']
+  const colors = ['var(--primary)', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6']
   return colors[name.charCodeAt(0) % colors.length]
 }
 </script>
@@ -150,8 +150,8 @@ function getAvatarBg(name: string) {
   display: flex; align-items: center; justify-content: center;
   font-size: 40px; font-weight: 700; color: white;
 }
-.invite-title { color: #6b7280; font-size: 14px; margin-bottom: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 1px; }
-.group-name { font-size: 28px; font-weight: 800; margin-bottom: 12px; color: #111827; }
+.invite-title { color: var(--text-secondary); font-size: 14px; margin-bottom: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 1px; }
+.group-name { font-size: 28px; font-weight: 800; margin-bottom: 12px; color: var(--text-primary); }
 .group-meta-tags { display: flex; justify-content: center; gap: 8px; margin-bottom: 28px; }
 .announcement-box {
   background: #f8fafc;

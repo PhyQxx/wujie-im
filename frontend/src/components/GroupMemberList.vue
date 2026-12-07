@@ -37,7 +37,7 @@
     </div>
 
     <!-- 添加成员对话框 -->
-    <el-dialog v-model="showInvite" title="添加成员" width="480px">
+    <el-dialog v-model="showInvite" title="添加成员" width="min(480px, 92vw)">
       <el-input v-model="searchUserKey" placeholder="搜索用户" @input="searchUsers" />
       <div class="user-list">
         <div v-for="u in searchResults" :key="u.id" class="user-item">

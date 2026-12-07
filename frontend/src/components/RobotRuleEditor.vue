@@ -26,7 +26,7 @@
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="showAdd" title="添加规则" width="480px">
+    <el-dialog v-model="showAdd" title="添加规则" width="min(480px, 92vw)">
       <el-form :model="form" label-width="90px">
         <el-form-item label="规则类型">
           <el-select v-model="form.ruleType">

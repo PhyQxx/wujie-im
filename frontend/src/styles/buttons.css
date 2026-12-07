@@ -1,0 +1,53 @@
+/* 全局按钮档位：默认 40px，CTA 44px（btn-lg），紧凑 28px（btn-sm）；布局（宽度/flex）由页面自行控制 */
+.btn-primary,
+.btn-secondary,
+.btn-danger,
+.btn-sm,
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 500;
+  transition: all 0.15s;
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-danger {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.btn-primary { background: var(--primary); color: white; }
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-secondary { background: var(--bg-tertiary); color: var(--text-secondary); }
+.btn-secondary:hover { background: var(--border); color: var(--text-primary); }
+.btn-danger { background: var(--danger); color: white; }
+.btn-danger:hover { background: #DC2626; }
+.btn-danger.btn-danger-plain { background: #FEE2E2; color: var(--danger); }
+.btn-danger.btn-danger-plain:hover { background: #FECACA; }
+
+.btn-lg.btn-primary {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.btn-sm,
+.btn-ghost {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.btn-sm { background: var(--primary); color: white; }
+.btn-sm:hover { background: var(--primary-hover); }
+.btn-ghost { background: transparent; color: var(--text-muted); border: 1px solid var(--border); }
+.btn-ghost:hover { border-color: var(--danger); color: var(--danger); }

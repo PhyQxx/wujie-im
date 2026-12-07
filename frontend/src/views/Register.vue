@@ -17,7 +17,7 @@
       <!-- 注册表单 -->
       <div class="login-form-area">
         <div class="form-container">
-          <h2>创建账号 🚀</h2>
+          <h2>创建账号</h2>
           <p>填写以下信息完成注册</p>
 
           <el-alert v-if="inviter" :title="`${inviter} 邀请你加入无界 IM`" type="info" :closable="false" show-icon />
@@ -80,7 +80,7 @@
               <label>用户类型</label>
               <el-select v-model="form.userType" placeholder="选择用户类型" size="large" style="width: 100%">
                 <template #prefix>
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width:18px;height:18px;color:#9CA3AF;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width:18px;height:18px;color:var(--text-muted);"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
                 </template>
                 <el-option label="个人用户" value="PERSONAL" />
                 <el-option label="团队/企业" value="TEAM" />
@@ -94,7 +94,7 @@
             </div>
 
             <el-form-item>
-              <button type="submit" class="btn-primary" :disabled="loading || checkingInvite || invalidInvite">
+              <button type="submit" class="btn-primary btn-lg" :disabled="loading || checkingInvite || invalidInvite">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
                 {{ loading ? '注册中…' : '立即注册' }}
               </button>
@@ -259,7 +259,7 @@ async function handleRegister() {
 .login-brand {
   width: 400px;
   flex-shrink: 0;
-  background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 50%, #6366F1 100%);
+  background: linear-gradient(135deg, var(--primary) 0%, #7C3AED 50%, #6366F1 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -335,11 +335,11 @@ async function handleRegister() {
   font-size: 24px;
   font-weight: 600;
   margin-bottom: 6px;
-  color: #111827;
+  color: var(--text-primary);
 }
 .login-form-area > .form-container > p {
   font-size: 14px;
-  color: #6B7280;
+  color: var(--text-secondary);
   margin-bottom: 20px;
 }
 .form-row { display: flex; gap: 12px; }
@@ -358,7 +358,7 @@ async function handleRegister() {
   transform: translateY(-50%);
   width: 18px;
   height: 18px;
-  color: #9CA3AF;
+  color: var(--text-muted);
   z-index: 1;
   pointer-events: none;
 }
@@ -374,11 +374,11 @@ async function handleRegister() {
   z-index: 2;
   border: none;
   background: transparent;
-  color: #9CA3AF;
+  color: var(--text-muted);
   padding: 4px;
 }
 .refresh-btn:hover {
-  color: #4F46E5;
+  color: var(--primary);
   background: #EEF2FF;
 }
 .terms-check {
@@ -387,35 +387,19 @@ async function handleRegister() {
   gap: 6px;
   margin-bottom: 16px;
   font-size: 13px;
-  color: #6B7280;
+  color: var(--text-secondary);
   flex-wrap: wrap;
 }
-.terms-check a { color: #4F46E5; text-decoration: none; }
+.terms-check a { color: var(--primary); text-decoration: none; }
 .terms-check a:hover { text-decoration: underline; }
-.btn-primary {
-  width: 100%;
-  height: 44px;
-  background: #4F46E5;
-  color: white;
-  border: none;
-  border-radius: 10px;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.btn-primary:hover { background: #4338CA; }
+.btn-primary { width: 100%; }
 .btn-primary svg { width: 18px; height: 18px; }
 .login-prompt {
   text-align: center;
   margin-top: 16px;
   font-size: 13px;
-  color: #6B7280;
+  color: var(--text-secondary);
 }
-.login-prompt a { color: #4F46E5; font-weight: 500; text-decoration: none; }
+.login-prompt a { color: var(--primary); font-weight: 500; text-decoration: none; }
 .login-prompt a:hover { text-decoration: underline; }
 </style>

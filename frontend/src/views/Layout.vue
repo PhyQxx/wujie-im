@@ -87,7 +87,7 @@
     <DesktopInbox v-if="desktopAvailable" />
 
     <!-- 未读公告弹框 -->
-    <el-dialog v-model="showAnnouncementDialog" title="新公告通知" width="500px" :close-on-click-modal="false">
+    <el-dialog v-model="showAnnouncementDialog" title="新公告通知" width="min(500px, 92vw)" :close-on-click-modal="false">
       <div v-for="a in announcementStore.unreadList" :key="a.id" class="unread-announcement-item">
         <div class="unread-ann-title">
           <span v-if="a.type === 'IMPORTANT'" style="color:#EF4444">[重要]</span>
@@ -280,20 +280,6 @@ function isActive(path: string) {
   height: 100vh;
   overflow: hidden;
   font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --primary: #4F46E5;
-  --primary-hover: #4338CA;
-  --primary-light: #EEF2FF;
-  --success: #10B981;
-  --warning: #F59E0B;
-  --danger: #EF4444;
-  --info: #3B82F6;
-  --bg-primary: #FFFFFF;
-  --bg-secondary: #F9FAFB;
-  --bg-tertiary: #F3F4F6;
-  --border: #E5E7EB;
-  --text-primary: #111827;
-  --text-secondary: #6B7280;
-  --text-muted: #9CA3AF;
 }
 
 .sidebar {
@@ -306,10 +292,11 @@ function isActive(path: string) {
 }
 
 .sidebar-logo {
+  height: 56px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 16px;
   font-weight: 700;
   font-size: 18px;
   color: var(--primary);
@@ -418,7 +405,7 @@ function isActive(path: string) {
 @media (max-width: 850px) {
   .sidebar { width: 62px; }
   .sidebar-logo span, .nav-item span { display: none; }
-  .sidebar-logo { padding: 16px; }
+  .sidebar-logo { padding: 0 16px; }
   .nav-item { justify-content: center; padding: 10px 6px; position: relative; }
   .nav-item .nav-badge { position: absolute; top: 1px; right: 1px; }
   .nav-badge :deep(.el-badge__content) { display: inline-flex; }

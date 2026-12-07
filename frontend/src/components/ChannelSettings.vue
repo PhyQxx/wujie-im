@@ -67,7 +67,7 @@
         <h4>频道机器人（{{ robots.length }}）</h4>
         <div v-if="robots.length" class="settings-list">
           <div v-for="robot in robots" :key="robot.userId" class="robot-row">
-            <div class="member-avatar robot-avatar">🤖</div>
+            <div class="member-avatar robot-avatar"><AppIcon name="robot" :size="18" /></div>
             <div class="robot-name">{{ robot.nickname || robot.username || `机器人${robot.userId}` }}</div>
             <el-button size="small" @click="removeRobot(robot)">移除</el-button>
           </div>
@@ -93,6 +93,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AvatarUpload from './AvatarUpload.vue'
+import AppIcon from './AppIcon.vue'
 import ChannelInvitations from './ChannelInvitations.vue'
 import { useChannelStore } from '@/stores/channel'
 import { channelCategories } from '@/utils/channelCategories'
@@ -251,33 +252,33 @@ async function dissolve() {
 
 .settings-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .settings-column { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.settings-section { border: 1px solid var(--border, #E5E7EB); border-radius: 12px; padding: 14px 16px; }
-.settings-section h4 { margin: 0 0 10px; font-size: 13px; color: var(--text-primary, #111827); }
+.settings-section { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.settings-section h4 { margin: 0 0 10px; font-size: 13px; color: var(--text-primary); }
 .settings-section :deep(.el-form-item) { margin-bottom: 14px; }
 .audit-field .section-hint { margin: 0 0 0 8px; }
-.section-hint { font-size: 11px; color: var(--text-muted, #9CA3AF); margin: 6px 0 0; }
+.section-hint { font-size: 11px; color: var(--text-muted); margin: 6px 0 0; }
 .section-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .settings-list { max-height: min(180px, 22dvh); overflow-y: auto; }
 .section-loading { display: flex; justify-content: center; padding: 20px; }
-.section-empty { font-size: 12px; color: var(--text-secondary, #6B7280); padding: 8px 0; }
+.section-empty { font-size: 12px; color: var(--text-secondary); padding: 8px 0; }
 .join-request-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
-.join-request-row + .join-request-row { border-top: 1px solid var(--border, #E5E7EB); }
+.join-request-row + .join-request-row { border-top: 1px solid var(--border); }
 .join-request-info { flex: 1; min-width: 0; }
 .join-request-name { font-size: 13px; font-weight: 600; }
-.join-request-reason { font-size: 12px; color: var(--text-secondary, #6B7280); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.join-request-reason { font-size: 12px; color: var(--text-secondary); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .join-request-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .robot-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .member-avatar {
   width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center; font-size: 15px;
 }
-.robot-avatar { background: linear-gradient(135deg, #10B981, #059669); }
+.robot-avatar { background: #EEF2FF; }
 .robot-name { flex: 1; font-size: 13px; font-weight: 500; }
 .robot-select { width: 220px; min-width: 0; }
 .danger-section { border-color: #FECACA; background: #FEF2F2; }
 .loading-spinner {
   display: inline-block; width: 16px; height: 16px;
-  border: 2px solid var(--border, #E5E7EB); border-top-color: var(--primary, #4F46E5);
+  border: 2px solid var(--border); border-top-color: var(--primary);
   border-radius: 50%; animation: spin 0.8s linear infinite;
 }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

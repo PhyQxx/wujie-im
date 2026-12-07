@@ -170,20 +170,20 @@ async function join(ch: SquareChannel, reason?: string) {
 </script>
 
 <style scoped>
-.square-page { flex: 1; overflow-y: auto; background: var(--surface-2, #F9FAFB); }
+.square-page { flex: 1; overflow-y: auto; background: var(--surface-2); }
 .square-header {
   display: flex; align-items: center; gap: 12px; padding: 16px 24px;
-  background: var(--surface-1, #fff); border-bottom: 1px solid var(--border, #E5E7EB);
+  background: var(--surface-1); border-bottom: 1px solid var(--border);
   position: sticky; top: 0; z-index: 2;
 }
 .square-header h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .application-link { margin-left: auto; }
 .back-btn {
   display: flex; align-items: center; gap: 4px; border: none; background: transparent;
-  cursor: pointer; font-size: 13px; font-family: inherit; color: var(--text-secondary, #6B7280);
+  cursor: pointer; font-size: 13px; font-family: inherit; color: var(--text-secondary);
   padding: 6px 10px; border-radius: 8px;
 }
-.back-btn:hover { background: var(--surface-3, #F3F4F6); color: var(--text-primary, #111827); }
+.back-btn:hover { background: var(--surface-3); color: var(--text-primary); }
 .back-btn svg { width: 16px; height: 16px; }
 .square-search { max-width: 560px; margin: 20px auto 4px; padding: 0 24px; }
 .square-filters { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -192,26 +192,26 @@ async function join(ch: SquareChannel, reason?: string) {
 .square-list { max-width: 560px; margin: 12px auto 32px; padding: 0 24px; display: flex; flex-direction: column; gap: 12px; }
 .square-card {
   display: flex; align-items: center; gap: 14px; padding: 16px;
-  background: var(--surface-1, #fff); border: 1px solid var(--border, #E5E7EB); border-radius: 14px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px;
 }
 .square-avatar {
-  width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0;
-  background: linear-gradient(135deg, #4F46E5, #7C3AED);
+  width: 48px; height: 48px; border-radius: 12px; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--primary), #7C3AED);
   display: flex; align-items: center; justify-content: center;
   color: white; font-size: 18px; font-weight: 600;
 }
 .square-info { flex: 1; min-width: 0; }
-.square-name { font-size: 14px; font-weight: 600; color: var(--text-primary, #111827); display: flex; align-items: center; gap: 6px; }
+.square-name { font-size: 14px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; }
 .square-desc {
-  font-size: 12px; color: var(--text-secondary, #6B7280); margin-top: 3px;
+  font-size: 12px; color: var(--text-secondary); margin-top: 3px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.square-meta { font-size: 11px; color: var(--text-muted, #9CA3AF); margin-top: 3px; }
+.square-meta { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
 .square-loading { display: flex; justify-content: center; padding: 60px; }
-.square-empty { text-align: center; color: var(--text-secondary, #6B7280); padding: 48px 0; font-size: 13px; }
+.square-empty { text-align: center; color: var(--text-secondary); padding: 48px 0; font-size: 13px; }
 .loading-spinner {
   display: inline-block; width: 20px; height: 20px;
-  border: 3px solid var(--border, #E5E7EB); border-top-color: var(--primary, #4F46E5);
+  border: 3px solid var(--border); border-top-color: var(--primary);
   border-radius: 50%; animation: spin 0.8s linear infinite;
 }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

@@ -40,7 +40,7 @@ const statusText = computed(() => {
 .contact-item:hover { background: var(--surface-2); }
 .contact-info { flex: 1; display: flex; flex-direction: column; }
 .name { font-weight: 500; }
-.status { font-size: 12px; color: #9CA3AF; }
+.status { font-size: 12px; color: var(--text-muted); }
 .status.online { color: #10B981; }
 .status.away { color: #F59E0B; }
 .status.dnd { color: #EF4444; }

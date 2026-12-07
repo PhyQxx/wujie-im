@@ -3,7 +3,7 @@
   --st-muted: var(--text-secondary, #60667d);
   --st-card: var(--surface-1, var(--card-bg, #fff));
   --st-line: var(--border, #e5e7f0);
-  --st-primary: var(--primary, #4f46e5);
+  --st-primary: var(--primary);
   min-width:0; color:var(--st-text);
 }
 .sticker-content { width:min(100%,1280px); }
@@ -16,7 +16,7 @@
 .sticker-actions .el-button+.el-button { margin-left:0; }
 .sticker-section { margin:19px 0 11px; }
 .sticker-section h2,.sticker-section h3 { margin:0; font-size:18px; }
-.sticker-paper { min-width:0; border:1px solid var(--st-line,var(--border,#e5e7f0)); background:var(--st-card,var(--surface-1,#fff)); border-radius:14px; padding:16px; }
+.sticker-paper { min-width:0; border:1px solid var(--st-line,var(--border,#e5e7f0)); background:var(--st-card,var(--surface-1)); border-radius:14px; padding:16px; }
 .sticker-tile-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(77px,1fr)); gap:8px; }
 .sticker-tile { overflow:hidden; min-width:0; display:grid; justify-items:center; align-content:start; gap:3px; padding:6px; text-align:center; border:1px solid var(--el-border-color-light,#ececf2); border-radius:9px; color:inherit; background:var(--el-fill-color-lighter,#f9f9fc); }
 button.sticker-tile:not(:disabled) { cursor:pointer; }
