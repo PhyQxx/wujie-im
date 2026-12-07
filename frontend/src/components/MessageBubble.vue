@@ -8,7 +8,7 @@
   </div>
   <div v-else ref="messageRow" tabindex="0" class="message-row" :class="[isMine ? 'outgoing' : 'incoming', { ai: isAiMessage, mention: isMentionedMe, 'sticker-row': message.contentType==='STICKER' && !message.recall }]"
     @pointerenter="positionActions" @mouseenter="positionActions" @focusin="positionActions" @pointerleave="onPointerLeave">
-    <el-dialog v-model="showForward" title="转发消息" width="400px" append-to-body>
+    <el-dialog v-model="showForward" title="转发消息" width="min(400px, 92vw)" append-to-body>
       <el-select v-model="forwardTarget" placeholder="选择会话" style="width:100%">
         <el-option v-for="conv in conversationStore.conversations" :key="conv.id" :value="conv.id" :label="conv.groupInfo?.name || conv.targetUser?.nickname || conv.targetUser?.username || String(conv.id)" />
       </el-select>
@@ -19,9 +19,12 @@
     <el-dialog v-if="previewUrl" v-model="previewOpen" title="图片预览" width="min(800px, 94vw)" append-to-body @closed="closePreview">
       <img :src="previewUrl" alt="聊天图片" class="managed-preview" />
     </el-dialog>
-    <div class="msg-avatar" :style="avatarStyle">
-      <AvatarImage :src="senderAvatar">{{ avatarText }}</AvatarImage>
-    </div>
+    <UserCard :user-id="message.senderId" :name="cardUserName" :avatar="senderAvatar" :robot="senderIsRobot" :disabled="!canOpenUserCard" :hide-chat="hideChatInSingle">
+      <div class="msg-avatar" :style="avatarStyle">
+        <AppIcon v-if="isAiMessage" name="robot" :size="18" />
+        <AvatarImage v-else :src="senderAvatar">{{ avatarText }}</AvatarImage>
+      </div>
+    </UserCard>
     <div ref="messageBody" class="msg-body">
       <div v-if="showSenderName" class="msg-sender">
         <span v-if="isAiMessage" class="ai-badge">AI</span>
@@ -133,10 +136,10 @@
       <div class="msg-time">
         {{ formatTime(message.createTime) }}
         <span v-if="isMine && message.status" class="status-icon" :class="message.status.toLowerCase()">
-          <span v-if="message.status === 'SENDING'" class="sending-icon">⏳</span>
-          <span v-else-if="message.status === 'SENT'" class="sent-icon">✓</span>
-          <span v-else-if="message.status === 'DELIVERED'" class="delivered-icon">✓✓</span>
-          <span v-else-if="message.status === 'READ'" class="read-icon">✓✓</span>
+          <span v-if="message.status === 'SENDING'" class="sending-icon">发送中…</span>
+          <span v-else-if="message.status === 'SENT'" class="sent-icon">已发送</span>
+          <span v-else-if="message.status === 'DELIVERED'" class="delivered-icon">已送达</span>
+          <span v-else-if="message.status === 'READ'" class="read-icon">已读</span>
           <button v-else-if="message.status === 'FAILED'" class="failed-icon" @click="useMessageStore().retryMessage(message)">发送失败 · 重试</button>
         </span>
         <button v-if="messageActions.length || showReactPicker" type="button" class="touch-actions" aria-label="消息操作"
@@ -172,6 +175,8 @@
 <script setup lang="ts">
 import { actionId } from '@/api/growth'
 import AvatarImage from './AvatarImage.vue'
+import AppIcon from './AppIcon.vue'
+import UserCard from './UserCard.vue'
 import StickerChatMessage from './sticker/StickerChatMessage.vue'
 import { useRouter } from 'vue-router'
 import { safeHtml } from '@/utils/safeHtml'
@@ -612,30 +617,78 @@ function getImageUrlFromJson(jsonStr: string): string {
 const senderAvatar = computed(() => {
   if (props.isMine) return userStore.currentUser?.avatar
   const senderId = props.message.senderId
-  if (props.stream && channelStore.currentChannel?.conversationId === props.message.conversationId) {
+  if (inCurrentChannel.value) {
     return channelStore.members.find(member => member.userId === senderId)?.avatar
   }
   const conversation = conversationStore.currentConversation
-  if (conversation?.id !== props.message.conversationId) return
-  if (conversation.targetUser?.id === senderId) return conversation.targetUser.avatar
-  if (conversation.type === 'GROUP' && groupStore.membersGroupId === conversation.typeId) {
+  if (conversation?.type === 'SINGLE' && conversation.targetUser?.id === senderId) {
+    return conversation.targetUser.avatar
+  }
+  if (inCurrentGroup.value) {
     return groupStore.members.find(member => member.userId === senderId)?.user?.avatar
   }
+  return undefined
+})
+
+const canOpenUserCard = computed(() => !props.isMine && !!props.message.senderId)
+// 已在该用户的单聊里时资料卡不再提供「发私信」入口
+const hideChatInSingle = computed(() => conversationStore.currentConversation?.type === 'SINGLE')
+
+// 历史消息可能持久化在发送者本人的会话行下（消息行 conversationId 不等于正在查看的会话），
+// 成员表兜底以「正在查看的会话/频道」为键，不依赖消息行 conversationId
+const inCurrentChannel = computed(() => {
+  if (!props.stream) return false
+  const viewingConvId = props.channelConversationId ?? conversationStore.currentConversation?.id
+  return viewingConvId != null && channelStore.currentChannel?.conversationId === viewingConvId
+})
+const inCurrentGroup = computed(() => {
+  const conversation = conversationStore.currentConversation
+  return conversation?.type === 'GROUP' && groupStore.membersGroupId === conversation.typeId
+})
+
+// 历史消息不带 senderName，资料卡名字按成员表兜底，保证能看出要私聊的是谁
+const cardUserName = computed(() => {
+  if (props.message.senderName) return props.message.senderName
+  const senderId = props.message.senderId
+  if (inCurrentChannel.value) {
+    const member = channelStore.members.find(m => m.userId === senderId)
+    return member?.nickname || member?.username || '用户'
+  }
+  const conversation = conversationStore.currentConversation
+  if (conversation?.type === 'SINGLE' && conversation.targetUser?.id === senderId) {
+    return conversation.targetUser.nickname || conversation.targetUser.username || '用户'
+  }
+  if (inCurrentGroup.value) {
+    const user = groupStore.members.find(m => m.userId === senderId)?.user
+    if (user?.nickname || user?.username) return user.nickname || user.username
+  }
+  return '用户'
+})
+
+const senderIsRobot = computed(() => {
+  if (isAiMessage.value) return true
+  const senderId = props.message.senderId
+  if (inCurrentChannel.value) {
+    return channelStore.members.find(member => member.userId === senderId)?.userRole === 'ROBOT'
+  }
+  if (inCurrentGroup.value) {
+    return groupStore.members.find(member => member.userId === senderId)?.user?.role === 'ROBOT'
+  }
+  return false
 })
 
 const avatarText = computed(() => {
   if (props.isMine) return '我'
-  if (isAiMessage.value) return '🤖'
   if (isAtAll.value) return '@'
   return senderName.value[0] || '?'
 })
 
 const avatarStyle = computed(() => {
   if (props.isMine) {
-    return { background: '#4F46E5', color: 'white' }
+    return { background: 'var(--primary)', color: 'white' }
   }
   if (isAiMessage.value) {
-    return { background: 'linear-gradient(135deg, #4F46E5, #7C3AED)', color: 'white' }
+    return { background: '#EEF2FF' }
   }
   const colors = ['#DBEAFE', '#D1FAE5', '#FCE7F3', '#FEF3C7', '#FEE2E2', '#F3E8FF']
   const textColors: Record<string, string> = { '#DBEAFE': '#2563EB', '#D1FAE5': '#059669', '#FCE7F3': '#DB2777', '#FEF3C7': '#D97706', '#FEE2E2': '#DC2626', '#F3E8FF': '#7C3AED' }
@@ -647,8 +700,8 @@ const avatarStyle = computed(() => {
 
 <style scoped>
 .broadcast-code { max-width: 100%; overflow: auto; margin: 0; white-space: pre; }
-.credit-link { display: inline-block; padding: 3px 0; color: var(--primary, #4f46e5); font-size: 13px; }
-.message-selection { align-self:flex-start; margin-top:9px; accent-color:var(--primary,#4f46e5) }
+.credit-link { display: inline-block; padding: 3px 0; color: var(--primary); font-size: 13px; }
+.message-selection { align-self:flex-start; margin-top:9px; accent-color:var(--primary) }
 .managed-asset { display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:5px 0; overflow-wrap:anywhere }
 .managed-preview { display:block; max-width:100%; max-height:65vh; margin:auto }
 .merged-forward summary { cursor:pointer; font-weight:600 }
@@ -744,10 +797,10 @@ const avatarStyle = computed(() => {
 .message-row.mention .msg-bubble .text-msg {
   background: #FFFBEB !important;
   border: 1px solid #FEF3C7;
-  color: #111827; /* 强制覆盖文字颜色，防止 outgoing 时为白色不可读 */
+  color: var(--text-primary); /* 强制覆盖文字颜色，防止 outgoing 时为白色不可读 */
 }
 .text-msg :deep(.mention-tag) {
-  color: var(--primary, #4F46E5);
+  color: var(--primary);
   font-weight: 600;
   background: rgba(79, 70, 229, 0.1);
   padding: 0 4px;
@@ -769,7 +822,7 @@ const avatarStyle = computed(() => {
 }
 .ai-badge {
   font-size: 10px;
-  background: #4F46E5;
+  background: var(--primary);
   color: white;
   padding: 1px 5px;
   border-radius: 4px;
@@ -781,11 +834,11 @@ const avatarStyle = computed(() => {
   border-radius: 4px; margin-right: 4px; font-weight: 600;
 }
 .reply-quote {
-  font-size: 11px; color: var(--text-secondary, #6B7280); padding: 4px 8px;
-  background: var(--surface-3, #F3F4F6); border-left: 2px solid var(--primary, #4F46E5);
+  font-size: 11px; color: var(--text-secondary); padding: 4px 8px;
+  background: var(--surface-3); border-left: 2px solid var(--primary);
   border-radius: 0 4px 4px 0; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.reply-arrow { color: var(--primary, #4F46E5); margin-right: 4px; }
+.reply-arrow { color: var(--primary); margin-right: 4px; }
 .msg-actions {
   position: absolute;
   top: auto;
@@ -799,9 +852,9 @@ const avatarStyle = computed(() => {
   flex-wrap: nowrap;
   gap: 1px;
   padding: 2px;
-  border: 1px solid var(--border, #e5e7eb);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface-1, #fff);
+  background: var(--surface-1);
   box-shadow: 0 4px 14px rgba(31, 41, 55, 0.12);
   visibility: hidden;
   pointer-events: none;
@@ -836,7 +889,7 @@ const avatarStyle = computed(() => {
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
   cursor: pointer;
 }
 .msg-action-btn svg,
@@ -850,11 +903,11 @@ const avatarStyle = computed(() => {
 .touch-actions:hover,
 .touch-actions:focus-visible {
   background: #eef2ff;
-  color: var(--primary, #4f46e5);
+  color: var(--primary);
 }
 .msg-action-btn:focus-visible,
 .touch-actions:focus-visible {
-  outline: 2px solid var(--primary, #4f46e5);
+  outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 .msg-action-btn.recall-btn:hover,
@@ -888,18 +941,18 @@ const avatarStyle = computed(() => {
 }
 .message-row.incoming .msg-bubble {
   background: #F3F4F6;
-  color: #111827;
+  color: var(--text-primary);
   border-bottom-left-radius: 4px;
 }
 .message-row.outgoing .msg-bubble {
-  background: #4F46E5;
+  background: var(--primary);
   color: white;
   border-bottom-right-radius: 4px;
 }
 .message-row.ai .msg-bubble {
   background: linear-gradient(135deg, #EEF2FF, #f5f3ff);
   border: 1px solid #c7d2fe;
-  color: #4F46E5;
+  color: var(--primary);
 }
 .msg-image {
   max-width: 200px;
@@ -921,7 +974,7 @@ const avatarStyle = computed(() => {
   width: 24px;
   height: 24px;
   border: 3px solid #d0d0d0;
-  border-top-color: #4F46E5;
+  border-top-color: var(--primary);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -944,7 +997,7 @@ const avatarStyle = computed(() => {
   padding: 8px 12px;
   border-radius: 8px;
   font-size: 13px;
-  color: #4F46E5;
+  color: var(--primary);
 }
 .recalled { color: var(--text-secondary); font-size: 13px; font-style: italic; padding: 4px 8px; }
 .msg-time {
@@ -954,23 +1007,23 @@ const avatarStyle = computed(() => {
   margin-left: 4px;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 .message-row.outgoing .msg-time { text-align: right; justify-content: flex-end; }
-.status-icon { font-size: 11px; }
+.status-icon { font-size: 11px; user-select: none; }
 .reaction-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .reaction-chip {
   display: inline-flex; align-items: center; gap: 3px;
-  border: 1px solid var(--border, #E5E7EB); background: var(--surface-2, #F9FAFB);
+  border: 1px solid var(--border); background: var(--surface-2);
   border-radius: 12px; padding: 1px 8px; font-size: 12px; line-height: 18px;
   cursor: pointer; transition: all 0.15s;
 }
-.reaction-chip:hover { border-color: var(--primary, #4F46E5); }
-.reaction-chip.mine { background: #EEF2FF; border-color: var(--primary, #4F46E5); }
-.reaction-count { font-size: 11px; color: var(--text-secondary, #6B7280); }
-.stream-meta { display: flex; gap: 8px; margin-top: 2px; margin-left: 4px; font-size: 10px; color: var(--text-muted, #9CA3AF); }
+.reaction-chip:hover { border-color: var(--primary); }
+.reaction-chip.mine { background: #EEF2FF; border-color: var(--primary); }
+.reaction-count { font-size: 11px; color: var(--text-secondary); }
+.stream-meta { display: flex; gap: 8px; margin-top: 2px; margin-left: 4px; font-size: 10px; color: var(--text-muted); }
 .message-row.outgoing .stream-meta { justify-content: flex-end; }
-.read-count { color: var(--text-secondary, #6B7280); }
+.read-count { color: var(--text-secondary); }
 .read-receipt {
   align-self: flex-start;
   margin-top: 2px;
@@ -978,12 +1031,12 @@ const avatarStyle = computed(() => {
   border: 0;
   background: none;
   font-size: 11px;
-  color: var(--text-muted, #9CA3AF);
+  color: var(--text-muted);
   cursor: default;
 }
-.message-row.outgoing .read-receipt { align-self: flex-end; color: var(--text-secondary, #6B7280); }
+.message-row.outgoing .read-receipt { align-self: flex-end; color: var(--text-secondary); }
 .receipt-section { text-align: left; }
-.receipt-section + .receipt-section { margin-top: 8px; border-top: 1px solid var(--border, #E5E7EB); padding-top: 6px; }
+.receipt-section + .receipt-section { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
 .receipt-title { font-weight: 600; font-size: 12px; color: #374151; }
 .receipt-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 150px; overflow-y: auto; }
 .receipt-list li { font-size: 12px; color: #4B5563; padding: 2px 0; }
@@ -991,8 +1044,6 @@ const avatarStyle = computed(() => {
 .delivered-icon { color: var(--text-secondary); }
 .read-icon { color: #3B82F6; }
 .failed-icon { color: #EF4444; }
-.sending-icon { animation: spin 1s linear infinite; display: inline-block; }
-@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .content-block { margin-bottom: 4px; }
 .content-block:last-child { margin-bottom: 0; }
 .content-block .text-msg { line-height: 1.5; }

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { Message } from '@/types'
+import { ElPopoverStub } from '../../test/stubs'
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/utils/request', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }))
@@ -52,7 +53,7 @@ describe('MessageBubble system notification rendering', () => {
         canReport: true,
         canOpenTopic: true
       },
-      global: { stubs: { 'el-dialog': true, 'el-popover': true, 'el-image': true, 'el-button': true, 'el-select': true, 'el-option': true, 'router-link': true } }
+      global: { stubs: { 'el-dialog': true, 'el-popover': ElPopoverStub, 'el-image': true, 'el-button': true, 'el-select': true, 'el-option': true, 'router-link': true } }
     })
 
     const root = wrapper.find('.message-row')
@@ -79,7 +80,7 @@ describe('MessageBubble system notification rendering', () => {
     ]) {
       const wrapper = mount(MessageBubble, {
         props: { message: makeMessage(patch), isMine: true, stream: 'BROADCAST', canModerate: true, canReact: true },
-        global: { stubs: { 'el-dialog': true, 'el-popover': true, 'el-image': true, 'el-button': true, 'el-select': true, 'el-option': true, 'router-link': true } }
+        global: { stubs: { 'el-dialog': true, 'el-popover': ElPopoverStub, 'el-image': true, 'el-button': true, 'el-select': true, 'el-option': true, 'router-link': true } }
       })
       expect(wrapper.find('.message-row.system').exists()).toBe(true)
       expect(wrapper.find('.system-content').text()).toBe(patch.content)
@@ -99,7 +100,7 @@ describe('MessageBubble system notification rendering', () => {
         canReport: true,
         canOpenTopic: true
       },
-      global: { stubs: { 'el-dialog': true, 'el-popover': true, 'el-image': true, 'el-button': true, 'el-select': true, 'el-option': true, 'router-link': true } }
+      global: { stubs: { 'el-dialog': true, 'el-popover': ElPopoverStub, 'el-image': true, 'el-button': true, 'el-select': true, 'el-option': true, 'router-link': true } }
     })
 
     expect(wrapper.find('.message-row.incoming').exists()).toBe(true)

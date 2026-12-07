@@ -7,7 +7,9 @@
     <div v-if="loading" class="member-loading"><span class="loading-spinner"></span></div>
     <div v-else class="member-items">
       <div v-for="member in members" :key="member.id" class="member-row">
-        <div class="member-avatar" :style="{ background: avatarBg(member) }"><AvatarImage :src="member.avatar">{{ displayName(member)[0] }}</AvatarImage></div>
+        <UserCard :user-id="member.userId" :name="displayName(member)" :avatar="member.avatar" :robot="isRobot(member)" :disabled="member.userId === myUserId">
+          <div class="member-avatar" :style="{ background: avatarBg(member) }"><AvatarImage :src="member.avatar">{{ displayName(member)[0] }}</AvatarImage></div>
+        </UserCard>
         <div class="member-info">
           <div class="member-name">
             {{ displayName(member) }}
@@ -42,6 +44,7 @@
 
 <script setup lang="ts">
 import AvatarImage from '@/components/AvatarImage.vue'
+import UserCard from '@/components/UserCard.vue'
 import { computed, onMounted, ref } from 'vue'
 import { MoreFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -151,31 +154,31 @@ async function leave() {
 .member-panel { display: flex; flex-direction: column; min-height: 320px; }
 .member-panel-header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0 0 12px; border-bottom: 1px solid var(--border, #E5E7EB);
+  padding: 0 0 12px; border-bottom: 1px solid var(--border);
 }
 .member-loading { display: flex; justify-content: center; padding: 40px; }
 .member-items { flex: 1; overflow-y: auto; max-height: 380px; padding: 6px 0; }
 .member-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-radius: 10px; }
-.member-row:hover { background: var(--surface-2, #F9FAFB); }
+.member-row:hover { background: var(--surface-2); }
 .member-avatar {
   width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   color: white; font-size: 13px; font-weight: 600;
 }
 .member-info { flex: 1; min-width: 0; }
-.member-name { font-size: 13px; font-weight: 600; color: var(--text-primary, #111827); display: flex; align-items: center; gap: 5px; }
-.member-sub { font-size: 11px; color: var(--text-secondary, #6B7280); margin-top: 1px; }
+.member-name { font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 5px; }
+.member-sub { font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
 .member-more {
   width: 28px; height: 28px; border: none; background: transparent; border-radius: 6px;
-  cursor: pointer; color: var(--text-secondary, #6B7280); display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: var(--text-secondary); display: flex; align-items: center; justify-content: center;
 }
-.member-more:hover { background: var(--surface-3, #F3F4F6); color: var(--text-primary, #111827); }
-.member-empty { text-align: center; color: var(--text-secondary, #6B7280); padding: 32px; font-size: 13px; }
-.member-footer { padding-top: 12px; border-top: 1px solid var(--border, #E5E7EB); text-align: center; }
-.member-footer-hint { font-size: 11px; color: var(--text-muted, #9CA3AF); }
+.member-more:hover { background: var(--surface-3); color: var(--text-primary); }
+.member-empty { text-align: center; color: var(--text-secondary); padding: 32px; font-size: 13px; }
+.member-footer { padding-top: 12px; border-top: 1px solid var(--border); text-align: center; }
+.member-footer-hint { font-size: 11px; color: var(--text-muted); }
 .loading-spinner {
   display: inline-block; width: 18px; height: 18px;
-  border: 2px solid var(--border, #E5E7EB); border-top-color: var(--primary, #4F46E5);
+  border: 2px solid var(--border); border-top-color: var(--primary);
   border-radius: 50%; animation: spin 0.8s linear infinite;
 }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

@@ -21,9 +21,11 @@
           :key="m.userId"
           class="member-item"
         >
-          <div class="member-avatar" :style="{ background: getAvatarBg(m) }">
-            <AvatarImage :src="m.user?.avatar">{{ (m.user?.nickname || m.user?.username)?.[0] || '?' }}</AvatarImage>
-          </div>
+          <UserCard :user-id="m.userId" :name="m.user?.nickname || m.user?.username || ''" :avatar="m.user?.avatar" :robot="m.user?.role === 'ROBOT'" :disabled="m.userId === currentUserId">
+            <div class="member-avatar" :style="{ background: getAvatarBg(m) }">
+              <AvatarImage :src="m.user?.avatar">{{ (m.user?.nickname || m.user?.username)?.[0] || '?' }}</AvatarImage>
+            </div>
+          </UserCard>
           <div class="member-info">
             <div class="member-name">
               {{ m.user?.nickname || m.user?.username }}
@@ -146,9 +148,11 @@
         </div>
         <div class="member-manage-list">
           <div v-for="m in members" :key="m.userId" class="member-manage-item">
-            <div class="member-avatar small" :style="{ background: getAvatarBg(m) }">
-              <AvatarImage :src="m.user?.avatar">{{ (m.user?.nickname || m.user?.username)?.[0] || '?' }}</AvatarImage>
-            </div>
+            <UserCard :user-id="m.userId" :name="m.user?.nickname || m.user?.username || ''" :avatar="m.user?.avatar" :robot="m.user?.role === 'ROBOT'" :disabled="m.userId === currentUserId">
+              <div class="member-avatar small" :style="{ background: getAvatarBg(m) }">
+                <AvatarImage :src="m.user?.avatar">{{ (m.user?.nickname || m.user?.username)?.[0] || '?' }}</AvatarImage>
+              </div>
+            </UserCard>
             <div class="member-info">
               <div class="member-name">
                 {{ m.user?.nickname || m.user?.username }}
@@ -168,7 +172,7 @@
 
     <!-- 对话框移到此处 -->
     <!-- 转让群主对话框 -->
-    <el-dialog v-model="showTransferDialog" title="转让群主" width="400px">
+    <el-dialog v-model="showTransferDialog" title="转让群主" width="min(400px, 92vw)">
       <el-alert title="注意：转让后您将失去管理权限，且操作不可撤销。" type="warning" :closable="false" style="margin-bottom:16px" />
       <el-select v-model="newOwnerId" placeholder="选择新群主" style="width:100%">
         <el-option v-for="m in members.filter(m => m.userId !== currentUserId)" :key="m.userId" :label="m.user?.nickname || m.user?.username" :value="m.userId" />
@@ -180,7 +184,7 @@
     </el-dialog>
 
     <!-- 邀请对话框 -->
-    <el-dialog v-model="showInviteDialog" title="邀请好友加入群组" width="400px" center>
+    <el-dialog v-model="showInviteDialog" title="邀请好友加入群组" width="min(400px, 92vw)" center>
       <div class="invite-dialog-content">
         <div class="qr-code-placeholder">
           <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(inviteUrl)}`" alt="QR Code" />
@@ -206,6 +210,7 @@ import { useUserStore } from '@/stores/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AvatarImage from '@/components/AvatarImage.vue'
 import AvatarUpload from '@/components/AvatarUpload.vue'
+import UserCard from '@/components/UserCard.vue'
 import request from '@/utils/request'
 import type { GroupMember } from '@/types'
 
@@ -426,21 +431,21 @@ async function handleRemoveMember(m: GroupMember) {
 }
 .member-list-panel {
   width: 360px;
-  border-right: 1px solid var(--border, #E5E7EB);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
 }
 .panel-header {
   padding: 16px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .panel-header h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .tabs {
   display: flex;
   padding: 8px 12px;
   gap: 6px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .tab {
   flex: 1;
@@ -449,23 +454,23 @@ async function handleRemoveMember(m: GroupMember) {
   background: #F3F4F6;
   border-radius: 6px;
   font-size: 12px;
-  color: #6B7280;
+  color: var(--text-secondary);
   cursor: pointer;
 }
-.tab.active { background: #4F46E5; color: white; }
+.tab.active { background: var(--primary); color: white; }
 .search-bar {
   padding: 8px 12px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  border-bottom: 1px solid var(--border);
 }
 .search-bar input {
   width: 100%;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--border, #E5E7EB);
+  border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 12px;
   outline: none;
-  background: var(--surface-2, #F9FAFB);
+  background: var(--surface-2);
 }
 .member-list,
 .chat-record-list {
@@ -483,8 +488,8 @@ async function handleRemoveMember(m: GroupMember) {
 }
 .member-item:hover { background: #F3F4F6; }
 .member-avatar {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -503,7 +508,7 @@ async function handleRemoveMember(m: GroupMember) {
   align-items: center;
   gap: 4px;
 }
-.member-status { font-size: 11px; color: #9CA3AF; }
+.member-status { font-size: 11px; color: var(--text-muted); }
 .member-status.online { color: #10B981; }
 .chat-record-item {
   display: flex;
@@ -526,9 +531,9 @@ async function handleRemoveMember(m: GroupMember) {
 }
 .record-info { flex: 1; min-width: 0; }
 .record-name { font-size: 12px; font-weight: 500; margin-bottom: 2px; }
-.record-content { font-size: 12px; color: #6B7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.record-time { font-size: 10px; color: #9CA3AF; flex-shrink: 0; }
-.empty { text-align: center; color: #9CA3AF; padding: 32px; font-size: 13px; }
+.record-content { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.record-time { font-size: 10px; color: var(--text-muted); flex-shrink: 0; }
+.empty { text-align: center; color: var(--text-muted); padding: 32px; font-size: 13px; }
 
 /* 右侧群详情 */
 .group-info-panel {
@@ -542,35 +547,28 @@ async function handleRemoveMember(m: GroupMember) {
   padding: 24px 24px 0;
 }
 .info-header h3 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
-.member-count { font-size: 13px; color: #6B7280; }
+.member-count { font-size: 13px; color: var(--text-secondary); }
 .info-content {
   padding: 16px 24px;
   flex: 1;
 }
 .info-section {
-  background: var(--surface-2, #F9FAFB);
+  background: var(--surface-2);
   border-radius: 12px;
   padding: 16px;
 }
 .info-item {
   display: flex;
   padding: 12px 0;
-  border-bottom: 1px solid #E5E7EB;
+  border-bottom: 1px solid var(--border);
 }
 .info-item:last-child { border-bottom: none; }
-.info-label { width: 80px; font-size: 13px; color: #6B7280; flex-shrink: 0; }
+.info-label { width: 80px; font-size: 13px; color: var(--text-secondary); flex-shrink: 0; }
 .info-value { flex: 1; font-size: 13px; }
-.info-value.announcement { color: #111827; white-space: pre-wrap; }
+.info-value.announcement { color: var(--text-primary); white-space: pre-wrap; }
 .info-actions { margin-top: 24px; }
 .btn-primary {
   width: 100%;
-  height: 40px;
-  background: #4F46E5;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  cursor: pointer;
   margin-bottom: 12px;
 }
 .owner-actions, .member-actions-bottom {
@@ -598,7 +596,7 @@ async function handleRemoveMember(m: GroupMember) {
   overflow: hidden;
 }
 .qr-code-placeholder img { width: 100%; height: 100%; object-fit: cover; }
-.invite-tip { font-size: 13px; color: #6b7280; margin-bottom: 16px; }
+.invite-tip { font-size: 13px; color: var(--text-secondary); margin-bottom: 16px; }
 .invite-link-box { width: 100%; }
 
 /* 成员管理 */
@@ -623,7 +621,7 @@ async function handleRemoveMember(m: GroupMember) {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  background: var(--surface-2, #F9FAFB);
+  background: var(--surface-2);
   border-radius: 8px;
 }
 .member-manage-item .member-info { flex: 1; }
@@ -637,13 +635,13 @@ async function handleRemoveMember(m: GroupMember) {
   align-items: center;
   gap: 12px;
   padding: 12px;
-  background: var(--surface-2, #F9FAFB);
+  background: var(--surface-2);
   border-radius: 8px;
   margin-bottom: 8px;
 }
 .request-info { flex: 1; min-width: 0; }
 .request-user { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
-.request-reason { font-size: 12px; color: var(--text-secondary, #6B7280); margin-bottom: 2px; }
-.request-time { font-size: 11px; color: var(--text-muted, #9CA3AF); }
-.request-status { font-size: 12px; color: var(--text-muted, #9CA3AF); font-weight: 500; }
+.request-reason { font-size: 12px; color: var(--text-secondary); margin-bottom: 2px; }
+.request-time { font-size: 11px; color: var(--text-muted); }
+.request-status { font-size: 12px; color: var(--text-muted); font-weight: 500; }
 </style>
