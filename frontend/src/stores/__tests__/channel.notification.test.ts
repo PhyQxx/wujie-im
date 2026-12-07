@@ -99,6 +99,17 @@ describe('channel store notification', () => {
     expect(store.totalBroadcastUnread).toBe(1)
   })
 
+  it('不带成员昵称的加入系统广播维持原有未读口径且不触发提示', async () => {
+    const store = await openChannels()
+
+    broadcast(11, { contentType: 'SYSTEM', content: 'alice 加入了频道', senderId: 9, senderName: undefined })
+    broadcast(11, { contentType: 'SYSTEM', content: 'bob 加入了频道', senderId: 1, senderName: undefined })
+
+    expect(notices).toEqual([])
+    expect(playNotificationSound).not.toHaveBeenCalled()
+    expect(store.totalBroadcastUnread).toBe(1)
+  })
+
   it('全局消息通知关闭时不提示，未读照常累计', async () => {
     localStorage.setItem('im:preferences:1', JSON.stringify({ message: false }))
     const store = await openChannels()

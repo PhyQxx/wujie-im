@@ -1,6 +1,13 @@
 <template>
-  <div tabindex="0" class="message-row" :class="[isMine ? 'outgoing' : 'incoming', { ai: isAiMessage, mention: isMentionedMe, 'sticker-row': message.contentType==='STICKER' && !message.recall }]"
-    @pointerenter="positionActions" @focusin="positionActions">
+  <div v-if="isSystemMessage" class="message-row system" role="status">
+    <div class="system-notice">
+      <span class="system-badge">系统</span>
+      <span class="system-content">{{ message.content }}</span>
+      <span v-if="message.createTime" class="system-time">{{ formatTime(message.createTime) }}</span>
+    </div>
+  </div>
+  <div v-else ref="messageRow" tabindex="0" class="message-row" :class="[isMine ? 'outgoing' : 'incoming', { ai: isAiMessage, mention: isMentionedMe, 'sticker-row': message.contentType==='STICKER' && !message.recall }]"
+    @pointerenter="positionActions" @mouseenter="positionActions" @focusin="positionActions" @pointerleave="onPointerLeave">
     <el-dialog v-model="showForward" title="转发消息" width="400px" append-to-body>
       <el-select v-model="forwardTarget" placeholder="选择会话" style="width:100%">
         <el-option v-for="conv in conversationStore.conversations" :key="conv.id" :value="conv.id" :label="conv.groupInfo?.name || conv.targetUser?.nickname || conv.targetUser?.username || String(conv.id)" />
@@ -85,8 +92,6 @@
             <span v-else>{{ messageMeta.filename || message.content }}</span>
             <small v-if="messageMeta.size"> · {{ fileSize(Number(messageMeta.size)) }}</small>
           </div>
-          <!-- 系统消息 -->
-          <div v-else-if="message.contentType === 'SYSTEM'" class="system-msg">{{ message.content }}</div>
           <pre v-else-if="message.contentType === 'CODE' && props.stream === 'BROADCAST'" class="broadcast-code"><code>{{ message.content }}</code></pre>
           <!-- 纯文本/Markdown -->
           <div v-else class="text-msg" v-html="safeHtml(renderMarkdown(message.content))" @click="handleContentClick" />
@@ -110,7 +115,8 @@
         <span class="reply-arrow">↳</span> {{ message.replyContent || '引用消息不存在' }}
       </div>
       <div v-if="messageActions.length || showReactPicker" ref="actionBar" class="msg-actions" role="group" aria-label="消息操作" :style="actionPosition">
-        <el-popover v-if="showReactPicker" ref="reactPickerRef" trigger="click" placement="top" :width="228" popper-class="reaction-popper">
+        <el-popover v-if="showReactPicker" ref="reactPickerRef" trigger="click" placement="top" :width="228" popper-class="reaction-popper"
+          @show="reactPickerOpen = true" @hide="reactPickerOpen = false">
           <template #reference>
             <button type="button" class="msg-action-btn" aria-label="回应" title="回应" @click.stop>
               <CirclePlus aria-hidden="true" />
@@ -169,11 +175,12 @@ import AvatarImage from './AvatarImage.vue'
 import StickerChatMessage from './sticker/StickerChatMessage.vue'
 import { useRouter } from 'vue-router'
 import { safeHtml } from '@/utils/safeHtml'
-import { computed, onUnmounted, toRef, ref, type Component } from 'vue'
+import { computed, nextTick, onUnmounted, toRef, ref, watch, type Component, type CSSProperties } from 'vue'
 import { ChatLineRound, Star, StarFilled, Finished, SuccessFilled, Promotion, CircleCheck, Bell, RefreshLeft,
   RefreshRight, VideoPause, MoreFilled, EditPen, CirclePlus, Top, Warning } from '@element-plus/icons-vue'
 import ReactionBar from './ReactionBar.vue'
 import { desktopAvailable, downloadAsset, fileSize, parseMessageMeta, safeHttpLink, startReminder, savedSettingsRoute, type Asset } from '@/utils/desktop'
+import { computeActionPosition } from '@/utils/messageActionPosition'
 import { splitReceiptMembers } from '@/utils/readReceipts'
 import { hasSavedMessage, saveMessage } from '@/utils/personalChatState'
 import request from '@/utils/request'
@@ -203,37 +210,90 @@ const userStore = useUserStore()
 const groupStore = useGroupStore()
 const channelStore = useChannelStore()
 
+const messageRow = ref<HTMLElement>()
 const messageBody = ref<HTMLElement>()
 const messageBubble = ref<HTMLElement>()
 const actionBar = ref<HTMLElement>()
-const actionPosition = ref<{ left: string; top: string }>()
+const actionPosition = ref<CSSProperties>()
+const reactPickerOpen = ref(false)
+const isSystemMessage = computed(() => !props.message.recall && String(props.message.contentType || '').toUpperCase() === 'SYSTEM')
+
+function findMessageContainer(el: HTMLElement): HTMLElement | null {
+  const matched = el.closest('.messages, .stream-messages, .history-list') as HTMLElement | null
+  if (matched) return matched
+  let cur = el.parentElement
+  while (cur) {
+    const overflowY = getComputedStyle(cur).overflowY
+    if (overflowY === 'auto' || overflowY === 'scroll') return cur
+    cur = cur.parentElement
+  }
+  return el.parentElement
+}
 
 function positionActions() {
+  if (isSystemMessage.value) return
   const body = messageBody.value
   const bubble = messageBubble.value
   const bar = actionBar.value
-  const list = body?.closest('.messages')
+  const list = body ? findMessageContainer(body) : null
   if (!body || !bubble || !bar || !list) return
 
-  const frame = list.getBoundingClientRect()
+  const listRect = list.getBoundingClientRect()
+  const frameWidth = list.clientWidth || listRect.width
+  const frameHeight = list.clientHeight || listRect.height
+  if (!frameWidth || !frameHeight) return
+
+  // Measure natural single-row size first
+  bar.style.flexWrap = 'nowrap'
+  bar.style.maxWidth = 'none'
+  const naturalWidth = bar.offsetWidth
+  const naturalHeight = bar.offsetHeight
+  if (!naturalWidth || !naturalHeight) return
+
   const row = body.getBoundingClientRect()
   const content = bubble.getBoundingClientRect()
-  const gap = 6
-  const width = bar.offsetWidth
-  const height = bar.offsetHeight
-  const sideRoom = props.isMine ? row.left - frame.left : frame.right - row.right
-  const fitsBeside = sideRoom >= width + gap * 2
-  const fitsAbove = row.top - frame.top >= height + gap * 2
+  const result = computeActionPosition({
+    frame: {
+      left: listRect.left,
+      top: listRect.top,
+      right: listRect.left + frameWidth,
+      bottom: listRect.top + frameHeight
+    },
+    body: { left: row.left, top: row.top, right: row.right, bottom: row.bottom },
+    bubble: { top: content.top, bottom: content.bottom, height: content.height },
+    bar: { width: naturalWidth, height: naturalHeight },
+    isMine: props.isMine,
+    gap: 6,
+    measureWrapped: (maxW: number) => {
+      bar.style.flexWrap = 'wrap'
+      bar.style.maxWidth = `${Math.floor(maxW)}px`
+      return { width: bar.offsetWidth, height: bar.offsetHeight }
+    }
+  })
 
-  let left = props.isMine ? row.right - width : row.left
-  let top = fitsAbove ? row.top - height - gap : row.bottom + gap
-  if (fitsBeside) {
-    left = props.isMine ? row.left - width - gap : row.right + gap
-    top = content.top + Math.max(0, (Math.min(content.height, 36) - height) / 2)
+  const style: CSSProperties = {
+    left: `${result.left - row.left}px`,
+    top: `${result.top - row.top}px`,
+    right: 'auto',
+    bottom: 'auto',
+    flexWrap: result.wrap ? 'wrap' : 'nowrap',
+    maxWidth: result.maxWidth ? `${Math.floor(result.maxWidth)}px` : 'none'
   }
-  left = Math.max(frame.left + gap, Math.min(left, frame.right - width - gap))
-  top = Math.max(frame.top + gap, Math.min(top, frame.bottom - height - gap))
-  actionPosition.value = { left: `${left - row.left}px`, top: `${top - row.top}px` }
+  // Apply synchronously to prevent first-frame overlap before reactive flush
+  bar.style.left = style.left as string
+  bar.style.top = style.top as string
+  bar.style.right = 'auto'
+  bar.style.bottom = 'auto'
+  bar.style.flexWrap = style.flexWrap as string
+  bar.style.maxWidth = style.maxWidth as string
+  actionPosition.value = style
+}
+
+function onPointerLeave(event: PointerEvent) {
+  if (event.pointerType !== 'mouse' || reactPickerOpen.value) return
+  const row = messageRow.value
+  const active = document.activeElement as HTMLElement | null
+  if (row && active && row.contains(active)) active.blur()
 }
 
 function openTouchActions(event: MouseEvent) {
@@ -245,7 +305,7 @@ const messageMeta = computed(() => parseMessageMeta(props.message.meta))
 const managedAttachments = computed<Asset[]>(() => Array.isArray(messageMeta.value.managedAttachments) ? messageMeta.value.managedAttachments : [])
 const displayConversation = computed(() => props.channelConversationId || conversationStore.currentConversation?.id || props.message.conversationId)
 const forwardedItems = computed<{ sender: string; time: string; text: string; stickerOrdinal?: number; stickerPackId?:number }[]>(() => Array.isArray(messageMeta.value.forwardItems) ? messageMeta.value.forwardItems : [])
-const transferable = computed(() => !props.message.recall && !['SENDING','FAILED'].includes(props.message.status)
+const transferable = computed(() => !isSystemMessage.value && !props.message.recall && !['SENDING','FAILED'].includes(props.message.status)
   && !forwardedItems.value.length && (managedAttachments.value.length > 0 || ['TEXT','AI'].includes(props.message.contentType) ||
     props.message.contentType==='STICKER' && Boolean(messageMeta.value.stickerPackId)))
 const previewOpen = ref(false)
@@ -314,10 +374,10 @@ async function forwardMessage() {
   } finally { forwarding.value = false }
 }
 
-const showSenderName = computed(() => !props.isMine && props.message.senderName)
+const showSenderName = computed(() => !isSystemMessage.value && !props.isMine && props.message.senderName)
 const senderName = computed(() => props.message.senderName || '用户')
 const myUserId = Number(localStorage.getItem('userId'))
-const showReactPicker = computed(() => !!props.stream && !!props.canReact && !message.value.recall)
+const showReactPicker = computed(() => !isSystemMessage.value && !!props.stream && !!props.canReact && !message.value.recall)
 const reactPickerRef = ref<{ hide: () => void }>()
 
 function onReact(emoji: string) {
@@ -425,6 +485,7 @@ interface MessageAction {
 }
 
 const messageActions = computed<MessageAction[]>(() => {
+  if (isSystemMessage.value) return []
   const current = message.value
   const actions: MessageAction[] = []
   if (props.canReport && !current.recall && !['SENDING', 'FAILED'].includes(current.status)) {
@@ -471,6 +532,12 @@ const messageActions = computed<MessageAction[]>(() => {
   }
   if (canRecall.value) actions.push({ label: '撤回', icon: RefreshLeft, run: handleRecall })
   return actions
+})
+
+watch(() => [messageActions.value.length, showReactPicker.value], () => {
+  if (messageRow.value?.matches(':hover, :focus-within')) {
+    void nextTick(positionActions)
+  }
 })
 
 async function handleRecall() {
@@ -605,6 +672,57 @@ const avatarStyle = computed(() => {
 .message-row.incoming {
   align-self: flex-start;
 }
+.message-row.system {
+  align-self: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 100%;
+  gap: 0;
+  margin: 2px 0;
+}
+.message-row:not(.system):hover,
+.message-row:not(.system):focus-within {
+  position: relative;
+  z-index: 8;
+}
+.system-notice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: min(88%, 560px);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  color: #134E4A;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+  word-break: break-word;
+}
+.system-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #0F766E;
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+}
+.system-content {
+  color: #134E4A;
+  font-weight: 500;
+}
+.system-time {
+  flex-shrink: 0;
+  color: #0F766E;
+  opacity: 0.78;
+  font-size: 11px;
+}
 .msg-avatar {
   width: 28px;
   height: 28px;
@@ -621,6 +739,7 @@ const avatarStyle = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 .message-row.mention .msg-bubble .text-msg {
   background: #FFFBEB !important;
@@ -669,8 +788,10 @@ const avatarStyle = computed(() => {
 .reply-arrow { color: var(--primary, #4F46E5); margin-right: 4px; }
 .msg-actions {
   position: absolute;
-  top: 0;
+  top: auto;
+  bottom: calc(100% + 6px);
   left: 0;
+  right: auto;
   z-index: 6;
   display: flex;
   align-items: center;
@@ -824,12 +945,6 @@ const avatarStyle = computed(() => {
   border-radius: 8px;
   font-size: 13px;
   color: #4F46E5;
-}
-.system-msg {
-  text-align: center;
-  color: var(--text-secondary);
-  font-size: 12px;
-  background: none;
 }
 .recalled { color: var(--text-secondary); font-size: 13px; font-style: italic; padding: 4px 8px; }
 .msg-time {

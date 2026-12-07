@@ -6,7 +6,7 @@
       <span v-else-if="unavailable" role="status">消息不可查看</span>
     </div>
     <div v-if="!unavailable" class="history-list">
-      <div v-for="message in messages" :key="message.id"
+      <div v-for="message in messages" :key="message.id" class="history-item"
         :ref="element => { if (String(message.id) === messageId) anchor = element as HTMLElement }"
         :class="{ anchor: String(message.id) === messageId }"
         :tabindex="String(message.id) === messageId ? -1 : undefined">
@@ -81,6 +81,7 @@ onBeforeUnmount(() => {
 
 watchEffect(() => {
   for (const message of messages.value) {
+    if (String(message.contentType || '').toUpperCase() === 'SYSTEM') continue
     const member = channelStore.members.find(row => Number(row.userId) === Number(message.senderId))
     if (member) message.senderName = member.nickname || member.username
   }
@@ -118,6 +119,7 @@ async function load() {
 <style scoped>
 .channel-history { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .history-controls { display: flex; gap: 8px; align-items: center; border-bottom: 1px solid var(--el-border-color-light); }
-.history-list { flex: 1; overflow: auto; padding: 12px; }
+.history-list { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.history-item { display: flex; flex-direction: column; }
 .anchor { background: var(--el-color-primary-light-9); outline: 2px solid var(--el-color-primary-light-5); border-radius: 6px; }
 </style>

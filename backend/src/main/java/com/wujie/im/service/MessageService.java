@@ -331,6 +331,15 @@ public class MessageService {
         return msg;
     }
 
+    static boolean isSystemContentType(String contentType) {
+        return Constants.CONTENT_SYSTEM.equalsIgnoreCase(contentType);
+    }
+
+    static String resolvePushSenderName(Message msg, java.util.function.Supplier<String> nameLookup) {
+        if (msg == null || isSystemContentType(msg.getContentType())) return null;
+        return nameLookup.get();
+    }
+
     private void pushMessageToConversation(Conversation conv, Message msg, Long excludeUserId) {
         if (conv == null) return;
         if ("SELF".equals(conv.getType())) {
@@ -338,19 +347,19 @@ public class MessageService {
             return;
         }
 
-        // 获取发送者名称用于通知
-        String senderName = null;
-        User senderUser = userMapper.selectById(msg.getSenderId());
-        if (senderUser != null) {
-            senderName = senderUser.getUsername();
-            // 优先使用昵称
+        // 获取发送者名称用于通知（系统消息不归属成员，不填充成员昵称）
+        String senderName = resolvePushSenderName(msg, () -> {
+            User senderUser = userMapper.selectById(msg.getSenderId());
+            if (senderUser == null) return null;
+            String name = senderUser.getUsername();
             UserProfile profile = userProfileMapper.selectOne(
                     new LambdaQueryWrapper<UserProfile>().eq(UserProfile::getUserId, senderUser.getId())
             );
             if (profile != null && profile.getNickname() != null) {
-                senderName = profile.getNickname();
+                name = profile.getNickname();
             }
-        }
+            return name;
+        });
 
         if ("SINGLE".equals(conv.getType())) {
             Long otherUserId = conv.getTypeId();
@@ -550,7 +559,11 @@ public class MessageService {
                         messages.get(0).getId(), messages.get(messages.size() - 1).getId())) {
                     counts.put(row.getMessageId(), row.getReadCount());
                 }
-                for (Message m : messages) m.setReadCount(counts.getOrDefault(m.getId(), 0));
+                for (Message m : messages) {
+                    if (!isSystemContentType(m.getContentType())) {
+                        m.setReadCount(counts.getOrDefault(m.getId(), 0));
+                    }
+                }
             }
         }
         return messages;

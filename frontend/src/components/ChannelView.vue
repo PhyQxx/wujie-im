@@ -173,7 +173,7 @@ watchEffect(() => {
 })
 
 function fillSenderName(m: Message) {
-  if (m.senderName) return
+  if (m.senderName || String(m.contentType || '').toUpperCase() === 'SYSTEM') return
   const member = channelStore.members.find(row => row.userId === m.senderId)
   if (member) m.senderName = member.nickname || member.username || '用户'
 }
