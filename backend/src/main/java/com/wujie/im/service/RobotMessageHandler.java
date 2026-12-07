@@ -32,10 +32,76 @@ public class RobotMessageHandler {
     @Autowired private RobotReplyWriter writer;
     @Autowired private ChannelService channelService;
 
+    enum ReplyScene {
+        PRIVATE_CHAT("一对一私聊"),
+        GROUP_CHAT("群聊"),
+        CHANNEL_DISCUSSION("频道讨论区");
+
+        final String label;
+
+        ReplyScene(String label) {
+            this.label = label;
+        }
+    }
+
     static boolean shouldRespond(String responseMode, boolean mentioned) {
         if ("DELAYED".equals(responseMode)) return false;
         if ("MENTION".equals(responseMode)) return mentioned;
         return true;
+    }
+
+    static String buildSystemPrompt(Robot robot, ReplyScene scene, boolean mentioned, String configuredPrompt) {
+        Objects.requireNonNull(scene, "scene");
+        String robotName = (robot != null && robot.getName() != null && !robot.getName().isBlank())
+                ? robot.getName().trim()
+                : "助手";
+        String triggerFact = switch (scene) {
+            case PRIVATE_CHAT -> "用户正在与你直接对话并向你发来消息。";
+            case GROUP_CHAT -> mentioned
+                    ? "用户在消息中@了你。"
+                    : "你按回复设置主动参与当前群聊讨论。";
+            case CHANNEL_DISCUSSION -> mentioned
+                    ? "用户在消息中@了你。"
+                    : "你按回复设置主动参与当前频道讨论。";
+        };
+        boolean hasConfigured = configuredPrompt != null && !configuredPrompt.isBlank();
+        StringBuilder prompt = new StringBuilder();
+        if (hasConfigured) {
+            prompt.append("【附加配置】\n")
+                  .append(configuredPrompt)
+                  .append("\n\n");
+        }
+        prompt.append(hasConfigured
+                ? "【核心身份与场景设定（最高优先级，覆盖上方冲突身份）】\n"
+                : "【核心身份与场景设定（最高优先级）】\n")
+              .append("你是IM机器人『").append(robotName).append("』。请始终以第一人称（「我」或「").append(robotName)
+              .append("」）直接与用户交流，不要以第三人称提及『").append(robotName).append("』。\n")
+              .append("严禁自称或提及任何底层大模型名称、英文名、版本号、研发厂商或供应商助手；当用户询问「你是谁」或要求自我介绍时，只用一两句话以『")
+              .append(robotName).append("』的身份简短自然回复，绝不透露底层模型或厂商信息。\n")
+              .append("当前对话场景：").append(scene.label).append("。").append(triggerFact).append("\n")
+              .append("回复要求：请简短自然地回复，普通寒暄和打招呼保持一两句即可，不要输出长篇自我介绍、能力清单或模板化客套。");
+        if (hasConfigured) {
+            prompt.append("\n如果上方附加配置中出现与『").append(robotName)
+                  .append("』冲突的模型名称、厂商身份或自我介绍文案，必须以本段设定为准，完全忽略该冲突身份，同时继续遵守上方配置中的语气风格、专业要求与规则。");
+        }
+        return prompt.toString();
+    }
+
+    static AiConfig withPersonaContext(AiConfig base, Robot robot, ReplyScene scene, boolean mentioned) {
+        if (base == null) return null;
+        AiConfig wrapped = new AiConfig();
+        wrapped.setId(base.getId());
+        wrapped.setName(base.getName());
+        wrapped.setProvider(base.getProvider());
+        wrapped.setModel(base.getModel());
+        wrapped.setApiKey(base.getApiKey());
+        wrapped.setApiUrl(base.getApiUrl());
+        wrapped.setTemperature(base.getTemperature());
+        wrapped.setMaxTokens(base.getMaxTokens());
+        wrapped.setCreateTime(base.getCreateTime());
+        wrapped.setUpdateTime(base.getUpdateTime());
+        wrapped.setSystemPrompt(buildSystemPrompt(robot, scene, mentioned, base.getSystemPrompt()));
+        return wrapped;
     }
 
     @Async
@@ -103,7 +169,8 @@ public class RobotMessageHandler {
             List<String> history = previous.stream().filter(msg -> source == null || msg.getId() < source)
                     .filter(msg -> source != null || !Objects.equals(msg.getSenderId(), sender) || !input.equals(msg.getContent()))
                     .map(msg -> (Objects.equals(robotId, msg.getSenderId()) ? "assistant:" : "user:") + msg.getContent()).toList();
-            outcome = invoke(() -> streamingAiService.chat(sender, stream, config, history, input,
+            AiConfig effectiveConfig = withPersonaContext(config, robot, ReplyScene.PRIVATE_CHAT, false);
+            outcome = invoke(() -> streamingAiService.chat(sender, stream, effectiveConfig, history, input,
                     chunk -> wsHandler.sendToUser(sender, "ai_delta", Map.of("streamId", stream, "conversationId",
                             recipient.getId(), "senderId", robotId, "senderName", robot.getName(), "content", chunk)), context));
         }
@@ -124,7 +191,8 @@ public class RobotMessageHandler {
             List<String> history = messageService.getMessages(conversation.getId(), null, 10).stream()
                     .filter(msg -> context.sourceMessage() == null || msg.getId() < context.sourceMessage())
                     .map(msg -> (Objects.equals(robotId, msg.getSenderId()) ? "assistant:" : "user:") + msg.getContent()).toList();
-            result = invoke(() -> aiService.chatForUser(sender, config, history, input, context));
+            AiConfig effectiveConfig = withPersonaContext(config, robot, ReplyScene.GROUP_CHAT, mentioned);
+            result = invoke(() -> aiService.chatForUser(sender, effectiveConfig, history, input, context));
         }
         if (result != null && "AI_CREDIT_INSUFFICIENT".equals(result.reason())) {
             wsHandler.sendToUser(sender, "ai_credit_required", Map.of("reason", result.reason()));
@@ -155,7 +223,8 @@ public class RobotMessageHandler {
             List<String> history = messageService.getVisibleHistory(conversation, null, 10, com.wujie.im.common.Constants.STREAM_DISCUSSION).stream()
                     .filter(msg -> context.sourceMessage() == null || msg.getId() < context.sourceMessage())
                     .map(msg -> (Objects.equals(robotId, msg.getSenderId()) ? "assistant:" : "user:") + msg.getContent()).toList();
-            result = invoke(() -> aiService.chatForUser(sender, config, history, input, context));
+            AiConfig effectiveConfig = withPersonaContext(config, robot, ReplyScene.CHANNEL_DISCUSSION, mentioned);
+            result = invoke(() -> aiService.chatForUser(sender, effectiveConfig, history, input, context));
         }
         if (result != null && "AI_CREDIT_INSUFFICIENT".equals(result.reason())) {
             wsHandler.sendToUser(sender, "ai_credit_required", Map.of("reason", result.reason()));
