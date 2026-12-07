@@ -11,7 +11,7 @@
       <div v-if="initialLoading" class="stream-loading"><span class="loading-spinner"></span></div>
       <div v-else-if="topicUnavailable" class="stream-empty" role="status">原广播不可查看</div>
       <div v-else-if="!messages.length" class="stream-empty">
-        <div class="stream-empty-icon">💬</div>
+        <AppIcon name="chat" :size="44" class="stream-empty-icon" />
         <p>还没有人发言，来说点什么吧</p>
       </div>
       <MessageBubble v-for="msg in messages" :key="msg.id" :message="msg" :is-mine="Number(msg.senderId) === myUserId"
@@ -53,6 +53,7 @@ import request from '@/utils/request'
 import wsClient from '@/utils/websocket'
 import { useChannelStore } from '@/stores/channel'
 import MessageBubble from './MessageBubble.vue'
+import AppIcon from './AppIcon.vue'
 import type { Message } from '@/types'
 
 const channelStore = useChannelStore()
@@ -259,9 +260,9 @@ watch([() => channelStore.currentChannelId, topic], () => {
   void loadHistory().catch(() => {})
 }, { immediate: true })
 
-// 切到讨论 Tab（或留在讨论 Tab 换频道）时推进讨论已读水位
-watch([() => channelStore.currentChannelId, () => channelStore.activeTab, () => channelStore.historyMessageId, topic], async ([, tab, history, topicId]) => {
-  if (history || topicId || tab !== 'discussion') return
+// 进入频道（或留在当前频道换频道）时推进讨论已读水位
+watch([() => channelStore.currentChannelId, () => channelStore.historyMessageId, topic], async ([, history, topicId]) => {
+  if (history || topicId) return
   await nextTick()
   if (messages.value.length) {
     scrollToBottom()
@@ -270,7 +271,7 @@ watch([() => channelStore.currentChannelId, () => channelStore.activeTab, () => 
 })
 
 watch(() => messages.value[messages.value.length - 1]?.id, async () => {
-  if (nearBottom.value && !channelStore.historyMessageId && channelStore.activeTab === 'discussion') {
+  if (nearBottom.value && !channelStore.historyMessageId) {
     await nextTick()
     scrollToBottom()
     markDiscussionRead()
@@ -319,7 +320,7 @@ function scrollToBottom() {
 
 function markDiscussionRead() {
   const ch = channel.value
-  if (!ch?.conversationId || channelStore.historyMessageId || topic.value || channelStore.activeTab !== 'discussion') return
+  if (!ch?.conversationId || channelStore.historyMessageId || topic.value) return
   const last = messages.value[messages.value.length - 1]
   if (!last) return
   void request.put('/message/read', { conversationId: ch.conversationId, messageId: Number(last.id), stream: 'DISCUSSION' }).catch(() => {})
@@ -387,50 +388,50 @@ async function send() {
   display: flex; flex-direction: column; gap: 12px;
 }
 .stream-loading { display: flex; justify-content: center; padding: 24px; }
-.stream-empty { text-align: center; color: var(--text-secondary, #6B7280); margin-top: 60px; }
-.stream-empty-icon { font-size: 44px; margin-bottom: 8px; }
+.stream-empty { text-align: center; color: var(--text-secondary); margin-top: 60px; }
+.stream-empty-icon { margin-bottom: 8px; }
 .stream-empty p { font-size: 13px; }
 .loading-more {
   display: flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 4px 0; font-size: 11px; color: var(--text-secondary, #6B7280);
+  padding: 4px 0; font-size: 11px; color: var(--text-secondary);
 }
-.loading-more.no-more { color: var(--text-muted, #9CA3AF); }
+.loading-more.no-more { color: var(--text-muted); }
 .loading-spinner {
   display: inline-block; width: 12px; height: 12px;
-  border: 2px solid var(--border, #E5E7EB); border-top-color: var(--primary, #4F46E5);
+  border: 2px solid var(--border); border-top-color: var(--primary);
   border-radius: 50%; animation: spin 0.8s linear infinite;
 }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .discussion-composer {
-  border-top: 1px solid var(--border, #E5E7EB); padding: 12px 16px; flex-shrink: 0;
+  border-top: 1px solid var(--border); padding: 12px 16px; flex-shrink: 0;
 }
 .composer-row { position: relative; display: flex; align-items: flex-end; gap: 8px; }
 .composer-input {
-  flex: 1; border: 1px solid var(--border, #E5E7EB); border-radius: 8px;
+  flex: 1; border: 1px solid var(--border); border-radius: 8px;
   padding: 8px 10px; font-size: 13px; font-family: inherit; line-height: 1.5;
-  background: var(--surface-1, #fff); color: var(--text-primary, #111827);
+  background: var(--surface-1); color: var(--text-primary);
   overflow-y: auto; min-height: 36px;
 }
-.composer-input:focus { outline: none; border-color: var(--primary, #4F46E5); }
+.composer-input:focus { outline: none; border-color: var(--primary); }
 .reply-banner {
   display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
-  padding: 6px 10px; background: var(--surface-3, #F3F4F6);
-  border-left: 3px solid var(--primary, #4F46E5); border-radius: 6px;
+  padding: 6px 10px; background: var(--surface-3);
+  border-left: 3px solid var(--primary); border-radius: 6px;
 }
-.reply-label { flex-shrink: 0; font-size: 11px; color: var(--primary, #4F46E5); font-weight: 600; }
+.reply-label { flex-shrink: 0; font-size: 11px; color: var(--primary); font-weight: 600; }
 .reply-content {
-  flex: 1; font-size: 12px; color: var(--text-secondary, #6B7280);
+  flex: 1; font-size: 12px; color: var(--text-secondary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .reply-close {
   flex-shrink: 0; border: none; background: transparent; cursor: pointer;
-  color: var(--text-muted, #9CA3AF); font-size: 13px; padding: 2px 4px; border-radius: 4px;
+  color: var(--text-muted); font-size: 13px; padding: 2px 4px; border-radius: 4px;
 }
-.reply-close:hover { color: var(--text-primary, #111827); background: var(--surface-2, #E5E7EB); }
+.reply-close:hover { color: var(--text-primary); background: var(--surface-2, var(--border)); }
 .mention-list-popover {
   position: absolute; bottom: 100%; left: 0; margin-bottom: 8px;
   width: 180px; max-height: 240px; overflow-y: auto;
-  background: white; border: 1px solid var(--border, #E5E7EB);
+  background: white; border: 1px solid var(--border);
   border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1);
   z-index: 1000; padding: 6px;
 }
@@ -438,13 +439,13 @@ async function send() {
   display: flex; align-items: center; gap: 10px; padding: 8px 10px;
   border-radius: 8px; cursor: pointer; transition: background 0.1s;
 }
-.mention-item:hover, .mention-item.active { background: var(--surface-3, #F3F4F6); }
-.mention-item.active { outline: 1px solid var(--primary, #4F46E5); }
+.mention-item:hover, .mention-item.active { background: var(--surface-3); }
+.mention-item.active { outline: 1px solid var(--primary); }
 .mention-avatar {
   width: 24px; height: 24px; border-radius: 50%; display: flex;
-  align-items: center; justify-content: center; font-size: 10px; color: #4F46E5; font-weight: 600;
+  align-items: center; justify-content: center; font-size: 10px; color: var(--primary); font-weight: 600;
 }
-.mention-name { font-size: 13px; color: var(--text-primary, #111827); font-weight: 500; }
+.mention-name { font-size: 13px; color: var(--text-primary); font-weight: 500; }
 .fade-enter-active, .fade-leave-active { transition: opacity 0.12s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>

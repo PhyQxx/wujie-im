@@ -5,7 +5,7 @@
       <div v-else-if="!hasMore && messages.length" class="loading-more no-more">— 已加载全部广播 —</div>
       <div v-if="initialLoading" class="stream-loading"><span class="loading-spinner"></span></div>
       <div v-else-if="!messages.length" class="stream-empty">
-        <div class="stream-empty-icon">📢</div>
+        <AppIcon name="megaphone" :size="44" class="stream-empty-icon" />
         <p v-if="canPublish">还没有广播，发布第一条公告吧</p>
         <p v-else>暂无广播消息</p>
       </div>
@@ -52,7 +52,7 @@
     </el-dialog>
     <StickerPersonalEditor v-if="canPublish && stickers.availability?.enabled" v-model="personalStickerOpen" @saved="stickerOpen = true" />
     <StickerLibraryDrawer v-if="canPublish && stickers.availability?.enabled" v-model="stickerLibraryOpen" @pack="openStickerMarket" />
-    <el-dialog v-model="editOpen" title="编辑广播消息" width="480px">
+    <el-dialog v-model="editOpen" title="编辑广播消息" width="min(480px, 92vw)">
       <el-input v-model="editDraft" type="textarea" :rows="4" maxlength="2000" show-word-limit />
       <template #footer>
         <el-button @click="editOpen = false">取消</el-button>
@@ -71,6 +71,7 @@ import { useChannelStore } from '@/stores/channel'
 import { useStickerStore } from '@/stores/sticker'
 import { useAttachmentQueue } from '@/utils/attachmentQueue'
 import MessageBubble from './MessageBubble.vue'
+import AppIcon from './AppIcon.vue'
 import StickerPicker from './sticker/StickerPicker.vue'
 import StickerPersonalEditor from './sticker/StickerPersonalEditor.vue'
 import StickerLibraryDrawer from './sticker/StickerLibraryDrawer.vue'
@@ -129,13 +130,15 @@ watch(() => channelStore.currentChannelId, () => {
   codeOpen.value = false
   stickerOpen.value = false
   editOpen.value = false
-  void loadHistory().catch(() => {})
 }, { immediate: true })
 
 const lastMessageId = computed(() => messages.value[messages.value.length - 1]?.id)
 let pendingRead = 0
-watch([lastMessageId, () => channelStore.activeTab, () => channelStore.historyMessageId], ([, tab, history], [, oldTab, oldHistory]) => {
-  if (history || tab !== 'broadcast' || (tab === oldTab && !oldHistory && !nearBottom.value)) return
+watch([lastMessageId, () => channelStore.broadcastDrawerOpen, () => channelStore.historyMessageId], async ([, open, history], [, oldOpen, oldHistory]) => {
+  if (history || !open) return
+  const drawerJustOpened = open !== oldOpen
+  if (drawerJustOpened && !messages.value.length && hasMore.value) await loadHistory().catch(() => {})
+  if (!drawerJustOpened && !oldHistory && !nearBottom.value) return
   scrollToBottom()
   void markBroadcastRead()
 }, { flush: 'post' })
@@ -176,7 +179,7 @@ function scrollToBottom() {
 async function markBroadcastRead() {
   const ch = channel.value
   const messageId = Number(lastMessageId.value)
-  if (!ch?.conversationId || channelStore.historyMessageId || channelStore.topicMessageId || channelStore.activeTab !== 'broadcast'
+  if (!ch?.conversationId || channelStore.historyMessageId || channelStore.topicMessageId || !channelStore.broadcastDrawerOpen
     || !messageId || pendingRead === messageId) return
   pendingRead = messageId
   try {
@@ -311,29 +314,29 @@ function openStickerMarket(pack?: number) {
   display: flex; flex-direction: column; gap: 12px;
 }
 .stream-loading { display: flex; justify-content: center; padding: 24px; }
-.stream-empty { text-align: center; color: var(--text-secondary, #6B7280); margin-top: 60px; }
-.stream-empty-icon { font-size: 44px; margin-bottom: 8px; }
+.stream-empty { text-align: center; color: var(--text-secondary); margin-top: 60px; }
+.stream-empty-icon { margin-bottom: 8px; }
 .stream-empty p { font-size: 13px; }
 .loading-more {
   display: flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 4px 0; font-size: 11px; color: var(--text-secondary, #6B7280);
+  padding: 4px 0; font-size: 11px; color: var(--text-secondary);
 }
-.loading-more.no-more { color: var(--text-muted, #9CA3AF); }
+.loading-more.no-more { color: var(--text-muted); }
 .loading-spinner {
   display: inline-block; width: 12px; height: 12px;
-  border: 2px solid var(--border, #E5E7EB); border-top-color: var(--primary, #4F46E5);
+  border: 2px solid var(--border); border-top-color: var(--primary);
   border-radius: 50%; animation: spin 0.8s linear infinite;
 }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-.broadcast-composer { border-top: 1px solid var(--border, #E5E7EB); padding: 12px 16px; flex-shrink: 0; }
+.broadcast-composer { border-top: 1px solid var(--border); padding: 12px 16px; flex-shrink: 0; }
 .composer-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .composer-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .composer-tools .el-button { margin: 0; }
 .broadcast-attachments { padding: 0; margin: 0 0 8px; max-height: 130px; overflow: auto; }
 .broadcast-attachments li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.broadcast-attachments small { color: var(--text-secondary, #6B7280); }
+.broadcast-attachments small { color: var(--text-secondary); }
 .broadcast-readonly-hint {
-  text-align: center; padding: 8px; font-size: 11px; color: var(--text-muted, #9CA3AF);
-  border-top: 1px solid var(--border, #E5E7EB); flex-shrink: 0;
+  text-align: center; padding: 8px; font-size: 11px; color: var(--text-muted);
+  border-top: 1px solid var(--border); flex-shrink: 0;
 }
 </style>

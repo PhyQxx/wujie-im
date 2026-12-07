@@ -40,18 +40,45 @@ describe('channel store unread', () => {
     expect(s.totalBroadcastUnread).toBe(0)
   })
 
-  it('当前频道讨论 Tab 的讨论消息不计未读，其他频道计入', async () => {
+  it('当前频道的讨论消息不计未读，其他频道计入', async () => {
     vi.mocked(request.get).mockResolvedValue({ data: [
       { id: 1, name: 'A', conversationId: 11, unreadCount: 0, discussionUnread: 0 },
       { id: 2, name: 'B', conversationId: 12, unreadCount: 0, discussionUnread: 0 },
     ] } as any)
     const s = useChannelStore()
     await s.fetchChannels()
-    s.setCurrent(1, 'discussion')
+    s.setCurrent(1)
     s.onDiscussionMessage({ id: 200, conversationId: 11, stream: 'DISCUSSION', content: 'yo', senderId: 9 } as any)
     expect(s.totalDiscussionUnread).toBe(0)
     s.onDiscussionMessage({ id: 201, conversationId: 12, stream: 'DISCUSSION', content: 'yo', senderId: 9 } as any)
     expect(s.totalDiscussionUnread).toBe(1)
+  })
+
+  it('历史定位或话题视图打开时，当前频道的讨论消息计未读', async () => {
+    vi.mocked(request.get).mockResolvedValue({ data: [
+      { id: 1, name: 'A', conversationId: 11, unreadCount: 0, discussionUnread: 0 },
+    ] } as any)
+    const s = useChannelStore()
+    await s.fetchChannels()
+    s.setCurrent(1)
+    s.historyMessageId = '199'
+    s.onDiscussionMessage({ id: 200, conversationId: 11, stream: 'DISCUSSION', content: 'yo', senderId: 9 } as any)
+    expect(s.totalDiscussionUnread).toBe(1)
+    s.historyMessageId = undefined
+    s.topicMessageId = '201'
+    s.onDiscussionMessage({ id: 202, conversationId: 11, stream: 'DISCUSSION', content: 'yo', senderId: 9 } as any)
+    expect(s.totalDiscussionUnread).toBe(2)
+  })
+
+  it('广播抽屉开关状态可切换', async () => {
+    vi.mocked(request.get).mockResolvedValue({ data: [] } as any)
+    const s = useChannelStore()
+    await s.fetchChannels()
+    expect(s.broadcastDrawerOpen).toBe(false)
+    s.openBroadcastDrawer()
+    expect(s.broadcastDrawerOpen).toBe(true)
+    s.closeBroadcastDrawer()
+    expect(s.broadcastDrawerOpen).toBe(false)
   })
 
   it('reaction_update 与 message_edit 原位更新广播消息', async () => {

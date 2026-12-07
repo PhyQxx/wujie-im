@@ -103,7 +103,7 @@ async function load() {
       if (message.replyId && (message.replyId <= historyCutoff || recalled.has(String(message.replyId)))) message.replyContent = undefined
     }
     stream.value = anchorStream
-    channelStore.activeTab = anchorStream === 'BROADCAST' ? 'broadcast' : 'discussion'
+    if (anchorStream === 'BROADCAST') channelStore.openBroadcastDrawer()
     messages.value = rows
     await nextTick()
     anchor?.scrollIntoView({ block: 'center' })

@@ -31,7 +31,10 @@
           </div>
           <div class="channel-sub">{{ ch.memberCount }} 名成员</div>
         </div>
-        <span v-if="channelUnread(ch)" class="badge">{{ channelUnread(ch) > UNREAD_DISPLAY_MAX ? '99+' : channelUnread(ch) }}</span>
+        <div class="channel-badges">
+          <span v-if="(ch.unreadCount || 0) > 0" class="badge badge-broadcast">{{ formatUnread(ch.unreadCount || 0) }}</span>
+          <span v-if="(ch.discussionUnread || 0) > 0" class="badge badge-discussion">{{ formatUnread(ch.discussionUnread || 0) }}</span>
+        </div>
       </button>
       <div v-if="!channelStore.channels.length && !channelStore.loading" class="empty">
         还没有频道<br />去「发现频道」看看，或点右上角新建
@@ -55,39 +58,39 @@ const channelStore = useChannelStore()
 const reportsOpen = ref(false)
 const orderedChannels = computed(() => [...channelStore.channels].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)))
 
-function channelUnread(ch: ChannelSummary) {
-  return (ch.unreadCount || 0) + (ch.discussionUnread || 0)
+function formatUnread(count: number) {
+  return count > UNREAD_DISPLAY_MAX ? '99+' : String(count)
 }
 
 function avatarBg(ch: ChannelSummary) {
   return ch.type === 'PRIVATE'
     ? 'linear-gradient(135deg, #64748B, #475569)'
-    : 'linear-gradient(135deg, #4F46E5, #7C3AED)'
+    : 'linear-gradient(135deg, var(--primary), #7C3AED)'
 }
 </script>
 
 <style scoped>
 .channel-list { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .channel-list-header {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border, #E5E7EB);
+  height: 56px; padding: 0 16px;
+  border-bottom: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
 }
 .channel-list-header h2 { font-size: 15px; font-weight: 600; margin: 0; }
 .add-btn {
   width: 28px; height: 28px; border: none; background: transparent; border-radius: 6px;
   cursor: pointer; display: flex; align-items: center; justify-content: center;
-  color: var(--text-secondary, #6B7280); transition: all 0.15s;
+  color: var(--text-secondary); transition: all 0.15s;
 }
-.add-btn:hover { background: var(--surface-3, #F3F4F6); color: var(--primary, #4F46E5); }
+.add-btn:hover { background: var(--surface-3); color: var(--primary); }
 .add-btn svg { width: 18px; height: 18px; }
 .square-entry {
   margin: 10px 12px 4px; padding: 8px 12px; border: 1px dashed var(--border, #D1D5DB);
   background: transparent; border-radius: 10px; cursor: pointer;
   display: flex; align-items: center; gap: 8px; font-size: 13px; font-family: inherit;
-  color: var(--text-secondary, #6B7280); transition: all 0.15s; flex-shrink: 0;
+  color: var(--text-secondary); transition: all 0.15s; flex-shrink: 0;
 }
-.square-entry:hover { border-color: var(--primary, #4F46E5); color: var(--primary, #4F46E5); background: #EEF2FF; }
+.square-entry:hover { border-color: var(--primary); color: var(--primary); background: #EEF2FF; }
 .square-entry svg { width: 16px; height: 16px; }
 .channel-items { flex: 1; overflow-y: auto; padding: 4px 0 12px; }
 .channel-item {
@@ -95,21 +98,23 @@ function avatarBg(ch: ChannelSummary) {
   border: none; background: transparent; cursor: pointer; font-family: inherit; text-align: left;
   border-left: 3px solid transparent; transition: all 0.15s;
 }
-.channel-item:hover { background: var(--surface-2, #F9FAFB); }
-.channel-item.active { background: #EEF2FF; border-left-color: var(--primary, #4F46E5); }
+.channel-item:hover { background: var(--surface-2); }
+.channel-item.active { background: #EEF2FF; border-left-color: var(--primary); }
 .channel-avatar {
   width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   color: white; font-size: 15px; font-weight: 600;
 }
 .channel-info { flex: 1; min-width: 0; }
-.channel-name { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--text-primary, #111827); }
+.channel-name { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--text-primary); }
 .channel-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .channel-tag { flex-shrink: 0; }
-.channel-sub { font-size: 11px; color: var(--text-secondary, #6B7280); margin-top: 2px; }
+.channel-sub { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+.channel-badges { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .badge {
   background: var(--danger, #EF4444); color: white; font-size: 10px; font-weight: 600;
   padding: 1px 6px; border-radius: 10px; flex-shrink: 0;
 }
-.empty { text-align: center; color: var(--text-secondary, #6B7280); padding: 24px 16px; font-size: 13px; line-height: 1.8; }
+.badge-discussion { background: var(--primary); }
+.empty { text-align: center; color: var(--text-muted); padding: 32px 16px; font-size: 13px; line-height: 1.8; }
 </style>

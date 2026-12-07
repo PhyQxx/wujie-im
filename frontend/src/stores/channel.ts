@@ -7,12 +7,10 @@ import { sendBrowserNotification } from '@/utils/browserNotification'
 import { withUserPreferencesReady } from '@/utils/userPreferences'
 import type { ChannelMember, ChannelSummary, Message } from '@/types'
 
-export type ChannelTab = 'broadcast' | 'discussion'
-
 export const useChannelStore = defineStore('channel', () => {
   const channels = ref<ChannelSummary[]>([])
   const currentChannelId = ref<number | null>(null)
-  const activeTab = ref<ChannelTab>('broadcast')
+  const broadcastDrawerOpen = ref(false)
   const historyMessageId = ref<string>()
   const topicMessageId = ref<string>()
   const members = ref<ChannelMember[]>([])
@@ -188,10 +186,17 @@ export const useChannelStore = defineStore('channel', () => {
     await request.post(`/channel/joinRequest/${requestId}/handle`, null, { params: { action: action.toUpperCase() } })
   }
 
-  function setCurrent(channelId: number, tab?: ChannelTab) {
+  function setCurrent(channelId: number) {
     if (currentChannelId.value !== channelId) members.value = []
     currentChannelId.value = channelId
-    if (tab) activeTab.value = tab
+  }
+
+  function openBroadcastDrawer() {
+    broadcastDrawerOpen.value = true
+  }
+
+  function closeBroadcastDrawer() {
+    broadcastDrawerOpen.value = false
   }
 
   function appendTo(bucket: Record<number, Message[]>, channelId: number, msg: Message) {
@@ -226,7 +231,7 @@ export const useChannelStore = defineStore('channel', () => {
     const ch = channels.value.find(c => Number(c.conversationId) === Number(msg.conversationId))
     if (!ch) return
     const isMine = Number(msg.senderId) === Number(localStorage.getItem('userId'))
-    const isActive = ch.id === currentChannelId.value && activeTab.value === 'discussion' && !historyMessageId.value && !topicMessageId.value
+    const isActive = ch.id === currentChannelId.value && !historyMessageId.value && !topicMessageId.value
     const cacheMessage = ch.id === currentChannelId.value || isMine || discussionMessages.value[ch.id]
     const added = !cacheMessage || appendTo(discussionMessages.value, ch.id, msg as Message)
     if (added && !isMine && !isActive) ch.discussionUnread = (ch.discussionUnread || 0) + 1
@@ -342,12 +347,12 @@ export const useChannelStore = defineStore('channel', () => {
   }
 
   return {
-    channels, currentChannelId, activeTab, historyMessageId, topicMessageId, members, broadcastMessages, discussionMessages, loading,
+    channels, currentChannelId, broadcastDrawerOpen, historyMessageId, topicMessageId, members, broadcastMessages, discussionMessages, loading,
     currentChannel, totalBroadcastUnread, totalDiscussionUnread,
     initWsListener, fetchChannels, searchSquare, joinChannel, joinByInviteCode, fetchInviteInfo, createChannel, updatePreferences, pinBroadcast,
     fetchMembers, updateChannel, updateChannelAvatar, updateAnnouncement, leaveChannel, removeMember, setAdmin, transferOwnership,
     dissolveChannel, addRobot, fetchJoinRequests, handleJoinRequest,
-    setCurrent, onBroadcastMessage, onDiscussionMessage, onEdited, onReactionUpdate, onRecalled, onChannelUpdate,
+    setCurrent, openBroadcastDrawer, closeBroadcastDrawer, onBroadcastMessage, onDiscussionMessage, onEdited, onReactionUpdate, onRecalled, onChannelUpdate,
     onMemberUpdate, onModerationUpdate, refreshAfterGovernanceError, clearUnread, clearDiscussionUnread, clearMessages, toggleReaction, editBroadcastMessage,
     refreshMemberCount
   }

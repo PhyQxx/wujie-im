@@ -45,27 +45,22 @@
       <el-button link type="primary" @click="locate(String(channel.pinnedMessageId))">查看置顶广播</el-button>
       <el-button v-if="canManage" link @click="removePin">取消置顶广播</el-button>
     </div>
-    <div class="channel-tabs" role="tablist">
-      <button class="channel-tab" :class="{ active: channelStore.activeTab === 'broadcast' }" role="tab"
-        :aria-selected="channelStore.activeTab === 'broadcast'" @click="switchTab('broadcast')">广播</button>
-      <button class="channel-tab" :class="{ active: channelStore.activeTab === 'discussion' }" role="tab"
-        :aria-selected="channelStore.activeTab === 'discussion'" @click="switchTab('discussion')">
-        讨论
-        <span v-if="channel.discussionUnread" class="tab-badge">{{ channel.discussionUnread > UNREAD_DISPLAY_MAX ? '99+' : channel.discussionUnread }}</span>
-      </button>
-    </div>
     <ChannelSearch v-model="searchOpen" :channel-id="channel.id" @locate="locate" />
     <ChannelReportDialog v-model="reportOpen" :channel-id="channel.id" :message-id="reportMessageId" />
     <ChannelBroadcastPlans v-if="canManage" v-model="plansOpen" :channel-id="channel.id" :owner="channel.role === 'OWNER'"
       :paused="channel.status === 'SUSPENDED'" @locate="locate" />
     <ChannelInsights v-model="insightsOpen" :mode="insightsMode" :channel-id="channel.id" @locate="locate" />
-    <ChannelHistory v-if="channelStore.historyMessageId" :key="channelStore.historyMessageId"
-      :channel="channel" :message-id="channelStore.historyMessageId" @latest="switchTab(channelStore.activeTab)"
-      @report="beginReport" @topic="openTopic" @source="locate" />
-    <BroadcastStream v-show="!channelStore.historyMessageId && !channelStore.topicMessageId && channelStore.activeTab === 'broadcast'"
-      @report="beginReport" @topic="openTopic" />
-    <DiscussionStream v-show="!channelStore.historyMessageId && channelStore.activeTab === 'discussion'" @report="beginReport"
-      @source="locate" @all="switchTab('discussion')" />
+    <div class="channel-body">
+      <div class="ticker-slot"><BroadcastTicker /></div>
+      <ChannelHistory v-if="channelStore.historyMessageId" :key="channelStore.historyMessageId"
+        :channel="channel" :message-id="channelStore.historyMessageId" @latest="backToLatest"
+        @report="beginReport" @topic="openTopic" @source="locate" />
+      <DiscussionStream v-show="!channelStore.historyMessageId" @report="beginReport"
+        @source="locate" @all="backToLatest" />
+    </div>
+    <el-drawer v-model="broadcastDrawer" title="频道广播" size="420px" class="broadcast-drawer">
+      <BroadcastStream @report="beginReport" @topic="openTopic" />
+    </el-drawer>
   </div>
 </template>
 
@@ -74,10 +69,11 @@ import AvatarImage from '@/components/AvatarImage.vue'
 import { computed, ref, watch, watchEffect } from 'vue'
 import { MoreFilled, Search } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
-import { UNREAD_DISPLAY_MAX } from '@/utils/tabTitle'
-import { useChannelStore, type ChannelTab } from '@/stores/channel'
+import request from '@/utils/request'
+import { useChannelStore } from '@/stores/channel'
 import type { Message } from '@/types'
 import BroadcastStream from './BroadcastStream.vue'
+import BroadcastTicker from './BroadcastTicker.vue'
 import DiscussionStream from './DiscussionStream.vue'
 import ChannelSearch from './ChannelSearch.vue'
 import ChannelHistory from './ChannelHistory.vue'
@@ -106,14 +102,19 @@ const initial = computed(() => channel.value?.name?.[0] || '频')
 const avatarBg = computed(() =>
   channel.value?.type === 'PRIVATE'
     ? 'linear-gradient(135deg, #64748B, #475569)'
-    : 'linear-gradient(135deg, #4F46E5, #7C3AED)')
+    : 'linear-gradient(135deg, var(--primary), #7C3AED)')
+const broadcastDrawer = computed({
+  get: () => channelStore.broadcastDrawerOpen,
+  set: (open: boolean) => open ? channelStore.openBroadcastDrawer() : channelStore.closeBroadcastDrawer()
+})
 
-async function switchTab(tab: ChannelTab) {
-  channelStore.activeTab = tab
-  if ((channelStore.historyMessageId || channelStore.topicMessageId) && channel.value) {
-    await router.replace({ name: 'Channels', query: { channel: String(channel.value.id) } })
+async function backToLatest() {
+  const current = channel.value
+  if (!current) return
+  if (channelStore.historyMessageId || channelStore.topicMessageId) {
+    await router.replace({ name: 'Channels', query: { channel: String(current.id) } })
   }
-  if (tab === 'discussion' && channel.value) channelStore.clearDiscussionUnread(channel.value.id)
+  channelStore.clearDiscussionUnread(current.id)
 }
 
 function locate(messageId: string | number) {
@@ -127,13 +128,42 @@ function openTopic(messageId: number) {
   void router.push({ name: 'Channels', query: { channel: String(channel.value.id), topic: String(messageId) } })
 }
 
-watch(() => channelStore.topicMessageId, id => {
-  if (id) channelStore.activeTab = 'discussion'
-}, { immediate: true })
-
 function beginReport(messageId?: number) {
   reportMessageId.value = messageId
   reportOpen.value = true
+}
+
+// 进入频道即广播已读：悬浮条已开始轮播全部内容；历史广播仅拉最近 30 条供悬浮条与抽屉共用
+const BROADCAST_ENTRY_PAGE_SIZE = 30
+let pendingBroadcastRead = 0
+async function loadBroadcastHistory(channelId: number) {
+  const ch = channelStore.channels.find(c => c.id === channelId)
+  if (!ch?.conversationId) return
+  try {
+    const res = await request.get(`/conversation/${ch.conversationId}/messages`, {
+      params: { limit: BROADCAST_ENTRY_PAGE_SIZE, stream: 'BROADCAST' }
+    })
+    if (channelStore.currentChannelId !== channelId) return
+    const bucket = channelStore.broadcastMessages[channelId] || (channelStore.broadcastMessages[channelId] = [])
+    for (const m of (res.data || []) as Message[]) {
+      if (!bucket.some(row => Number(row.id) === Number(m.id))) bucket.push(m)
+    }
+    bucket.sort((a, b) => Number(a.id) - Number(b.id))
+    await markBroadcastReadOnEntry(channelId)
+  } catch { /* 请求层提示 */ }
+}
+
+async function markBroadcastReadOnEntry(channelId: number) {
+  const ch = channelStore.channels.find(c => c.id === channelId)
+  const bucket = channelStore.broadcastMessages[channelId] || []
+  const messageId = Number(bucket[bucket.length - 1]?.id) || 0
+  if (!ch?.conversationId || !messageId || pendingBroadcastRead === messageId) return
+  pendingBroadcastRead = messageId
+  try {
+    await request.put('/message/read', { conversationId: ch.conversationId, messageId, stream: 'BROADCAST' })
+    if (channelStore.currentChannelId === channelId) channelStore.clearUnread(channelId)
+  } catch { /* 保留未读状态，下次进入重新同步 */ }
+  finally { if (pendingBroadcastRead === messageId) pendingBroadcastRead = 0 }
 }
 
 async function changePreference(field: 'pinned' | 'muted' | 'report' | 'plans' | 'metrics' | 'summary') {
@@ -160,8 +190,17 @@ async function removePin() {
 }
 
 watch(() => channelStore.currentChannelId, id => {
-  if (id) void channelStore.fetchMembers(id).catch(() => {})
+  if (!id) return
+  void channelStore.fetchMembers(id).catch(() => {})
+  void loadBroadcastHistory(id)
+  channelStore.clearDiscussionUnread(id)
 }, { immediate: true })
+
+watch([() => channelStore.historyMessageId, () => channelStore.topicMessageId], ([history, topic]) => {
+  if (!history && !topic && channelStore.currentChannelId) {
+    void markBroadcastReadOnEntry(channelStore.currentChannelId)
+  }
+})
 
 // 历史接口不返回发送者昵称，用成员表就地补齐（保持对象引用，WS 原位更新不受影响）
 watchEffect(() => {
@@ -181,9 +220,9 @@ function fillSenderName(m: Message) {
 
 <style scoped>
 .channel-paused { margin: 10px 16px 0; padding: 8px 12px; border-radius: 8px; color: var(--el-color-warning-dark-2); background: var(--el-color-warning-light-9); }
-.channel-view { display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--surface-1, #fff); }
+.channel-view { display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--surface-1); }
 .channel-header {
-  height: 56px; padding: 0 16px; border-bottom: 1px solid var(--border, #E5E7EB);
+  height: 56px; padding: 0 16px; border-bottom: 1px solid var(--border);
   display: flex; align-items: center; gap: 12px; flex-shrink: 0;
 }
 .channel-header-avatar {
@@ -193,14 +232,14 @@ function fillSenderName(m: Message) {
 }
 .channel-header-info { flex: 1; min-width: 0; }
 .channel-header-name { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
-.channel-header-sub { font-size: 11px; color: var(--text-secondary, #6B7280); margin-top: 1px; }
+.channel-header-sub { font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
 .channel-header-actions { display: flex; gap: 4px; }
 .header-btn {
   width: 34px; height: 34px; border: none; background: transparent; border-radius: 8px;
   cursor: pointer; display: flex; align-items: center; justify-content: center;
-  color: var(--text-secondary, #6B7280); transition: all 0.15s;
+  color: var(--text-secondary); transition: all 0.15s;
 }
-.header-btn:hover { background: var(--surface-3, #F3F4F6); color: var(--text-primary, #111827); }
+.header-btn:hover { background: var(--surface-3); color: var(--text-primary); }
 .header-btn svg { width: 18px; height: 18px; }
 .announcement-bar {
   display: flex; align-items: center; gap: 8px; margin: 10px 16px 0; padding: 8px 12px;
@@ -214,16 +253,10 @@ function fillSenderName(m: Message) {
   flex: 1; font-size: 12px; color: #92400E; line-height: 1.5;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.channel-tabs { display: flex; gap: 4px; padding: 10px 16px 8px; flex-shrink: 0; }
-.channel-tab {
-  padding: 6px 18px; border: none; background: var(--surface-3, #F3F4F6); border-radius: 16px;
-  font-size: 13px; font-weight: 500; font-family: inherit; cursor: pointer;
-  color: var(--text-secondary, #6B7280); transition: all 0.15s;
-  display: flex; align-items: center; gap: 5px;
+.channel-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.ticker-slot {
+  position: absolute; top: 12px; left: 0; right: 0; display: flex; justify-content: center;
+  z-index: 5; pointer-events: none;
 }
-.channel-tab.active { background: var(--primary, #4F46E5); color: white; }
-.tab-badge {
-  background: var(--danger, #EF4444); color: white; font-size: 10px; font-weight: 600;
-  padding: 0 6px; border-radius: 10px; line-height: 16px;
-}
+.ticker-slot :deep(.broadcast-ticker) { pointer-events: auto; }
 </style>

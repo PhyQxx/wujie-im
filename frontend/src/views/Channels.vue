@@ -18,13 +18,13 @@
         <el-button @click="router.replace({ name: 'Channels' })">返回频道列表</el-button>
       </div>
       <div v-else class="channel-empty">
-        <div class="channel-empty-icon">📢</div>
+        <AppIcon name="megaphone" :size="56" />
         <p>选择一个频道，或创建自己的频道</p>
         <el-button type="primary" @click="showCreate = true">新建频道</el-button>
       </div>
     </div>
 
-    <el-dialog v-model="showCreate" title="新建频道" width="440px">
+    <el-dialog v-model="showCreate" title="新建频道" width="min(440px, 92vw)">
       <el-form label-width="80px">
         <el-form-item label="频道名称">
           <el-input v-model="createForm.name" maxlength="30" placeholder="频道名称" />
@@ -55,7 +55,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showMembers" title="频道成员" width="440px">
+    <el-dialog v-model="showMembers" title="频道成员" width="min(440px, 92vw)">
       <ChannelMemberList v-if="channelStore.currentChannel" />
     </el-dialog>
     <el-dialog v-model="showSettings" title="频道设置" class="channel-settings-dialog"
@@ -73,6 +73,7 @@ import { useChannelStore } from '@/stores/channel'
 import { channelCategories } from '@/utils/channelCategories'
 import { useUserStore } from '@/stores/user'
 import ChannelList from '@/components/ChannelList.vue'
+import AppIcon from '@/components/AppIcon.vue'
 import ChannelView from '@/components/ChannelView.vue'
 import ChannelMemberList from '@/components/ChannelMemberList.vue'
 import ChannelSettings from '@/components/ChannelSettings.vue'
@@ -112,7 +113,7 @@ watch([requestedChannel, () => route.query.channel], ([id, routeChannel]) => {
     }
     return
   }
-  channelStore.setCurrent(id, channelStore.topicMessageId ? 'discussion' : 'broadcast')
+  channelStore.setCurrent(id)
   showChannelOnMobile.value = true
 }, { immediate: true })
 
@@ -124,10 +125,7 @@ watch(() => channelStore.currentChannelId, id => {
 })
 
 function selectChannel(ch: ChannelSummary) {
-  if (channelStore.currentChannelId === ch.id) {
-    channelStore.activeTab = 'broadcast'
-    showChannelOnMobile.value = true
-  }
+  if (channelStore.currentChannelId === ch.id) showChannelOnMobile.value = true
   void router.replace({ name: 'Channels', query: { channel: String(ch.id) } })
 }
 
@@ -158,27 +156,26 @@ async function createChannel() {
 </script>
 
 <style scoped>
-.channel-page { display: flex; flex: 1; overflow: hidden; background: var(--surface-1, #fff); }
+.channel-page { display: flex; flex: 1; overflow: hidden; background: var(--surface-1); }
 .channel-sidebar {
-  width: 280px; border-right: 1px solid var(--border, #E5E7EB);
-  background: var(--surface-1, #fff); flex-shrink: 0; overflow: hidden;
+  width: 280px; border-right: 1px solid var(--border);
+  background: var(--surface-1); flex-shrink: 0; overflow: hidden;
 }
-.channel-main { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; background: var(--surface-1, #fff); }
+.channel-main { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; background: var(--surface-1); }
 .channel-content { flex: 1; min-height: 0; }
 .channel-account-setup {
   display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 16px; font-size: 13px;
-  background: var(--surface-2, #F9FAFB); border-bottom: 1px solid var(--border, #E5E7EB);
-  color: var(--text-secondary, #6B7280);
+  background: var(--surface-2); border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
 }
-.channel-account-setup a { color: var(--primary, #4F46E5); }
+.channel-account-setup a { color: var(--primary); }
 .channel-back { display: none; }
 .channel-empty {
   height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  color: var(--text-secondary, #6B7280); gap: 8px;
+  color: var(--text-secondary); gap: 8px;
 }
-.channel-empty-icon { font-size: 56px; }
 .channel-empty p { font-size: 13px; margin: 0 0 8px; }
-.audit-hint { margin-left: 10px; font-size: 12px; color: var(--text-secondary, #6B7280); }
+.audit-hint { margin-left: 10px; font-size: 12px; color: var(--text-secondary); }
 :global(.channel-settings-dialog.el-dialog) {
   display: flex;
   flex-direction: column;
@@ -198,7 +195,7 @@ async function createChannel() {
   .show-channel .channel-main { display: flex; }
   .channel-back {
     display: block; text-align: left; padding: 10px 16px; border: 0;
-    background: var(--surface-2, #F9FAFB); color: var(--primary, #4F46E5); cursor: pointer;
+    background: var(--surface-2); color: var(--primary); cursor: pointer;
   }
 }
 </style>
