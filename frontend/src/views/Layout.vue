@@ -69,12 +69,18 @@
         </div>
       </nav>
 
-      <!-- 成长入口 + 用户头像 -->
+      <!-- 成长入口 + 用户信息 -->
       <div class="sidebar-footer">
-        <CreditsEntry />
-        <div class="user-avatar" @click="$router.push('/settings')">
-          <AvatarImage :src="userStore.currentUser?.avatar">{{ (userStore.currentUser?.nickname || userStore.currentUser?.username)?.[0] || '用' }}</AvatarImage>
-        </div>
+        <CreditsEntry @overview="creditsOverview = $event" />
+        <button type="button" class="sidebar-user" title="个人资料" aria-label="个人资料" @click="$router.push('/settings')">
+          <span class="sidebar-user-meta">
+            <span class="sidebar-user-name">{{ displayName }}</span>
+            <span v-if="creditBalance" class="sidebar-user-credit">{{ creditBalance }} 次</span>
+          </span>
+          <span class="user-avatar">
+            <AvatarImage :src="userStore.currentUser?.avatar">{{ displayName[0] || '用' }}</AvatarImage>
+          </span>
+        </button>
       </div>
     </div>
 
@@ -128,6 +134,7 @@ import { useChannelStore } from '@/stores/channel'
 import wsClient from '@/utils/websocket'
 import { BASE_TITLE, UNREAD_DISPLAY_MAX, formatUnreadTitle } from '@/utils/tabTitle'
 import { onUnreadChanged } from '@/utils/crossTabUnread'
+import type { CreditOverview } from '@/api/growth'
 
 const route = useRoute()
 const adminSection = computed(() => getAdminSection(route.meta.adminTab))
@@ -264,6 +271,12 @@ const isAdmin = computed(() => {
   return localStorage.getItem('isAdmin') === 'true'
 })
 
+// 侧边栏用户区：名称 + AI 额度余额（成长体系关闭时只显示名称）
+const creditsOverview = ref<CreditOverview>()
+const displayName = computed(() =>
+  userStore.currentUser?.nickname || userStore.currentUser?.username || '未登录')
+const creditBalance = computed(() => creditsOverview.value?.balance ?? '')
+
 const visibleAdminSections = computed(() => {
   if (isAdmin.value) return adminSections
   const contentSection = getAdminSection('stickers')
@@ -362,7 +375,51 @@ function isActive(path: string) {
   border-top: 1px solid var(--border);
 }
 
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px;
+  margin: 6px -6px 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.sidebar-user:hover {
+  background: var(--bg-tertiary);
+}
+.sidebar-user:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.sidebar-user-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.sidebar-user-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sidebar-user-credit {
+  font-size: 11px;
+  color: var(--primary);
+}
+
 .user-avatar {
+  flex-shrink: 0;
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -376,7 +433,7 @@ function isActive(path: string) {
   cursor: pointer;
   transition: opacity 0.15s;
 }
-.user-avatar:hover {
+.sidebar-user:hover .user-avatar {
   opacity: 0.85;
 }
 
@@ -411,5 +468,7 @@ function isActive(path: string) {
   .nav-item { justify-content: center; padding: 10px 6px; position: relative; }
   .nav-item .nav-badge { position: absolute; top: 1px; right: 1px; }
   .nav-badge :deep(.el-badge__content) { display: inline-flex; }
+  .sidebar-user { justify-content: center; padding: 6px 0; margin: 0; }
+  .sidebar-user-meta { display: none; }
 }
 </style>

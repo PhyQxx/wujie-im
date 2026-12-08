@@ -28,10 +28,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { CREDITS_CHANGED_EVENT, growthApi, type CreditOverview } from '@/api/growth'
 
+const emit = defineEmits<{ overview: [CreditOverview | undefined] }>()
 const overview = ref<CreditOverview>()
 const creditsTarget = { name: 'Settings', query: { section: 'ai-credits' } }
 const claimableCount = computed(() => overview.value?.tasks.filter(task => task.state === 'CLAIMABLE').length ?? 0)
@@ -75,6 +76,9 @@ async function bootstrap() {
 
 const onFocus = () => { void refresh() }
 const onCreditsChanged = () => { void refresh() }
+
+// 侧边栏用户区要显示积分数，概览变化时同步抛给 Layout
+watch(overview, snapshot => emit('overview', snapshot), { immediate: true })
 
 onMounted(() => {
   void bootstrap()
