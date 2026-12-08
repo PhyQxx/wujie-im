@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS ai_request_log (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    create_time DATETIME(6) NOT NULL,
+    user_id BIGINT NOT NULL,
+    kind VARCHAR(32) NOT NULL,
+    input_scope VARCHAR(255) NULL,
+    source_message_id BIGINT NULL,
+    ai_config_id BIGINT NULL,
+    provider VARCHAR(32) NULL,
+    model VARCHAR(128) NULL,
+    status VARCHAR(16) NOT NULL,
+    error_msg VARCHAR(255) NULL,
+    duration_ms BIGINT NOT NULL DEFAULT 0,
+    total_tokens BIGINT NOT NULL DEFAULT 0,
+    history_size INT NOT NULL DEFAULT 0,
+    system_prompt TEXT NULL,
+    request_input TEXT NULL,
+    reply TEXT NULL,
+    KEY ix_ai_request_log_time (create_time),
+    KEY ix_ai_request_log_user (user_id),
+    KEY ix_ai_request_log_kind (kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

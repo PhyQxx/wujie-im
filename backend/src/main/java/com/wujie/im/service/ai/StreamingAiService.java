@@ -58,12 +58,14 @@ public class StreamingAiService {
         } else if ("CUSTOM".equals(config.getProvider()) && !url.contains("/chat/completions")) {
             url += (url.endsWith("/") ? "" : "/") + "chat/completions";
         }
-        var call = (billing == null ? new AiCallBilling(null, usage) : billing).start(userId, context, input);
+        var call = (billing == null ? new AiCallBilling(null, usage, null) : billing)
+                .start(userId, context, input, AiCallBilling.RequestSpec.of(config, history));
         var replay = call.replay();
         if (replay != null) return replay;
         long tokens = 0;
         State state = State.FAILED;
         String reply = null;
+        String error = null;
         boolean finished = false;
         boolean interrupted = false;
         StringBuilder answer = new StringBuilder();
@@ -131,6 +133,7 @@ public class StreamingAiService {
                     throw new BusinessException(502, "模型未返回完整内容");
                 }
                 state = interrupted ? State.FAILED : State.COMPLETED;
+                if (interrupted) error = "模型提前结束";
                 reply = answer + (interrupted ? "\n（模型提前结束）" : "");
             }
             return call.response(reply, state == State.COMPLETED);
@@ -140,6 +143,7 @@ public class StreamingAiService {
                 reply = answer + "\n（已停止生成）";
                 return call.response(reply, false);
             }
+            error = AiRequestLogService.summarize(e);
             if (e instanceof BusinessException business) throw business;
             if (e instanceof java.net.SocketTimeoutException) state = State.TIMED_OUT;
             throw new BusinessException(502, "模型连接失败或超时");
@@ -147,7 +151,7 @@ public class StreamingAiService {
             active.remove(id);
             stopped.remove(id);
             if (connection != null) connection.disconnect();
-            call.finish(state, reply, tokens);
+            call.finish(state, reply, tokens, error);
         }
     }
 }

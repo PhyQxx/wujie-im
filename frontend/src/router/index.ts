@@ -45,6 +45,7 @@ const router = createRouter({
         { path: '/admin/robots', name: 'AdminRobots', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'robots', requiresAdmin: true } },
         { path: '/admin/ai', name: 'AdminAI', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'ai', requiresAdmin: true } },
         { path: '/admin/ai-usage', name: 'AdminAiUsage', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'ai-usage', requiresAdmin: true } },
+        { path: '/admin/ai-logs', name: 'AdminAiLogs', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'ai-logs', requiresAdmin: true } },
         { path: '/admin/system', name: 'AdminSystem', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'system', requiresAdmin: true } },
         { path: '/admin/audit', name: 'AdminAudit', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'audit', requiresAdmin: true } },
         { path: '/admin/announcements', name: 'AdminAnnouncements', component: () => import('@/views/AdminDashboard.vue'), meta: { adminTab: 'announcements', requiresAdmin: true } },

@@ -15,6 +15,37 @@ export type SmtpSettingsView = SmtpSettings & {
   source: 'ADMIN' | 'UNCONFIGURED'
 }
 
+export type AiRequestLogRow = {
+  id: number
+  createTime: string
+  userId: number
+  kind: string
+  inputScope?: string | null
+  sourceMessageId?: number | null
+  configId?: number | null
+  provider?: string | null
+  model?: string | null
+  status: string
+  error?: string | null
+  durationMs: number
+  totalTokens: number
+  historySize: number
+  systemPrompt?: string | null
+  requestInput?: string | null
+  reply?: string | null
+}
+
+export type AiRequestLogQuery = {
+  page?: number
+  size?: number
+  kind?: string
+  provider?: string
+  status?: string
+  userId?: string | number
+  from?: string
+  to?: string
+}
+
 export const adminApi = {
   // 统计数据
   stats: () => request.get('/admin/stats'),
@@ -66,6 +97,10 @@ export const adminApi = {
   testAiConfig: (config: any) => request.post('/admin/ai-config/test', config, { timeout: 90000, headers: { 'Idempotency-Key': actionId() } }),
   saveAiConfig: (config: any) => request.post('/admin/ai-config', config),
   deleteAiConfig: (id: number) => request.delete(`/admin/ai-config/${id}`),
+
+  // AI 请求日志
+  aiRequestLogs: (params: AiRequestLogQuery) =>
+    request.get<{ items: AiRequestLogRow[]; total: number; page: number; size: number }>('/admin/ai/request-logs', { params }),
 
   // 系统配置
   systemConfigs: () => request.get('/admin/system-configs'),

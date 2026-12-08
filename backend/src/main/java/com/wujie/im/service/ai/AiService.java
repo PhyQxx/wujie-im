@@ -24,22 +24,26 @@ public class AiService {
 
     public AiCallBilling.Response chatForUser(long userId, AiConfig config, List<String> history, String input,
                                               AiCallBilling.Context context) {
-        var call = billing.start(userId, context, input);
+        var call = billing.start(userId, context, input, AiCallBilling.RequestSpec.of(config, history));
         var replay = call.replay();
         if (replay != null) return replay;
         long[] tokens = {0};
         State state = State.FAILED;
         String reply = null;
+        String error = null;
         try {
             reply = chat(config, history, input, value -> tokens[0] = value, call::dispatch);
             if (reply == null || reply.isBlank()) throw new BusinessException(502, "模型未返回内容");
             state = State.COMPLETED;
             return call.response(reply, true);
-        } catch (BusinessException e) {
-            if ("AI_PROVIDER_TIMEOUT".equals(e.getReason())) state = State.TIMED_OUT;
+        } catch (RuntimeException e) {
+            if (e instanceof BusinessException business && "AI_PROVIDER_TIMEOUT".equals(business.getReason())) {
+                state = State.TIMED_OUT;
+            }
+            error = AiRequestLogService.summarize(e);
             throw e;
         } finally {
-            call.finish(state, reply, tokens[0]);
+            call.finish(state, reply, tokens[0], error);
         }
     }
 

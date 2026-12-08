@@ -34,6 +34,7 @@ export const adminSections = [
     tabs: [
       { name: 'robots', label: '机器人管理' },
       { name: 'ai', label: 'AI 配置' },
+      { name: 'ai-logs', label: 'AI 请求日志' },
       { name: 'ai-usage', label: 'AI 用量与额度' }
     ]
   },

@@ -47,6 +47,8 @@ public class AdminController {
     @Autowired
     private com.wujie.im.service.ai.AiService aiService;
     @Autowired
+    private com.wujie.im.service.ai.AiRequestLogService aiRequestLogService;
+    @Autowired
     private SystemConfigMapper systemConfigMapper;
     @Autowired
     private ConversationMapper conversationMapper;
@@ -416,6 +418,20 @@ public class AdminController {
     public Result<Void> deleteAiConfig(@PathVariable Long id) {
         aiConfigMapper.deleteById(id);
         return Result.success();
+    }
+
+    // ==================== AI 请求日志 ====================
+    @GetMapping("/ai/request-logs")
+    public Result<com.wujie.im.service.ai.AiRequestLogService.Page> aiRequestLogs(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String kind,
+            @RequestParam(required = false) String provider,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to) {
+        return Result.success(aiRequestLogService.list(page, size, kind, provider, status, userId, from, to));
     }
 
     // ==================== 系统配置管理 ====================
