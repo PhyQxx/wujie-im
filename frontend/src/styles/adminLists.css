@@ -37,6 +37,12 @@
   justify-content: flex-end;
 }
 
+.admin-page .admin-list-toolbar-stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
 .admin-page .admin-list-toolbar h3 {
   font-size: 15px;
   font-weight: 600;

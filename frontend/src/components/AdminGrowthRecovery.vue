@@ -5,7 +5,7 @@
       <el-button :loading="loading" @click="load">刷新</el-button>
     </div>
     <h4>结果待核对的 AI 请求</h4>
-    <el-table :data="unknown" empty-text="暂无待核对请求">
+    <el-table class="admin-list-table" :data="unknown" empty-text="暂无待核对请求">
       <el-table-column prop="id" label="请求 ID" />
       <el-table-column prop="userId" label="用户 ID" />
       <el-table-column prop="kind" label="调用场景" />
@@ -16,7 +16,7 @@
       </template></el-table-column>
     </el-table>
     <h4>待重试事件</h4>
-    <el-table :data="failed" empty-text="暂无失败事件">
+    <el-table class="admin-list-table" :data="failed" empty-text="暂无失败事件">
       <el-table-column prop="id" label="事件 ID" />
       <el-table-column prop="eventType" label="类型" min-width="190" />
       <el-table-column prop="attempts" label="尝试次数" min-width="90" />

@@ -1,9 +1,9 @@
 <template>
   <section class="admin-list" aria-label="AI 请求日志">
-    <div class="admin-list-toolbar">
+    <div class="admin-list-toolbar admin-list-toolbar-stack">
       <h3>AI 请求日志</h3>
+      <p class="admin-list-description">记录每次 AI 调用的模型、耗时、Token 与三段文本（系统提示词、用户输入、回复，各截断 4000 字），保留 30 天。</p>
     </div>
-    <p class="admin-list-description log-intro">记录每次 AI 调用的模型、耗时、Token 与三段文本（系统提示词、用户输入、回复，各截断 4000 字），保留 30 天。</p>
 
     <form class="log-filters" @submit.prevent="search">
       <el-select v-model="filters.kind" aria-label="调用类型" placeholder="调用类型" clearable>
@@ -199,14 +199,16 @@ onMounted(() => load(1))
 
 <style scoped>
 .log-filters {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(110px, 1fr)) minmax(100px, 0.9fr) minmax(210px, 1.8fr) auto auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-bottom: 12px;
 }
-.log-filters .el-button { margin: 0; }
-.log-range { width: 100%; }
-.log-intro { margin: -8px 0 12px; }
+.log-filters > .el-select,
+.log-filters > .el-input { flex: 1 1 120px; min-width: 110px; }
+.log-filters :deep(.log-range) { flex: 1.6 1 220px; min-width: 200px; }
+.log-filters .el-button { flex: 0 0 auto; margin: 0; }
 .log-error { padding: 12px 0; }
 .log-detail-error { margin: 12px 0 0; color: #B91C1C; font-size: 13px; overflow-wrap: anywhere; }
 .log-detail-block { margin-top: 16px; }
@@ -226,7 +228,5 @@ onMounted(() => load(1))
   overflow-wrap: anywhere;
 }
 .el-pagination { justify-content: flex-end; margin-top: 12px; }
-@media (max-width: 1000px) {
-  .log-filters { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
-}
+
 </style>

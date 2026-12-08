@@ -20,7 +20,7 @@
       </template>
     </div>
     <h4>配置历史</h4>
-    <el-table :data="history" empty-text="暂无历史">
+    <el-table class="admin-list-table" :data="history" empty-text="暂无历史">
       <el-table-column label="配置范围" min-width="110"><template #default="{ row }">{{ groups.find(g => g.key === row.scope)?.label }}</template></el-table-column>
       <el-table-column label="版本" prop="policy.versionId" width="82" />
       <el-table-column label="生效时间" min-width="150"><template #default="{ row }">{{ growthTime(row.policy.effectiveAt) }}</template></el-table-column>

@@ -1,5 +1,5 @@
 <template>
-  <el-table :data="items" empty-text="暂无额度明细">
+  <el-table class="admin-list-table" :data="items" empty-text="暂无额度明细">
     <el-table-column prop="createdAt" label="时间（北京时间）" min-width="155">
       <template #default="{ row }">{{ growthTime(row.createdAt) }}</template>
     </el-table-column>

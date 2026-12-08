@@ -4,64 +4,76 @@
     <AdminRewardPolicies v-if="growth" />
     <AdminGrowthRecovery v-if="growth" />
     <section v-else-if="growth === false" class="admin-list" aria-labelledby="quota-heading">
-      <div class="admin-list-toolbar">
+      <div class="admin-list-toolbar admin-list-toolbar-stack">
         <h3 id="quota-heading">额度设置</h3>
         <p class="admin-list-description">未单独设置的用户使用系统默认额度。</p>
       </div>
-      <el-form class="quota-form" label-position="top" :disabled="saving || loading" @submit.prevent>
-        <el-form-item label="用户" class="quota-user">
-          <el-select-v2
-            v-model="userId"
-            :options="quotaUserOptions"
-            :filter-method="(query: string) => quotaUserQuery = query"
-            :loading="usersLoading"
-            :no-data-text="quotaUserQuery ? '未找到匹配的用户' : '暂无用户'"
-            loading-text="正在加载用户"
-            placeholder="搜索用户名、昵称、手机号或 ID"
-            filterable
-            clearable
-          />
-        </el-form-item>
-        <el-form-item label="每日次数" class="quota-limit">
-          <el-input-number v-model="limit" :disabled="quotaLoading" :min="0" :max="100000" :precision="0" controls-position="right" :placeholder="quotaLoading ? '加载中' : '输入次数'" />
-        </el-form-item>
+      <form class="usage-filters" @submit.prevent>
+        <el-select-v2
+          v-model="userId"
+          class="filter-user"
+          :options="quotaUserOptions"
+          :filter-method="(query: string) => quotaUserQuery = query"
+          :loading="usersLoading"
+          :no-data-text="quotaUserQuery ? '未找到匹配的用户' : '暂无用户'"
+          loading-text="正在加载用户"
+          placeholder="搜索用户名、昵称、手机号或 ID"
+          filterable
+          clearable
+          :disabled="saving || loading"
+        />
+        <el-input-number
+          v-model="limit"
+          class="filter-limit"
+          :disabled="quotaLoading"
+          :min="0"
+          :max="100000"
+          :precision="0"
+          controls-position="right"
+          :placeholder="quotaLoading ? '加载中' : '每日次数'"
+        />
         <el-button type="primary" :disabled="!canSave" :loading="saving" @click="save">保存额度</el-button>
-      </el-form>
+      </form>
     </section>
 
     <section class="admin-list" aria-labelledby="usage-heading">
-      <div class="admin-list-toolbar">
+      <div class="admin-list-toolbar admin-list-toolbar-stack">
         <h3 id="usage-heading">AI 调用统计</h3>
         <p class="admin-list-description">可查询最近 90 天的用量记录，按北京时间汇总。Token 按模型服务商返回的数据统计。</p>
       </div>
-      <el-form class="usage-filters" label-position="top" :disabled="loading || saving" @submit.prevent="applyFilters">
-        <el-form-item label="统计用户" class="quota-user">
-          <el-select-v2
-            v-model="reportUserId"
-            :options="reportUserOptions"
-            :filter-method="(query: string) => reportUserQuery = query"
-            :loading="usersLoading"
-            :no-data-text="reportUserQuery ? '未找到匹配的用户' : '暂无用户'"
-            loading-text="正在加载用户"
-            placeholder="全部用户，可输入搜索"
-            filterable
-            clearable
-          />
-        </el-form-item>
-        <el-form-item label="开始日期" class="usage-date">
-          <el-date-picker v-model="from" aria-label="开始日期" type="date" format="YYYY-MM-DD" value-format="YYYY-MM-DD" :clearable="false" :disabled-date="isOutsideReportRange" />
-        </el-form-item>
-        <el-form-item label="结束日期" class="usage-date">
-          <el-date-picker v-model="to" aria-label="结束日期" type="date" format="YYYY-MM-DD" value-format="YYYY-MM-DD" :clearable="false" :disabled-date="isOutsideReportRange" />
-        </el-form-item>
-        <el-form-item label="统计维度">
-          <el-radio-group v-model="groupBy">
-            <el-radio-button value="user">按用户</el-radio-button>
-            <el-radio-button value="day">按日</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
+      <form class="usage-filters" @submit.prevent="applyFilters">
+        <el-select-v2
+          v-model="reportUserId"
+          class="filter-user"
+          :options="reportUserOptions"
+          :filter-method="(query: string) => reportUserQuery = query"
+          :loading="usersLoading"
+          :no-data-text="reportUserQuery ? '未找到匹配的用户' : '暂无用户'"
+          loading-text="正在加载用户"
+          placeholder="全部用户，可输入搜索"
+          filterable
+          clearable
+          :disabled="loading || saving"
+        />
+        <el-date-picker
+          v-model="range"
+          class="filter-range"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          format="YYYY-MM-DD"
+          :clearable="false"
+          :disabled-date="isOutsideReportRange"
+          :disabled="loading || saving"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          unlink-panels
+        />
+        <el-radio-group v-model="groupBy" :disabled="loading || saving">
+          <el-radio-button value="user">按用户</el-radio-button>
+          <el-radio-button value="day">按日</el-radio-button>
+        </el-radio-group>
         <el-button type="primary" native-type="submit" :loading="loading" :disabled="!canQuery">查询</el-button>
-      </el-form>
+      </form>
       <p v-if="!canQuery" class="usage-result admin-list-description" role="status">请选择最近 90 天内的有效日期范围，开始日期不能晚于结束日期。</p>
       <p v-else-if="appliedReport" class="usage-result admin-list-description" role="status">
         {{ appliedReport.from }}{{ appliedReport.from === appliedReport.to ? '' : ` 至 ${appliedReport.to}` }}
@@ -127,8 +139,7 @@ const dateFormat = 'YYYY-MM-DD'
 const retentionDays = 90
 const todayInBeijing = () => dayjs().utcOffset(480)
 const today = todayInBeijing().format(dateFormat)
-const from = ref(today)
-const to = ref(today)
+const range = ref<[string, string]>([today, today])
 const groupBy = ref<UsageGroup>('user')
 const appliedReport = ref<UsageQuery>()
 const reportFailed = ref(false)
@@ -163,7 +174,10 @@ function matchingUsers(query: string) {
 const quotaUserOptions = computed(() => matchingUsers(quotaUserQuery.value))
 const reportUserOptions = computed(() => matchingUsers(reportUserQuery.value))
 const canSave = computed(() => userId.value != null && limit.value != null && !saving.value && !loading.value && !quotaLoading.value)
-const canQuery = computed(() => Boolean(from.value && to.value && from.value <= to.value && isReportDate(from.value) && isReportDate(to.value)))
+const canQuery = computed(() => {
+  const [start, end] = range.value
+  return Boolean(start && end && start <= end && isReportDate(start) && isReportDate(end))
+})
 
 function userLabel(id: number) {
   return userOptions.value.get(id)?.label ?? `用户 #${id}`
@@ -206,7 +220,8 @@ async function loadUsers() {
 
 async function applyFilters() {
   if (loading.value || saving.value || !canQuery.value) return
-  const query = { from: from.value, to: to.value, userId: reportUserId.value, groupBy: groupBy.value }
+  const [start, end] = range.value
+  const query = { from: start, to: end, userId: reportUserId.value, groupBy: groupBy.value }
   loading.value = true
   reportFailed.value = false
   try {
@@ -241,21 +256,16 @@ onMounted(() => Promise.all([applyFilters(), loadUsers()]))
 </script>
 
 <style scoped>
-.quota-form,
 .usage-filters {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
 }
 
-.quota-form .el-form-item,
-.usage-filters .el-form-item { margin-bottom: 0; }
-.quota-user { width: min(100%, 300px); }
-.quota-limit { width: 140px; }
-.usage-date { width: clamp(min(100%, 120px), calc((100% - 12px) / 2), 144px); }
-.quota-user .el-select-v2,
-.quota-limit .el-input-number,
-.usage-date :deep(.el-date-editor) { width: 100%; }
+.usage-filters .el-button { margin: 0; }
+.filter-user { width: min(100%, 260px); }
+.usage-filters :deep(.filter-range) { flex: 0 0 auto; width: min(100%, 250px); }
+.filter-limit { flex: 0 0 auto; width: 150px; }
 .usage-result { margin: 12px 0 8px; }
 </style>

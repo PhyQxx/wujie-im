@@ -1,17 +1,15 @@
 <template>
   <section class="admin-list" aria-labelledby="balance-heading">
     <div class="admin-list-toolbar"><h3 id="balance-heading">用户 AI 余额与明细</h3></div>
-    <el-form inline label-position="top" @submit.prevent="load(true)">
-      <el-form-item label="用户 ID"><el-input v-model="userId" inputmode="numeric" placeholder="输入用户 ID" /></el-form-item>
-      <el-form-item label="来源">
-        <el-select v-model="filters.type" clearable style="width: 150px">
-          <el-option v-for="(label, key) in creditNames" :key="key" :label="label" :value="key" />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="开始日期"><el-date-picker v-model="filters.from" type="date" value-format="YYYY-MM-DD" /></el-form-item>
-      <el-form-item label="截止日期（不含）"><el-date-picker v-model="filters.until" type="date" value-format="YYYY-MM-DD" /></el-form-item>
+    <form class="credit-filters" @submit.prevent="load(true)">
+      <el-input v-model="userId" class="filter-id" inputmode="numeric" placeholder="用户 ID" clearable />
+      <el-select v-model="filters.type" class="filter-type" placeholder="来源" clearable>
+        <el-option v-for="(label, key) in creditNames" :key="key" :label="label" :value="key" />
+      </el-select>
+      <el-date-picker v-model="filters.from" class="filter-date" type="date" value-format="YYYY-MM-DD" placeholder="开始日期" />
+      <el-date-picker v-model="filters.until" class="filter-date" type="date" value-format="YYYY-MM-DD" placeholder="截止日期（不含）" />
       <el-button type="primary" native-type="submit" :disabled="!/^\d+$/.test(userId)" :loading="loading">查询</el-button>
-    </el-form>
+    </form>
     <p v-if="activeUser">用户 {{ activeUser }} 当前余额 <strong>{{ balance }} 次</strong></p>
     <el-form v-if="activeUser" inline label-position="top" @submit.prevent="adjust">
       <el-form-item label="调整次数"><el-input-number v-model="delta" :min="-100000" :max="100000" :precision="0" /></el-form-item>
@@ -92,3 +90,17 @@ async function adjust() {
 watch(() => route.query.userId, id => { if (typeof id === 'string') { userId.value = id; void load(true) } })
 onMounted(() => { if (userId.value) void load(true) })
 </script>
+
+<style scoped>
+.credit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.credit-filters .el-button { margin: 0; }
+.filter-id { width: 130px; }
+.filter-type { width: 150px; }
+.filter-date { width: 170px; }
+</style>
