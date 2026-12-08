@@ -73,12 +73,12 @@
       <div class="sidebar-footer">
         <CreditsEntry @overview="creditsOverview = $event" />
         <button type="button" class="sidebar-user" title="个人资料" aria-label="个人资料" @click="$router.push('/settings')">
+          <span class="user-avatar">
+            <AvatarImage :src="userStore.currentUser?.avatar">{{ displayName[0] || '用' }}</AvatarImage>
+          </span>
           <span class="sidebar-user-meta">
             <span class="sidebar-user-name">{{ displayName }}</span>
             <span v-if="creditBalance" class="sidebar-user-credit">{{ creditBalance }} 次</span>
-          </span>
-          <span class="user-avatar">
-            <AvatarImage :src="userStore.currentUser?.avatar">{{ displayName[0] || '用' }}</AvatarImage>
           </span>
         </button>
       </div>
@@ -378,7 +378,6 @@ function isActive(path: string) {
 .sidebar-user {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   width: 100%;
   padding: 6px;
