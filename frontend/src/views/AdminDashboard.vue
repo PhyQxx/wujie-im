@@ -336,6 +336,7 @@
           <StickerModeration v-if="activeTab === 'stickers'" />
           <AdminAiConfig v-if="activeTab === 'ai'" :configs="aiConfigs" :loading="listLoading.ai" @refresh="loadAiConfigs" />
           <AiUsage v-if="activeTab === 'ai-usage'" />
+          <AdminAiCredits v-if="activeTab === 'ai-credits'" />
           <AdminAiRequestLogs v-if="activeTab === 'ai-logs'" />
           <AdminRegistrations v-if="activeTab === 'registrations'" />
           <AdminChannels v-if="activeTab === 'channels'" />
@@ -434,6 +435,7 @@ import { useStickerStore } from '@/stores/sticker'
 import AdminAudit from '@/components/AdminAudit.vue'
 import AdminChannels from '@/components/AdminChannels.vue'
 import AiUsage from '@/components/AiUsage.vue'
+import AdminAiCredits from '@/components/AdminAiCredits.vue'
 import AdminAiRequestLogs from '@/components/AdminAiRequestLogs.vue'
 import AdminRegistrations from '@/components/AdminRegistrations.vue'
 import { growthApi } from '@/api/growth'

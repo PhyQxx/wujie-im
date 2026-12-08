@@ -57,7 +57,7 @@
       <el-descriptions-item label="流水 ID">{{ detail.rewardLedgerId || '—' }}</el-descriptions-item>
     </el-descriptions>
     <template #footer>
-      <router-link v-if="detail" :to="{ name: 'AdminAiUsage', query: { userId: detail.userId } }">查看 AI 余额</router-link>
+      <router-link v-if="detail" :to="{ name: 'AdminAiCredits', query: { userId: detail.userId } }">查看 AI 余额</router-link>
     </template>
   </el-dialog>
 </template>

@@ -35,7 +35,8 @@ export const adminSections = [
       { name: 'robots', label: '机器人管理' },
       { name: 'ai', label: 'AI 配置' },
       { name: 'ai-logs', label: 'AI 请求日志' },
-      { name: 'ai-usage', label: 'AI 用量与额度' }
+      { name: 'ai-usage', label: 'AI 调用统计' },
+      { name: 'ai-credits', label: 'AI 额度配置' }
     ]
   },
   {
