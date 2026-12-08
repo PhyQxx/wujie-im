@@ -69,8 +69,9 @@
         </div>
       </nav>
 
-      <!-- 用户头像 -->
+      <!-- 成长入口 + 用户头像 -->
       <div class="sidebar-footer">
+        <CreditsEntry />
         <div class="user-avatar" @click="$router.push('/settings')">
           <AvatarImage :src="userStore.currentUser?.avatar">{{ (userStore.currentUser?.nickname || userStore.currentUser?.username)?.[0] || '用' }}</AvatarImage>
         </div>
@@ -105,6 +106,7 @@
 
 <script setup lang="ts">
 import AvatarImage from '@/components/AvatarImage.vue'
+import CreditsEntry from '@/components/CreditsEntry.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Bell, Search as SearchIcon } from '@element-plus/icons-vue'
 import { adminSections, getAdminSection } from '@/router/adminSections'

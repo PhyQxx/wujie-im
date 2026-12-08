@@ -39,7 +39,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { growthApi, growthTime, type CreditOverview, type LedgerEntry, type Task } from '@/api/growth'
+import { growthApi, growthTime, notifyCreditsChanged, type CreditOverview, type LedgerEntry, type Task } from '@/api/growth'
 import CreditLedgerTable from './CreditLedgerTable.vue'
 import '@/styles/growth.css'
 
@@ -82,7 +82,7 @@ async function sign() {
     const response = await growthApi.checkin(overview.value.checkin.signDate)
     ElMessage.success(`签到到账 ${response.data.credited} 次`)
   } catch { /* 请求层展示反馈 */ }
-  finally { busy.value = ''; await refresh(true) }
+  finally { busy.value = ''; notifyCreditsChanged(); await refresh(true) }
 }
 
 async function claim(task: Task) {
@@ -92,7 +92,7 @@ async function claim(task: Task) {
     const response = await growthApi.claim(task)
     ElMessage.success(`奖励到账 ${response.data.credited} 次`)
   } catch { /* 请求层展示反馈 */ }
-  finally { busy.value = ''; await refresh(true) }
+  finally { busy.value = ''; notifyCreditsChanged(); await refresh(true) }
 }
 
 function onFocus() { void refresh(true) }

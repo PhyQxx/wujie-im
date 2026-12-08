@@ -50,6 +50,13 @@ export function actionId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
+// 签到/领取成功后广播，侧边栏入口等常驻组件据此刷新，避免回到侧边栏仍显示旧状态
+export const CREDITS_CHANGED_EVENT = 'wujie:credits-changed'
+
+export function notifyCreditsChanged() {
+  window.dispatchEvent(new Event(CREDITS_CHANGED_EVENT))
+}
+
 export function growthTime(value?: string | null) {
   return value ? new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
