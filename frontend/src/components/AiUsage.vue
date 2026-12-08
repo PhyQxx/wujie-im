@@ -32,7 +32,7 @@
           controls-position="right"
           :placeholder="quotaLoading ? '加载中' : '每日次数'"
         />
-        <el-button type="primary" :disabled="!canSave" :loading="saving" @click="save">保存额度</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存额度</el-button>
       </form>
     </section>
 
@@ -173,7 +173,6 @@ function matchingUsers(query: string) {
 
 const quotaUserOptions = computed(() => matchingUsers(quotaUserQuery.value))
 const reportUserOptions = computed(() => matchingUsers(reportUserQuery.value))
-const canSave = computed(() => userId.value != null && limit.value != null && !saving.value && !loading.value && !quotaLoading.value)
 const canQuery = computed(() => {
   const [start, end] = range.value
   return Boolean(start && end && start <= end && isReportDate(start) && isReportDate(end))
@@ -237,7 +236,9 @@ async function applyFilters() {
 }
 
 async function save() {
-  if (!canSave.value) return
+  if (saving.value || loading.value || quotaLoading.value) return
+  if (userId.value == null) { ElMessage.warning('请选择用户'); return }
+  if (limit.value == null) { ElMessage.warning('请填写每日次数'); return }
   saving.value = true
   try {
     const savedLimit = limit.value

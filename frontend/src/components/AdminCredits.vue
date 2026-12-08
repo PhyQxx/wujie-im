@@ -8,7 +8,7 @@
       </el-select>
       <el-date-picker v-model="filters.from" class="filter-date" type="date" value-format="YYYY-MM-DD" placeholder="开始日期" />
       <el-date-picker v-model="filters.until" class="filter-date" type="date" value-format="YYYY-MM-DD" placeholder="截止日期（不含）" />
-      <el-button type="primary" native-type="submit" :disabled="!/^\d+$/.test(userId)" :loading="loading">查询</el-button>
+      <el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
     </form>
     <p v-if="activeUser">用户 {{ activeUser }} 当前余额 <strong>{{ balance }} 次</strong></p>
     <el-form v-if="activeUser" inline label-position="top" @submit.prevent="adjust">
@@ -46,7 +46,10 @@ let retry: { key: string; fingerprint: string } | undefined
 async function load(reset: boolean) {
   if (loading.value) return
   const target = reset ? userId.value.trim() : activeUser.value
-  if (!/^\d+$/.test(target)) return
+  if (!/^\d+$/.test(target)) {
+    if (reset) ElMessage.warning('请输入用户 ID')
+    return
+  }
   if (reset) {
     applied = Object.fromEntries(Object.entries(filters).filter(([, value]) => value))
     activeUser.value = ''
