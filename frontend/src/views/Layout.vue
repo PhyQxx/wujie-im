@@ -78,8 +78,9 @@
           </span>
           <span class="sidebar-user-meta">
             <span class="sidebar-user-name">{{ displayName }}</span>
-            <span v-if="creditBalance" class="sidebar-user-credit">{{ creditBalance }} 次</span>
+            <span class="sidebar-user-role">{{ roleLabel }}</span>
           </span>
+          <span v-if="creditBalance" class="sidebar-user-credit" :title="`可用 AI 额度 ${creditBalance} 次`">{{ creditBalance }}</span>
         </button>
       </div>
     </div>
@@ -275,6 +276,7 @@ const isAdmin = computed(() => {
 const creditsOverview = ref<CreditOverview>()
 const displayName = computed(() =>
   userStore.currentUser?.nickname || userStore.currentUser?.username || '未登录')
+const roleLabel = computed(() => userStore.currentUser?.role === 'ADMIN' ? '管理员' : '普通用户')
 const creditBalance = computed(() => creditsOverview.value?.balance ?? '')
 
 const visibleAdminSections = computed(() => {
@@ -412,9 +414,23 @@ function isActive(path: string) {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.sidebar-user-credit {
+.sidebar-user-role {
   font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sidebar-user-credit {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--primary-light);
   color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
 }
 
 .user-avatar {
@@ -467,7 +483,7 @@ function isActive(path: string) {
   .nav-item { justify-content: center; padding: 10px 6px; position: relative; }
   .nav-item .nav-badge { position: absolute; top: 1px; right: 1px; }
   .nav-badge :deep(.el-badge__content) { display: inline-flex; }
-  .sidebar-user { justify-content: center; padding: 6px 0; margin: 0; }
-  .sidebar-user-meta { display: none; }
+  .sidebar-user { justify-content: center; padding: 6px 0; margin: 6px 0 0; }
+  .sidebar-user-meta, .sidebar-user-credit { display: none; }
 }
 </style>

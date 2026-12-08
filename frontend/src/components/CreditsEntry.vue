@@ -2,6 +2,7 @@
   <div v-if="overview" class="credits-entry" aria-label="成长入口">
     <router-link
       class="credits-item"
+      :class="{ cta: !overview.checkin.done }"
       :to="creditsTarget"
       :title="checkinTitle"
       :aria-label="checkinTitle"
@@ -10,7 +11,7 @@
       <AppIcon name="checkin" :size="20" class="credits-item-icon" />
       <span class="credits-item-label">每日签到</span>
       <span v-if="overview.checkin.done" class="credits-item-state">已签到</span>
-      <span v-else class="credits-item-state active">+{{ overview.checkin.credit }}</span>
+      <span v-else class="credits-item-state pill">+{{ overview.checkin.credit }}</span>
     </router-link>
     <router-link
       v-if="claimableCount"
@@ -106,6 +107,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   padding: 7px 6px;
+  border: 1px solid transparent;
   border-radius: 8px;
   color: var(--text-secondary);
   font-size: 13px;
@@ -120,6 +122,18 @@ onUnmounted(() => {
 .credits-item:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
+}
+
+/* 可签到时按参考图做浅色高亮，突出当天可领的动作 */
+.credits-item.cta {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+}
+.credits-item.cta:hover {
+  background: #FEF3C7;
+}
+.credits-item.cta .credits-item-label {
+  color: #92400E;
 }
 
 .credits-item-icon {
@@ -140,8 +154,14 @@ onUnmounted(() => {
   font-weight: 500;
   color: var(--text-muted);
 }
-.credits-item-state.active {
-  color: var(--primary);
+.credits-item-state.pill {
+  padding: 0 7px;
+  border-radius: 9px;
+  border: 1px solid #FBBF24;
+  background: #fff;
+  color: #B45309;
+  font-weight: 600;
+  line-height: 17px;
 }
 .credits-item-state.badge {
   min-width: 18px;
@@ -167,17 +187,18 @@ onUnmounted(() => {
     margin-left: 0;
   }
   /* 折叠态宽度不足，状态提示收成圆点：蓝点=可签到，红点=有奖励可领 */
-  .credits-item-state.active,
+  .credits-item-state.pill,
   .credits-item-state.badge {
     min-width: 0;
     width: 8px;
     height: 8px;
     padding: 0;
     border-radius: 50%;
+    border-color: transparent;
     font-size: 0;
     line-height: 8px;
     box-shadow: 0 0 0 2px var(--bg-primary);
   }
-  .credits-item-state.active { background: var(--primary); }
+  .credits-item-state.pill { background: var(--primary); }
 }
 </style>

@@ -71,7 +71,7 @@ describe('侧边栏成长入口', () => {
     const checkin = wrapper.get('[data-test="entry-checkin"]')
     expect(checkin.text()).toContain('每日签到')
     expect(checkin.get('.credits-item-state').text()).toBe('+2')
-    expect(checkin.get('.credits-item-state').classes()).toContain('active')
+    expect(checkin.get('.credits-item-state').classes()).toContain('pill')
   })
 
   it('已签到时提示已签到且不再高亮', async () => {
@@ -80,7 +80,7 @@ describe('侧边栏成长入口', () => {
     await flushPromises()
     const checkin = wrapper.get('[data-test="entry-checkin"]')
     expect(checkin.get('.credits-item-state').text()).toBe('已签到')
-    expect(checkin.get('.credits-item-state').classes()).not.toContain('active')
+    expect(checkin.get('.credits-item-state').classes()).not.toContain('pill')
   })
 
   it('存在可领取任务时显示领取入口与数量角标', async () => {
