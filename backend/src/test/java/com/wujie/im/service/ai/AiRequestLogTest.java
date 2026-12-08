@@ -42,6 +42,20 @@ class AiRequestLogTest {
         assertFalse(Character.isHighSurrogate(truncated.charAt(truncated.length() - 1)));
     }
 
+    @Test void runtimeLogReplyIsSingleLineAndTruncated() {
+        assertEquals("—", AiRequestLogService.logReply(null));
+        assertEquals("—", AiRequestLogService.logReply("   "));
+        assertEquals("你好呀", AiRequestLogService.logReply("你好呀"));
+        assertEquals("第一行\\n第二行", AiRequestLogService.logReply("第一行\n第二行"));
+        assertFalse(AiRequestLogService.logReply("a\r\nb\nc").contains("\n"));
+
+        String long200 = "字".repeat(AiRequestLogService.LOG_REPLY_MAX);
+        assertEquals(long200, AiRequestLogService.logReply(long200));
+        String truncated = AiRequestLogService.logReply(long200 + "多");
+        assertTrue(truncated.startsWith(long200));
+        assertTrue(truncated.endsWith("…(共" + (AiRequestLogService.LOG_REPLY_MAX + 1) + "字)"));
+    }
+
     @Test void recordsEveryFieldInInsertOrder() {
         var db = mock(JdbcTemplate.class);
         var service = new AiRequestLogService(db);

@@ -11,7 +11,7 @@
 
 1. **落库**：每次 AI 请求写入 `ai_request_log` 表，保留实际发送的提示词与回复内容（截断）。
 2. **后台可查**：管理后台新增「AI 请求日志」页面，支持筛选、分页、查看详情全文。
-3. **运行日志**：每次请求结束时输出一行结构化日志（成功 INFO / 失败 WARN），内容仅含元数据，不含对话文本。
+3. **运行日志**：每次请求结束时输出一行结构化日志（成功 INFO / 失败 WARN），含元数据与 AI 响应前 200 字，不含用户输入。
 
 ## 2. 范围与边界
 
@@ -30,7 +30,7 @@
 - 不改变现有计费（`ai_credit_request`）与用量统计（`AiUsageService` Redis 报表）逻辑。
 - 日志记录失败不影响 AI 调用本身（记录异常吞掉并 warn，不向上抛）。
 - 不为普通用户侧提供日志查看入口，仅管理后台。
-- 运行日志不输出对话内容，敏感文本只落库。
+- 运行日志不输出用户输入；AI 响应只输出前 200 字（换行转义、超长标注总字数），完整文本只落库。见 §8 第 4 条口径调整。
 
 ### 隐私说明（需项目负责人确认）
 
@@ -78,7 +78,8 @@
    - `Call.finish` 时调用 `AiRequestLogService` 落库；记录失败仅 warn，不影响调用链。
    - 注意 `StreamingAiService` 中 `billing == null` 的测试 fallback 路径需保持可用。
 2. **`AiRequestLogService`**（新）：负责落库 + 运行日志输出。
-   - 运行日志格式（单行）：kind、userId、provider、model、status、tokens、durationMs；成功 `INFO`，失败/超时/停止 `WARN`。
+   - 运行日志格式（单行）：kind、userId、provider、model、status、tokens、durationMs、reply；成功 `INFO`，失败/超时/停止 `WARN`。
+   - `reply` 取 AI 响应前 200 字，`\r\n`/`\n`/`\r` 转义为字面 `\n` 保持单行，超出时追加 `…(共N字)`；响应为空时输出 `—`。用户输入不输出。
 3. **查询接口**：`AdminController` 新增 `GET /admin/ai/request-logs`，分页；筛选条件：kind、provider、status、userId、时间段。
 4. **定时清理**：新任务类，每日删除 30 天前记录。
 
@@ -93,7 +94,7 @@
 - **AC-02** 机器人群聊、频道讨论区回复各产生一条日志，kind 分别正确。
 - **AC-03** 模型配置测试按钮产生 kind=CONFIG_TEST 日志；群聊小结产生 kind=SUMMARY 日志。
 - **AC-04** system_prompt 为人设注入后的完整提示词（非配置原文），截断 4000 字生效；request_input、reply 同样截断。
-- **AC-05** 人为配置错误地址触发失败，日志 status=FAILED（或 TIMED_OUT），error_msg 有值，运行日志出现 WARN 行；运行日志中不含对话文本。
+- **AC-05** 人为配置错误地址触发失败，日志 status=FAILED（或 TIMED_OUT），error_msg 有值，运行日志出现 WARN 行并带 AI 响应前 200 字；运行日志中不含用户输入。
 - **AC-06** 流式回复中途点「停止生成」，产生 status=STOPPED 日志。
 - **AC-07** 后台「AI 请求日志」页面可按 kind/provider/status/用户/时间段筛选并分页，点开详情可见三段全文。
 - **AC-08** 日志记录失败（可模拟数据库异常）不影响 AI 正常回复。
@@ -110,3 +111,4 @@
 1. 管理员可见用户对话内容的隐私口径是否符合预期（见 §2）。
 2. 保留期 30 天是否合适（可调整）。
 3. 截断长度 4000 字是否合适（可调整）。
+4. **已确认（2026-12-08）**：运行日志增加 AI 响应前 200 字（`reply` 字段），用户输入仍不进运行日志；§1、§2、§4.2 与 AC-05 已按此口径更新。

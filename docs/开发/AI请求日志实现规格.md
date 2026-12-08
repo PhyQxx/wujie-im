@@ -58,13 +58,22 @@ public record RequestSpec(Long configId, String provider, String model, String s
 
 ### 4. 运行日志格式
 
-`AiRequestLogService` 先输出运行日志、再落库，因此数据库写失败时运行日志仍然完整。单行、仅元数据、不含任何对话文本：
+`AiRequestLogService` 先输出运行日志、再落库，因此数据库写失败时运行日志仍然完整。单行输出，含元数据与 AI 响应前 200 字，**不含用户输入**：
 
 ```text
-AI request kind=PRIVATE_CHAT userId=42 provider=GLM model=glm-4 status=COMPLETED tokens=128 durationMs=1520
+AI request kind=PRIVATE_CHAT userId=42 provider=GLM model=glm-5.3-flash status=COMPLETED tokens=702 durationMs=2413 reply=你好，我是可乐，有什么可以帮到你？
 ```
 
-成功（`COMPLETED`）用 `INFO`，失败/超时/停止用 `WARN`。字段固定为 kind、userId、provider、model、status、tokens、durationMs。
+成功（`COMPLETED`）用 `INFO`，失败/超时/停止用 `WARN`。字段固定为 kind、userId、provider、model、status、tokens、durationMs、reply。
+
+`reply` 由 `AiRequestLogService.logReply` 生成（`LOG_REPLY_MAX = 200`）：
+
+- `null` 或纯空白输出 `—`（失败、未返回内容时常见）；
+- `\r\n` / `\r` / `\n` 转义为字面 `\n`，保证日志单行、不破坏日志格式；
+- 超过 200 字截断并追加 `…(共N字)`，`N` 为原始响应字数；截断点若落在代理对中间会回退一位，避免半个 emoji。
+- 该字段只影响运行日志，落库的 `reply` 仍是完整内容按 4000 字截断。
+
+> 口径变更：需求原文为「运行日志不含对话文本」，2026-12-08 按项目负责人要求改为输出响应前 200 字，需求 §1/§2/§4.2/AC-05 与 §8 第 4 条已同步。
 
 ### 5. 截断
 
@@ -128,7 +137,7 @@ Flyway `V19__ai_request_log.sql` 新建 `ai_request_log`（`InnoDB` / `utf8mb4`�
 | 后端服务 | `backend/src/main/java/com/wujie/im/service/ai/AiService.java` | 传入 `RequestSpec.of(config, history)`；失败路径记录错误摘要 |
 | 后端服务 | `backend/src/main/java/com/wujie/im/service/ai/StreamingAiService.java` | 同上；fallback 改为 `new AiCallBilling(null, usage, null)` |
 | 后端接口 | `backend/src/main/java/com/wujie/im/controller/AdminController.java` | 新增 `GET /ai/request-logs` |
-| 后端单测 | `backend/src/test/java/com/wujie/im/service/ai/AiRequestLogTest.java`（新） | 11 项：截断边界、代理对、字段完整性、DB 异常吞掉、参数校验、成功/超时/停止落库、日志服务缺失与抛错 |
+| 后端单测 | `backend/src/test/java/com/wujie/im/service/ai/AiRequestLogTest.java`（新） | 12 项：截断边界、代理对、运行日志响应转义与截断、字段完整性、DB 异常吞掉、参数校验、成功/超时/停止落库、日志服务缺失与抛错 |
 | 后端单测 | `backend/src/test/java/com/wujie/im/migration/MigrationTest.java` | 迁移数 6 → 7，并断言 `ai_request_log` 为空表 |
 | 前端 | `frontend/src/components/AdminAiRequestLogs.vue`（新） | 筛选 + 表格 + 分页 + 详情弹窗 |
 | 前端 | `frontend/src/api/admin.ts` | 新增 `aiRequestLogs` 与 `AiRequestLogRow` 类型 |
@@ -151,8 +160,8 @@ Flyway `V19__ai_request_log.sql` 新建 `ai_request_log`（`InnoDB` / `utf8mb4`�
 
 | 检查项 | 命令 | 结果 |
 | --- | --- | --- |
-| 后端新增单测 | `export JAVA_HOME=$(/usr/libexec/java_home -v 17) && cd backend && mvn test -Dtest=AiRequestLogTest` | 11/11 通过 |
-| 后端全量单测 | `export JAVA_HOME=$(/usr/libexec/java_home -v 17) && cd backend && mvn test` | 128 项：118 通过，10 项既有需独立 MySQL 环境变量的专项跳过，0 失败 |
+| 后端新增单测 | `export JAVA_HOME=$(/usr/libexec/java_home -v 17) && cd backend && mvn test -Dtest=AiRequestLogTest` | 12/12 通过 |
+| 后端全量单测 | `export JAVA_HOME=$(/usr/libexec/java_home -v 17) && cd backend && mvn test` | 129 项：119 通过，10 项既有需独立 MySQL 环境变量的专项跳过，0 失败 |
 | 前端单测 | `cd frontend && npm test` | 139/139 通过 |
 | 前端构建 | `cd frontend && npm run build` | 通过（仅既有 chunk 体积告警） |
 
@@ -164,7 +173,7 @@ Flyway `V19__ai_request_log.sql` 新建 `ai_request_log`（`InnoDB` / `utf8mb4`�
 | AC-02 群聊/频道 kind 正确 | 代码完成，待联调实测 | kind 直接取 `Context.kind()`，与计费同源 |
 | AC-03 CONFIG_TEST / SUMMARY | 代码完成，待联调实测 | 两条链路均走 `AiService.chatForUser`，自动覆盖 |
 | AC-04 系统提示词为人设注入后 + 截断 | 单测覆盖截断；注入部分待联调实测 | `RequestSpec.of` 取的是 `withPersonaContext` 包装后的 `AiConfig` |
-| AC-05 失败状态、error_msg、WARN 且不含对话文本 | 单测覆盖状态/错误摘要与运行日志分支；真实失败场景待实测 | 运行日志格式只含 kind/userId/provider/model/status/tokens/durationMs |
+| AC-05 失败状态、error_msg、WARN 且响应前 200 字 | 单测覆盖状态/错误摘要与 `logReply`（转义、截断、空值）；真实失败场景待实测 | 运行日志字段为 kind/userId/provider/model/status/tokens/durationMs/reply，不含用户输入 |
 | AC-06 停止生成 STOPPED | 单测覆盖 `STOPPED` 落库；真实停止操作待实测 | |
 | AC-07 后台筛选、分页、详情 | 代码完成，待联调实测 | 参数校验单测覆盖；页面需真实数据验证 |
 | AC-08 日志记录失败不影响回复 | 单测覆盖（DB 异常、日志服务抛错两条路径） | |

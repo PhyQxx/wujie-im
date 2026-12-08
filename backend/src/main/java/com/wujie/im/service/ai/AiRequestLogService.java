@@ -31,6 +31,8 @@ public class AiRequestLogService {
     public static final int MAX_TEXT = 4000;
     /** 保留天数，超期记录由定时任务清理。 */
     public static final int RETENTION_DAYS = 30;
+    /** 运行日志里 AI 响应的最大输出字数，超出标注总字数。 */
+    static final int LOG_REPLY_MAX = 200;
     static final int MAX_PAGE_SIZE = 50;
 
     private static final int MAX_KIND = 32;
@@ -94,10 +96,24 @@ public class AiRequestLogService {
     }
 
     private static void runtimeLog(Entry entry, String kind, String provider, String model, String status) {
-        String line = "AI request kind={} userId={} provider={} model={} status={} tokens={} durationMs={}";
-        Object[] values = {kind, entry.userId(), provider, model, status, entry.tokens(), entry.durationMs()};
+        String line = "AI request kind={} userId={} provider={} model={} status={} tokens={} durationMs={} reply={}";
+        Object[] values = {kind, entry.userId(), provider, model, status, entry.tokens(), entry.durationMs(),
+                logReply(entry.reply())};
         if ("COMPLETED".equals(status)) log.info(line, values);
         else log.warn(line, values);
+    }
+
+    /**
+     * 运行日志里的 AI 响应：换行转义为 \n 保持单行，只取前 {@value #LOG_REPLY_MAX} 字并标注总字数。
+     * 用户输入不进运行日志。
+     */
+    static String logReply(String reply) {
+        if (reply == null || reply.isBlank()) return "—";
+        String text = reply.replace("\r\n", "\\n").replace("\r", "\\n").replace("\n", "\\n");
+        if (text.length() <= LOG_REPLY_MAX) return text;
+        int end = LOG_REPLY_MAX;
+        if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
+        return text.substring(0, end) + "…(共" + reply.length() + "字)";
     }
 
     public Page list(int page, int size, String kind, String provider, String status, Long userId, String from, String to) {
