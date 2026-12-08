@@ -20,6 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +45,7 @@ class MessageReadReceiptsTest {
         ReflectionTestUtils.setField(conversationService, "groupMemberMapper", members);
         ReflectionTestUtils.setField(service, "messageMapper", messages);
         ReflectionTestUtils.setField(service, "messageReadMapper", messageReads);
+        ReflectionTestUtils.setField(service, "conversationMapper", conversations);
         ReflectionTestUtils.setField(service, "conversationService", conversationService);
     }
 
@@ -87,6 +92,44 @@ class MessageReadReceiptsTest {
         wm.setNickname(nickname);
         wm.setLastReadId(lastReadId);
         return wm;
+    }
+
+    @Test void pushesReadReceiptToPeerWhenOwnWatermarkAdvances() {
+        Conversation conv = conversation("SINGLE");
+        com.wujie.im.websocket.WsHandler ws = mock(com.wujie.im.websocket.WsHandler.class);
+        ReflectionTestUtils.setField(service, "wsHandler", ws);
+        when(conversations.selectOne(any())).thenReturn(conv);
+        when(conversations.selectList(any())).thenReturn(List.of(peerRow()));
+        when(messageReads.selectOne(any())).thenReturn(null);
+        when(messages.countUnread(10L)).thenReturn(0);
+        Message mine = message(9L, 1L);
+        mine.setConversationId(10L);
+        when(messages.selectById(9L)).thenReturn(mine);
+
+        service.markAsRead(1L, 10L, 9L);
+
+        verify(ws).sendToUser(eq(100L), anyString());
+        verify(ws, never()).sendToUser(eq(1L), anyString());
+    }
+
+    @Test void keepsNotifyingMessageSenderForGroupWatermark() {
+        Conversation conv = conversation("GROUP");
+        when(members.selectCount(any())).thenReturn(1L);
+        com.wujie.im.websocket.WsHandler ws = mock(com.wujie.im.websocket.WsHandler.class);
+        ReflectionTestUtils.setField(service, "wsHandler", ws);
+        when(conversations.selectOne(any())).thenReturn(conv);
+        when(messageReads.selectOne(any())).thenReturn(null);
+        when(messages.countUnread(10L)).thenReturn(0);
+        Message fromPeer = message(9L, 100L);
+        fromPeer.setConversationId(11L);
+        Conversation groupSourceRow = new Conversation();
+        groupSourceRow.setId(11L); groupSourceRow.setUserId(100L); groupSourceRow.setType("GROUP"); groupSourceRow.setTypeId(100L);
+        when(conversations.selectById(11L)).thenReturn(groupSourceRow);
+        when(messages.selectById(9L)).thenReturn(fromPeer);
+
+        service.markAsRead(1L, 10L, 9L);
+
+        verify(ws).sendToUser(eq(100L), anyString());
     }
 
     @Test void derivesReadStatusFromPeerWatermark() {

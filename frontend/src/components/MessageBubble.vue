@@ -540,7 +540,7 @@ const messageActions = computed<MessageAction[]>(() => {
 })
 
 watch(() => [messageActions.value.length, showReactPicker.value], () => {
-  if (messageRow.value?.matches(':hover, :focus-within')) {
+  if (messageBubble.value?.matches(':hover') || messageRow.value?.matches(':focus-within')) {
     void nextTick(positionActions)
   }
 })
@@ -874,7 +874,9 @@ const avatarStyle = computed(() => {
   pointer-events: auto;
 }
 @media (hover: hover) {
-  .message-row:hover .msg-actions {
+  /* 仅悬浮气泡显示操作条；移入操作条靠自身 hover 与 ::before -6px 热区保持不消失 */
+  .msg-bubble:hover ~ .msg-actions,
+  .msg-actions:hover {
     visibility: visible;
     pointer-events: auto;
   }

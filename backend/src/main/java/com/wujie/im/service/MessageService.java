@@ -737,14 +737,25 @@ public class MessageService {
         }
         Message msg = messageMapper.selectById(messageId);
         if (msg != null && Constants.STREAM_DEFAULT.equals(effStream)) {
+            // SINGLE 会话中推进自己水位也覆盖了对端更早的消息，回执必须通知对端；
+            // payload 的 conversationId 用对端的会话行 id，前端按当前会话 id 匹配
+            Long notifyUser = msg.getSenderId();
+            Long notifyConversationId = msg.getConversationId();
+            if ("SINGLE".equals(target.getType())) {
+                Conversation peerRow = conversationService.findSingleConversation(target.getTypeId(), userId);
+                if (peerRow != null) {
+                    notifyUser = target.getTypeId();
+                    notifyConversationId = peerRow.getId();
+                }
+            }
             Map<String, Object> pushData = new HashMap<>();
             pushData.put("type", "message_read");
             pushData.put("data", Map.of(
                     "messageId", messageId,
-                    "conversationId", msg.getConversationId(),
+                    "conversationId", notifyConversationId,
                     "readBy", userId
             ));
-            wsHandler.sendToUser(msg.getSenderId(), JSONUtil.toJsonStr(pushData));
+            wsHandler.sendToUser(notifyUser, JSONUtil.toJsonStr(pushData));
         }
     }
 
