@@ -200,7 +200,7 @@ onMounted(() => load(1))
 <style scoped>
 .log-filters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(110px, 150px)) minmax(100px, 130px) minmax(210px, 260px) auto auto;
+  grid-template-columns: repeat(3, minmax(110px, 1fr)) minmax(100px, 0.9fr) minmax(210px, 1.8fr) auto auto;
   gap: 8px;
   margin-bottom: 12px;
 }
