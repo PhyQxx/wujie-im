@@ -382,8 +382,8 @@ function isActive(path: string) {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px;
-  margin: 6px -6px 0;
+  padding: 8px 7px;
+  margin: 6px 0 0;
   border: 0;
   border-radius: 8px;
   background: transparent;

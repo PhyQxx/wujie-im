@@ -8,7 +8,7 @@
       :aria-label="checkinTitle"
       data-test="entry-checkin"
     >
-      <AppIcon name="checkin" :size="20" class="credits-item-icon" />
+      <span class="credits-item-icon"><AppIcon name="checkin" :size="20" /></span>
       <span class="credits-item-label">每日签到</span>
       <span v-if="overview.checkin.done" class="credits-item-state">已签到</span>
       <span v-else class="credits-item-state pill">+{{ overview.checkin.credit }}</span>
@@ -21,7 +21,7 @@
       :aria-label="claimTitle"
       data-test="entry-claim"
     >
-      <AppIcon name="gift" :size="20" class="credits-item-icon" />
+      <span class="credits-item-icon"><AppIcon name="gift" :size="20" /></span>
       <span class="credits-item-label">领取奖励</span>
       <span class="credits-item-state badge">{{ claimableCount }}</span>
     </router-link>
@@ -137,6 +137,11 @@ onUnmounted(() => {
 }
 
 .credits-item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
 }
 
@@ -182,7 +187,7 @@ onUnmounted(() => {
   .credits-item-label { display: none; }
   .credits-item-state {
     position: absolute;
-    top: 3px;
+    top: 11px;
     right: 4px;
     margin-left: 0;
   }
