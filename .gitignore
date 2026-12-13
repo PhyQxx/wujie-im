@@ -25,3 +25,4 @@ frontend/*.local
 # Local browser verification artifacts
 frontend/test-results/
 frontend/playwright-report/
+/.workbuddy-ai/
